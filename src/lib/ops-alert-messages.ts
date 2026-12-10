@@ -139,7 +139,13 @@ export function scrubTokens(text: string): string {
  */
 export function alertSafeMessage(message: string): string {
   const cut = withoutQueryParams(message);
-  return scrubTokens(cut.replace(/[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+/g, (m) => maskEmail(m)));
+  // Walk the text's word-like runs once (linear — no backtracking between two
+  // unbounded classes) and mask any run that holds a "@" with something on
+  // both sides of it.
+  const masked = cut.replace(/[^\s<>()[\]"',;:]+/g, (run) =>
+    /[^@]@[^@]/.test(run) ? maskEmail(run) : run,
+  );
+  return scrubTokens(masked);
 }
 
 /** Where it happened, without a query string or a token in the path. */

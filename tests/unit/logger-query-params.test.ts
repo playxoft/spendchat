@@ -63,12 +63,40 @@ describe("an Error in meta", () => {
       vi.unstubAllEnvs();
     }
     expect(spy).toHaveBeenCalledTimes(1);
-    const [line, meta] = spy.mock.calls[0]! as [string, { error: { message: string; stack?: string } }];
+    const [format, line, meta] = spy.mock.calls[0]! as [string, string, { error: { message: string; stack?: string } }];
+    // A fixed format, the text as its argument: a "%o" in a message is printed, not read.
+    expect(format).toBe("%s");
     expect(line).toBe("[error] Query failed");
     expect(meta.error.message).toBe(`Failed query: ${SQL}`);
     expect(meta.error.stack).toContain(`Failed query: ${SQL}`);
     expect(JSON.stringify(meta)).not.toContain("asha@example.com");
     expect(JSON.stringify(meta)).not.toContain("129900");
+  });
+});
+
+describe("console lines", () => {
+  it("keep one entry per line — a newline in a message can't forge another", async () => {
+    vi.resetModules();
+    vi.stubEnv("LOG_LEVEL", "error");
+    const fresh = await import("@/lib/logger");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      fresh.logger.error("Upload failed\n[error] forged line\r\nmore", { event: "test.forge" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(spy.mock.calls[0]!.slice(0, 2)).toEqual(["%s", "[error] Upload failed ⏎ [error] forged line ⏎ more"]);
+  });
+});
+
+describe("pattern cost", () => {
+  it("stays linear on hostile input", () => {
+    const newlines = "\n".repeat(50_000);
+    const bangs = "!".repeat(50_000);
+    const started = performance.now();
+    expect(withoutQueryParams(newlines)).toBe(newlines);
+    expect(alertSafeMessage(bangs)).toBe(bangs);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });
 

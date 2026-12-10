@@ -111,7 +111,7 @@ describe("logger attaches the request identity to every line", () => {
     });
 
     expect(spy).toHaveBeenCalledTimes(1);
-    const meta = spy.mock.calls[0]![1] as Record<string, unknown>;
+    const meta = spy.mock.calls[0]![2] as Record<string, unknown>; // [format, line, meta]
     expect(meta).toMatchObject({
       requestId: "ray-9",
       platform: "android",
@@ -131,7 +131,7 @@ describe("logger attaches the request identity to every line", () => {
 
     logger.warn("something happened", { event: "test.event" });
 
-    const meta = spy.mock.calls[0]![1] as Record<string, unknown>;
+    const meta = spy.mock.calls[0]![2] as Record<string, unknown>; // [format, line, meta]
     expect(meta).toMatchObject({
       requestId: null,
       platform: null,

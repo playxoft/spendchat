@@ -99,7 +99,9 @@ const SERVICE = "spendchat";
  * (`lib/ops-alert-messages.ts`).
  */
 export function withoutQueryParams(text: string): string {
-  const cut = text.search(/\n\s*params:/);
+  // `[ \t]*`, not `\s*`: `\s` also matches "\n", which makes the search
+  // quadratic on a string of many newlines.
+  const cut = text.search(/\n[ \t]*params:/);
   return cut === -1 ? text : text.slice(0, cut);
 }
 
@@ -137,11 +139,14 @@ function normalize(meta?: LogMeta): LogMeta | undefined {
 }
 
 function toConsole(level: LogLevel, message: string, meta?: LogMeta): void {
-  const line = `[${level}] ${message}`;
+  // One line per entry (a message can't forge a second, fake log line), and
+  // the text passed as an argument to a fixed "%s" format, so a "%o"/"%c" in
+  // it is printed as is rather than read as a format directive.
+  const line = `[${level}] ${message.replace(/[\r\n]+/g, " ⏎ ")}`;
   const write =
     level === "error" ? console.error : level === "warn" ? console.warn : console.log;
-  if (meta && Object.keys(meta).length > 0) write(line, meta);
-  else write(line);
+  if (meta && Object.keys(meta).length > 0) write("%s", line, meta);
+  else write("%s", line);
 }
 
 /**
