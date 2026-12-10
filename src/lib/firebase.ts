@@ -4,6 +4,7 @@ import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
 import { firebaseConfig } from "@/lib/firebase-config";
 import { clearStoredAttribution, readStoredAttribution } from "@/lib/attribution";
+import { ACCOUNT_SUSPENDED_CODE } from "@/lib/auth-errors";
 import {
   LEGAL_VERSION,
   clearStoredTermsAcceptance,
@@ -47,10 +48,14 @@ export function googleProvider(): GoogleAuthProvider {
  * terms dialog): if this sign-in would create a new account and no terms were
  * ticked, the server creates nothing and this returns "terms_required" — the
  * caller asks, then calls again with `acceptedTerms`.
+ *
+ * "suspended": a site admin has suspended this account — the server refused
+ * the session (and cleared its cookies). The caller goes to `SUSPENDED_PATH`
+ * instead of the app.
  */
 export async function syncSession(
   options: { acceptedTerms?: TermsChoices; askTermsIfNew?: boolean } = {},
-): Promise<"ok" | "terms_required" | "failed"> {
+): Promise<"ok" | "terms_required" | "suspended" | "failed"> {
   const user = getFirebaseAuth().currentUser;
   if (!user) return "failed";
   const idToken = await user.getIdToken(/* forceRefresh */ true);
@@ -77,7 +82,20 @@ export async function syncSession(
     if (storedTerms) clearStoredTermsAcceptance();
     return "ok";
   }
-  return res.status === 428 ? "terms_required" : "failed";
+  if (res.status === 428) return "terms_required";
+  if (await isSuspendedResponse(res)) return "suspended";
+  return "failed";
+}
+
+/** Whether a `/api/auth/session` answer is the suspended account's 403. */
+export async function isSuspendedResponse(res: Response): Promise<boolean> {
+  if (res.status !== 403) return false;
+  try {
+    const body = (await res.json()) as { code?: unknown };
+    return body?.code === ACCOUNT_SUSPENDED_CODE;
+  } catch {
+    return false;
+  }
 }
 
 /** Clear the server session cookie (pair with Firebase `signOut`). */

@@ -12,6 +12,7 @@ import {
   Info,
   Landmark,
   Palette,
+  ShieldCheck,
   Tags,
   TextCursorInput,
   UserRound,
@@ -44,9 +45,17 @@ export const SETTINGS_SECTIONS = [
  * Secondary settings navigation: a left rail on desktop, a horizontal
  * scrollable tab row on mobile.
  */
-export function SettingsNav() {
+/**
+ * Site admins only (`ADMIN_EMAILS`) — the console 404s for everyone else, and
+ * the link isn't rendered for them. It leaves Settings for the `/admin`
+ * console, which has no workspace or profile, so it never carries `?profile=`.
+ */
+const ADMIN_SECTION = { href: "/admin", label: "Admin", icon: ShieldCheck } as const;
+
+export function SettingsNav({ showAdmin = false }: { showAdmin?: boolean }) {
   const pathname = usePathname();
   const profile = useSearchParams().get("profile");
+  const sections = showAdmin ? [...SETTINGS_SECTIONS, ADMIN_SECTION] : SETTINGS_SECTIONS;
 
   return (
     <nav
@@ -58,12 +67,12 @@ export function SettingsNav() {
       // saying the rest are there.
       className="scrollbar-slim flex gap-1 overflow-x-auto pb-2 lg:w-44 lg:shrink-0 lg:flex-col lg:overflow-visible lg:pb-0"
     >
-      {SETTINGS_SECTIONS.map((s) => {
+      {sections.map((s) => {
         const active = pathname === s.href || pathname.startsWith(`${s.href}/`);
         return (
           <Link
             key={s.href}
-            href={hrefWithProfile(s.href, profile)}
+            href={s.href === ADMIN_SECTION.href ? s.href : hrefWithProfile(s.href, profile)}
             aria-current={active ? "page" : undefined}
             className={cn(
               "flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",

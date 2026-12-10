@@ -14,6 +14,7 @@ vi.mock("@/lib/r2", () => ({
 import { eq } from "drizzle-orm";
 import { deleteObjects } from "@/lib/r2";
 import {
+  feedback,
   files,
   transactionAttachments,
   transactions,
@@ -131,6 +132,25 @@ describe("deleteAccount", () => {
     await deleteAccount(uid("a"), "DELETE");
 
     expect(swept()).toContain(`avatars/${uid("a")}/face.webp`);
+  });
+
+  it("sweeps feedback screenshots, and only the account's own", async () => {
+    await bootstrapUser("a");
+    await bootstrapUser("b");
+    const db = getTestDb();
+    await db.insert(feedback).values([
+      { userId: uid("a"), message: "with a picture", screenshotKey: `feedback/${uid("a")}/shot.png` },
+      { userId: uid("a"), message: "words only" },
+      { userId: uid("b"), message: "not yours", screenshotKey: `feedback/${uid("b")}/shot.png` },
+    ]);
+
+    await deleteAccount(uid("a"), "DELETE");
+
+    expect(swept()).toContain(`feedback/${uid("a")}/shot.png`);
+    expect(swept()).not.toContain(`feedback/${uid("b")}/shot.png`);
+    // The rows go with the account (FK cascade); the other person's stay.
+    expect(await db.select().from(feedback).where(eq(feedback.userId, uid("a")))).toHaveLength(0);
+    expect(await db.select().from(feedback).where(eq(feedback.userId, uid("b")))).toHaveLength(1);
   });
 
   it("does not delete a Google avatar, which lives in someone else's bucket", async () => {

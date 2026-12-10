@@ -5,7 +5,9 @@ import { requireUser } from "@/lib/auth";
 import { runAction, type ActionResult } from "@/lib/action-result";
 import { requestCountry } from "@/lib/geo.server";
 import * as billing from "@/services/billing";
-import type { ChangePlanInput, StartCheckoutInput } from "@/lib/validation";
+import * as promoCodes from "@/services/promo-codes";
+import type { RedeemResult } from "@/services/promo-codes";
+import type { ChangePlanInput, RedeemPromoCodeInput, StartCheckoutInput } from "@/lib/validation";
 
 /**
  * Buying and managing a workspace's plan. Each action re-checks the role and
@@ -96,6 +98,26 @@ export async function openBillingPortal(workspaceId: string): Promise<ActionResu
     userId: user.id,
     workspaceId,
   });
+}
+
+/**
+ * Settings → Billing's "Have a code?": redeem a promo code for a workspace this
+ * person administers — a plan for a while, no card (`services/promo-codes.ts`).
+ */
+export async function redeemPromoCode(
+  workspaceId: string,
+  input: RedeemPromoCodeInput,
+): Promise<ActionResult<RedeemResult>> {
+  const user = await requireUser();
+  return runAction(
+    "redeemPromoCode",
+    async () => {
+      const res = await promoCodes.redeemPromoCode(user.id, workspaceId, input);
+      revalidatePath("/app", "layout");
+      return res;
+    },
+    { userId: user.id, workspaceId },
+  );
 }
 
 /** Has the purchase landed yet? Polled by the return page — reads our database only. */

@@ -1,0 +1,252 @@
+import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+/**
+ * Small building blocks shared by every `/admin` page, so the console reads as
+ * one thing: a page header, stat tiles, empty states, pagination that keeps
+ * the other search params, and number/date formatting. Server-safe (no hooks).
+ * Neutral by design (AGENTS.md: no gradients); the admin never shows money, so
+ * nothing here formats an amount. People are shown by email and name
+ * (`personEmail` / `personName`) — the console's contract, `services/admin-monitor.ts`.
+ */
+
+export function AdminPageHeader({
+  title,
+  description,
+  actions,
+}: {
+  title: string;
+  description?: React.ReactNode;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
+      </div>
+      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+    </div>
+  );
+}
+
+export function StatTile({
+  label,
+  value,
+  hint,
+  href,
+  className,
+}: {
+  label: string;
+  value: React.ReactNode;
+  hint?: React.ReactNode;
+  /** Makes the whole tile a link (e.g. to the list the number counts). */
+  href?: string;
+  className?: string;
+}) {
+  const body = (
+    <>
+      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+      <div className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">{value}</div>
+      {hint ? <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div> : null}
+    </>
+  );
+  const box = "rounded-xl border bg-card px-4 py-3";
+  return href ? (
+    <Link
+      href={href}
+      className={cn(
+        box,
+        "block outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring/50",
+        className,
+      )}
+    >
+      {body}
+    </Link>
+  ) : (
+    <div className={cn(box, className)}>{body}</div>
+  );
+}
+
+/** A row of link "chips" (filters, sort orders); the active one is filled. Wraps on narrow screens. */
+export function AdminChipLinks({
+  label,
+  items,
+  className,
+}: {
+  /** Names the group for screen readers ("Filter", "Sort by"). */
+  label: string;
+  items: { key: string; label: string; href: string; active: boolean }[];
+  className?: string;
+}) {
+  return (
+    <nav aria-label={label} className={cn("flex flex-wrap items-center gap-1.5", className)}>
+      {items.map((item) => (
+        <Link
+          key={item.key}
+          href={item.href}
+          aria-current={item.active ? "true" : undefined}
+          className={cn(
+            "inline-flex h-7 items-center rounded-full border px-3 text-xs transition-colors",
+            item.active
+              ? "border-foreground bg-foreground font-medium text-background"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground",
+          )}
+        >
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export function AdminEmpty({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">{children}</p>
+  );
+}
+
+/** A section card with a small heading. */
+export function AdminSection({
+  title,
+  actions,
+  children,
+  className,
+}: {
+  title: string;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cn("space-y-3", className)}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {actions}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+type Params = Record<string, string | undefined>;
+
+/** `href` for `path` with `params` merged over `base` (undefined/"" drop a key). */
+export function adminHref(path: string, base: Params, params: Params = {}): string {
+  const merged: Params = { ...base, ...params };
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(merged)) if (v) qs.set(k, v);
+  const s = qs.toString();
+  return s ? `${path}?${s}` : path;
+}
+
+/** Prev / next links that keep every other search param. */
+export function AdminPagination({
+  path,
+  params,
+  page,
+  pageSize,
+  total,
+}: {
+  path: string;
+  params: Params;
+  page: number;
+  pageSize: number;
+  total: number;
+}) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  if (pages <= 1) return null;
+  const from = (page - 1) * pageSize + 1;
+  const to = Math.min(total, page * pageSize);
+  const link = "inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-sm transition-colors hover:bg-accent";
+  const off = "pointer-events-none opacity-40";
+  return (
+    <nav aria-label="Pages" className="flex items-center justify-between gap-2 text-sm">
+      <span className="text-muted-foreground tabular-nums">
+        {formatCount(from)}–{formatCount(to)} of {formatCount(total)}
+      </span>
+      <div className="flex gap-1.5">
+        <Link
+          href={adminHref(path, params, { page: page > 2 ? String(page - 1) : undefined })}
+          aria-disabled={page <= 1}
+          className={cn(link, page <= 1 && off)}
+        >
+          <ChevronLeft className="size-4" /> Prev
+        </Link>
+        <Link
+          href={adminHref(path, params, { page: String(page + 1) })}
+          aria-disabled={page >= pages}
+          className={cn(link, page >= pages && off)}
+        >
+          Next <ChevronRight className="size-4" />
+        </Link>
+      </div>
+    </nav>
+  );
+}
+
+/** Read a 1-based `page` search param. */
+export function pageParam(raw: string | string[] | undefined): number {
+  const n = Number.parseInt(typeof raw === "string" ? raw : "", 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 10_000) : 1;
+}
+
+export function formatCount(n: number): string {
+  return new Intl.NumberFormat("en-US").format(n);
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = bytes / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v >= 10 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+}
+
+/** "Nov 25, 2026" in UTC, or "—". */
+export function formatDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
+/** "Nov 25, 2026, 02:15 PM UTC", or "—". */
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    timeZoneName: "short",
+  });
+}
+
+/** "just now", "5 min ago", "3 h ago", "12 d ago", then a date. `now` is injectable for tests. */
+export function formatRelative(iso: string | null | undefined, now: number = Date.now()): string {
+  if (!iso) return "never";
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 60 * 86_400) return `${Math.floor(s / 86_400)} d ago`;
+  return formatDate(iso);
+}
+
+/** A person's name as the console shows it, or "—" without one. */
+export function personName(name: string | null | undefined): string {
+  const n = name?.trim();
+  return n ? n : "—";
+}
+
+/** A person's email as the console shows it, or "—" for an account without one. */
+export function personEmail(email: string | null | undefined): string {
+  const e = email?.trim();
+  return e ? e : "—";
+}

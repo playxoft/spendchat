@@ -44,6 +44,9 @@ import { getLogContext } from "@/lib/log-context";
  *   APP_ENV                    – deploy env shipped as `environment`: "production"
  *                                / "beta" (set per env in wrangler.toml
  *                                [env.*.vars]); absent locally → "development".
+ *   TELEGRAM_BOT_TOKEN + TELEGRAM_ALERTS_CHAT_ID – every `error`, and the warns
+ *                                in `ISSUE_EVENTS`, also go to the ops chat
+ *                                (`services/ops-alerts.ts`, de-duplicated there).
  *
  * Shipping is deferred with next/server `after()` so it never adds latency to a
  * response (on Cloudflare Workers this maps to `waitUntil`), and every failure
@@ -60,6 +63,11 @@ export type LogMeta = Record<string, unknown> & {
    * chart on. Never put this in the message — see the note above.
    */
   event?: string;
+  /**
+   * Ops chat override (see `ISSUE_EVENTS` below): `true` sends a warn as an
+   * issue, `false` keeps an error out. Unset = errors go, warns only when listed.
+   */
+  alert?: boolean;
 };
 
 const RANK: Record<LogLevel | "silent", number> = {
@@ -82,25 +90,48 @@ const INGEST_HOST = process.env.BETTERSTACK_INGESTING_HOST;
 const SERVICE = "spendchat";
 
 /**
+ * `text` with a Drizzle query error's bound values cut off. A failed query
+ * reads `Failed query: <sql>\nparams: <values>` (`DrizzleQueryError`): the SQL
+ * is ours and worth keeping, the values are whatever was bound — anyone's
+ * note, amount or email — and never go to the log vendor or the ops chat (the
+ * privacy policy promises as much). Shared by every log line
+ * (`describeError`, Error values in `meta`) and the Telegram alerts
+ * (`lib/ops-alert-messages.ts`).
+ */
+export function withoutQueryParams(text: string): string {
+  const cut = text.search(/\n\s*params:/);
+  return cut === -1 ? text : text.slice(0, cut);
+}
+
+/**
  * Render a thrown value as a short string for a log `message`. Non-Error throws
  * are stringified rather than interpolated, so a raw object can't spill its
  * internals into the message (`String({})` is just "[object Object]"); the full
- * value still goes to `meta.error`, which is normalized and scrubbed.
+ * value still goes to `meta.error`, which is normalized and scrubbed. A failed
+ * query keeps its SQL and loses its bound values (`withoutQueryParams`).
  */
 export function describeError(err: unknown): string {
-  if (err instanceof Error) return err.message || err.name;
-  return String(err);
+  if (err instanceof Error) return withoutQueryParams(err.message || err.name);
+  return withoutQueryParams(String(err));
 }
 
-/** Expand Error values into plain, queryable fields (name/message/stack). */
+/**
+ * Expand Error values into plain, queryable fields (name/message/stack). A
+ * failed query's bound values are cut from the message, and from the stack's
+ * first line, which repeats it (`withoutQueryParams`).
+ */
 function normalize(meta?: LogMeta): LogMeta | undefined {
   if (!meta) return undefined;
   const out: LogMeta = {};
   for (const [key, value] of Object.entries(meta)) {
-    out[key] =
-      value instanceof Error
-        ? { name: value.name, message: value.message, stack: value.stack }
-        : value;
+    if (!(value instanceof Error)) {
+      out[key] = value;
+      continue;
+    }
+    const message = withoutQueryParams(value.message);
+    const stack =
+      value.stack && message !== value.message ? value.stack.replace(value.message, message) : value.stack;
+    out[key] = { name: value.name, message, stack };
   }
   return out;
 }
@@ -184,11 +215,90 @@ function withRequestFields(meta?: LogMeta): LogMeta {
   };
 }
 
+// ── Ops alerts (Telegram) ──────────────────────────────────────────────────
+
+/**
+ * Warn-level events that are operational issues someone has to act on — sent
+ * to the ops chat as "⚠️ Issue" (`services/ops-alerts.ts`). Every `error` is
+ * sent as "🚨 Error". A call site can also decide for itself: `alert: true`
+ * escalates any warn, `alert: false` keeps an error out of the chat. Each key
+ * is de-duplicated there (one message per 15 minutes, with a count of the rest).
+ */
+const ISSUE_EVENTS = new Set([
+  // The provider's delivery is answered 503 — it can't be applied yet.
+  "billing.webhook_retry",
+  // A cancellation we owe failed, and its fallback after a refused event.
+  "billing.cancel_failed",
+  "billing.fallback_failed",
+  // Money arrived and nothing was granted, or a plan had nobody paying for it.
+  "billing.topup_rejected",
+  "billing.orphan_settled",
+  // A dispute made a workspace view-only, or blocked a buyer's purchases.
+  "billing.dispute_hold",
+  "billing.purchases_blocked",
+  // Billing is switched off by its config, or the provider's API failed.
+  "billing.bad_config",
+  "dodo.request_failed",
+  // The rate limiter failed closed (AI refused), or its binding is missing on a deployed Worker.
+  "rate_limit.failed_closed",
+  "rate_limit.unavailable",
+  // A ban's Firebase half (disable + revoke) didn't go through.
+  "admin.ban_firebase_failed",
+]);
+
+function alertSeverity(level: LogLevel, meta?: LogMeta): "error" | "issue" | null {
+  if (meta?.alert === false) return null;
+  if (level === "error") return "error";
+  if (level === "warn" && (meta?.alert === true || (typeof meta?.event === "string" && ISSUE_EVENTS.has(meta.event)))) {
+    return "issue";
+  }
+  return null;
+}
+
+const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+
+/**
+ * Hand an error/issue to the ops alerts. Imported lazily — that module reads
+ * the database, which imports this logger — and only when Telegram is
+ * configured, so dev and tests never load it. The alert path's own logs
+ * (`ops_alert.*`) are never forwarded, and it ignores anything logged while
+ * one of its tasks runs, so a failing alert can't alert about itself.
+ */
+function forwardToOps(severity: "error" | "issue", message: string, meta: LogMeta): void {
+  if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_ALERTS_CHAT_ID) return;
+  const event = str(meta.event);
+  if (event?.startsWith("ops_alert.")) return;
+  void import("@/services/ops-alerts")
+    .then(({ notifyOpsIssue }) =>
+      notifyOpsIssue({
+        severity,
+        event,
+        message,
+        action: str(meta.action),
+        task: str(meta.task),
+        method: str(meta.method),
+        path: str(meta.path),
+        requestId: str(meta.requestId),
+        userId: str(meta.userId),
+        workspaceId: str(meta.workspaceId),
+      }),
+    )
+    .catch(() => {
+      // An alert must never break or slow the request that logged it.
+    });
+}
+
 function emit(level: LogLevel, message: string, meta?: LogMeta): void {
-  if (RANK[level] < MIN_RANK) return;
+  // Alerts don't follow LOG_LEVEL: silencing the logs mustn't silence the pager.
+  const severity = alertSeverity(level, meta);
+  const logged = RANK[level] >= MIN_RANK;
+  if (!logged && !severity) return;
   const clean = withRequestFields(normalize(meta));
-  toConsole(level, message, clean);
-  ship(level, message, clean);
+  if (logged) {
+    toConsole(level, message, clean);
+    ship(level, message, clean);
+  }
+  if (severity) forwardToOps(severity, message, clean);
 }
 
 export const logger = {

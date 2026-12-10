@@ -26,6 +26,8 @@ import { findUserById } from "@/lib/directory";
 import { sendEmail } from "@/lib/email";
 import { deleteObjects, keyFromPublicUrl } from "@/lib/r2";
 import { collectProfileObjectKeys } from "./storage-keys";
+import { collectFeedbackObjectKeys } from "./feedback";
+import { forgetContactSender } from "./contact";
 import { forgetSplitUser } from "./split";
 import {
   finishBillingAfterAccountDeletion,
@@ -299,6 +301,10 @@ export async function deleteAccount(userId: string, confirm: string): Promise<vo
         .from(users)
         .where(eq(users.id, userId));
       if (me?.image) keys.push(keyFromPublicUrl(me.image));
+      // Feedback screenshots (`feedback/<userId>/…`): pictures of this person's
+      // own screen. The rows cascade off the `users` delete below; the objects
+      // don't, so their keys are read here like every other.
+      keys.push(...(await collectFeedbackObjectKeys(userId, tx)));
 
       // Transactions the user authored in workspaces shared with them.
       await tx.delete(transactions).where(eq(transactions.userId, userId));
@@ -306,6 +312,9 @@ export async function deleteAccount(userId: string, confirm: string): Promise<vo
       // would cascade below, but chats in someone else's are only theirs to
       // take. Messages go with each chat (FK cascade).
       await tx.delete(aiChats).where(eq(aiChats.userId, userId));
+      // Contact messages they sent while signed in stay (correspondence, kept for
+      // its retention period like anyone else's) but no longer point at an account.
+      await forgetContactSender(tx, userId);
       // Billing: the plans from above are marked as cancelling (retried on
       // every later webhook until they end) and the buyer is forgotten. The
       // subscription rows stay, so those webhooks can still place them and a
@@ -601,7 +610,7 @@ export async function confirmOnboardingCurrency(
     currency,
     country,
   });
-  await sendWelcomeEmailOnce(userId, { currency, locale });
+  await sendWelcomeEmailOnce(userId, { currency, locale }, { country });
   return { currency, locale };
 }
 

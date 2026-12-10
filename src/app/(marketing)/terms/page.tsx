@@ -491,7 +491,7 @@ export default function TermsPage() {
       <LegalSection
         id="reporting"
         title="11. Reporting illegal content"
-        summary="Seen something illegal or harmful in SpendChat? Email us and we’ll look into it."
+        summary="Seen something illegal or harmful in SpendChat? Email us and we’ll look into it. If we restrict your account, we’ll email you why and how to appeal."
       >
         <p>
           If you believe content available through the Service — for example through a share
@@ -505,10 +505,14 @@ export default function TermsPage() {
         <p>
           If we restrict your content or your account, we will tell you what we restricted and
           why, unless the law prevents us or the content is deceptive high-volume commercial
-          content. You can ask us to review the decision by replying to that message, and you
-          keep any right you have to challenge it before a court or an out-of-court dispute
-          settlement body. This address is also our single point of contact for authorities in
-          the European Union and elsewhere; we can be contacted in English.
+          content. When we suspend, warn or restore your account, we email you a notice with the
+          ground we relied on and, where helpful, an explanation; a suspension notice includes a
+          link to appeal within 30 days. For any other restriction, you can ask us to review the
+          decision by replying to our message. A person reviews every appeal and request for
+          review, and we will tell you the outcome. You keep any right you have to challenge a
+          decision before a court or an out-of-court dispute settlement body. This address is
+          also our single point of contact for authorities in the European Union and elsewhere;
+          we can be contacted in English.
         </p>
       </LegalSection>
 
@@ -684,7 +688,9 @@ export default function TermsPage() {
           risk of harm to other users, to us or to the Service. A workspace whose payment has
           failed or been disputed may become view-only as the Billing &amp; refund policy
           describes. Where it is reasonable and lawful, we will tell you in advance, explain why,
-          and give you an opportunity to fix the problem and to export your data.
+          and give you an opportunity to fix the problem and to export your data. When we suspend
+          your account, we email you a notice with our reasons and a link to appeal within 30
+          days; a person reviews your appeal, and we email you our reply (see section 11).
         </p>
         <p>
           <Term>18.3 Effect.</Term> When these Terms end, your right to use the Service ends.

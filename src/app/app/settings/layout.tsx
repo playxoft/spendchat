@@ -1,9 +1,10 @@
 import { SettingsNav } from "@/components/app/settings-nav";
 import { AccountControls } from "@/components/app/account-controls";
+import { viewerIsAdmin } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
-export default function SettingsLayout({
+export default async function SettingsLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -16,7 +17,7 @@ export default function SettingsLayout({
           tablets — where the main app sidebar already claims width — aren't
           squeezed by a second left rail. The rail returns on desktop. */}
       <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:gap-8">
-        <SettingsNav />
+        <SettingsNav showAdmin={await viewerIsAdmin()} />
         <div className="min-w-0 flex-1 space-y-6">{children}</div>
       </div>
     </div>

@@ -162,6 +162,21 @@ export const users = pgTable(
     // no, and turning it off clears it. Nothing sends these yet; whatever does
     // later must check this column (and can't be ZeptoMail — see AGENTS.md).
     newsEmailsAt: timestamp("news_emails_at", { withTimezone: true }),
+    // A site admin's ban (`services/admin-bans.ts`). Set = every session path
+    // refuses this account (`resolveUser` throws 403 `account_suspended`), on
+    // top of the Firebase account being disabled when that's configured. The
+    // reason is the admin's own note — shown to admins only, never the person.
+    // Unbanning clears both. Nothing in the account is touched either way.
+    bannedAt: timestamp("banned_at", { withTimezone: true }),
+    banReason: varchar("ban_reason", { length: 500 }),
+    // The ground the person is told (Terms §11: we say what we restricted and
+    // why) — one of `BAN_GROUNDS` in `src/lib/account-notices.ts`. Shown on the
+    // suspended page and in the emailed notice; `ban_reason` stays admin-only.
+    banGround: varchar("ban_ground", { length: 40 }),
+    // Roughly when this person last used the app — stamped by the session
+    // route and the REST API, at most once per `LAST_SEEN_EVERY` (throttled in
+    // the UPDATE's own WHERE). For the admin's monitoring only.
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -230,8 +245,11 @@ export const workspaces = pgTable(
       .references(() => organizations.id, { onDelete: "restrict" }),
     // Limits apply from the day plans ship — there is no grace period (the app
     // isn't launched; 0037 dropped the short-lived `grandfathered` flag).
-    // Set only by the billing webhook (`services/billing-webhook.ts`) — never
-    // by a checkout or its return page.
+    // The higher of the live subscription's plan and the best active
+    // `plan_grants` row, written only by `settleWorkspacePlan`
+    // (`services/workspace-plan.ts`) — from the billing webhook, a grant, a
+    // code redemption, or the daily grant sweep. Never by a checkout or its
+    // return page.
     plan: workspacePlanEnum("plan").notNull().default("free"),
     // Billing's view-only switch: from `billing_hold_from` on, the workspace is
     // view-only (`readOnlyWorkspaceSql`) — a renewal that failed past its grace
@@ -1896,6 +1914,128 @@ export const aiTopups = pgTable(
   ],
 );
 
+// ── Plans given away (admin grants and promo codes) ─────────────────────────
+//
+// A workspace can have a paid plan nobody pays for: given by a site admin
+// (`/app/admin`, `services/admin.ts`) or by redeeming a promo code
+// (`services/promo-codes.ts`) — no card, no provider. `workspaces.plan` is the
+// higher of the live subscription's plan and the best active grant, written
+// only by `settleWorkspacePlan` (`services/workspace-plan.ts`) — from the
+// billing webhook, a grant or revoke, a redemption, and the daily cron that
+// settles grants that ran out.
+
+/** Where a grant came from: an admin gave it, or someone redeemed a code. */
+export const planGrantSourceEnum = pgEnum("plan_grant_source", ["admin", "code"]);
+
+/**
+ * A promo code an admin made: redeeming it gives the redeemer's workspace
+ * `plan` for `duration_days` (null = no end), no card needed. Only a hash of
+ * the code is stored (`promoCodeHash` in `lib/promo-codes.ts`) — it's shown
+ * once, when it's made — plus a hint to tell codes apart. Codes are never
+ * deleted (grants point at them); `disabled_at` stops further redemptions.
+ * `redemptions` is counted under the code's row lock, so `max_redemptions`
+ * is exact.
+ */
+export const promoCodes = pgTable(
+  "promo_codes",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    codeHash: text("code_hash").notNull().unique(),
+    codeHint: text("code_hint").notNull(),
+    plan: workspacePlanEnum("plan").notNull(),
+    durationDays: integer("duration_days"),
+    maxRedemptions: integer("max_redemptions").notNull(),
+    redemptions: integer("redemptions").notNull().default(0),
+    // After this, the code can't be redeemed (grants already made run on).
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    // The admin's own note ("Product Hunt launch"); never shown to redeemers.
+    note: text("note"),
+    // The admin who made it (`users.id`); no FK — kept if that account goes.
+    createdByUserId: uuid("created_by_user_id").notNull(),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("promo_codes_plan_ck", sql`${t.plan} <> 'free'`),
+    check("promo_codes_duration_ck", sql`${t.durationDays} is null or ${t.durationDays} > 0`),
+    check(
+      "promo_codes_redemptions_ck",
+      sql`${t.maxRedemptions} > 0 and ${t.redemptions} >= 0 and ${t.redemptions} <= ${t.maxRedemptions}`,
+    ),
+  ],
+);
+
+/**
+ * One plan given to a workspace without payment. Active while not revoked and
+ * `ends_at` (null = no end) is in the future; the workspace's plan is the best
+ * active grant or its paid plan, whichever is higher. Rows are never deleted
+ * while the workspace exists — a revoke stamps `revoked_at` — so the history
+ * (and "this code was already used here") survives. A code grant is once per
+ * code per workspace and once per code per person (the two partial unique
+ * indexes); a revoked one still counts.
+ */
+export const planGrants = pgTable(
+  "plan_grants",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    plan: workspacePlanEnum("plan").notNull(),
+    source: planGrantSourceEnum("source").notNull(),
+    promoCodeId: uuid("promo_code_id").references(() => promoCodes.id, { onDelete: "restrict" }),
+    // Who redeemed the code (a workspace admin then); null for an admin grant,
+    // or once that account is deleted.
+    redeemedByUserId: uuid("redeemed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    // The site admin who gave it (`users.id`); no FK — the record outlives them.
+    grantedByUserId: uuid("granted_by_user_id"),
+    // The admin's note ("beta tester", "support refund"); never shown to the workspace.
+    note: text("note"),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedByUserId: uuid("revoked_by_user_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("plan_grants_plan_ck", sql`${t.plan} <> 'free'`),
+    check("plan_grants_source_ck", sql`(${t.source} = 'code') = (${t.promoCodeId} is not null)`),
+    index("plan_grants_workspace_idx").on(t.workspaceId, t.createdAt),
+    // The daily sweep: grants that ran out recently.
+    index("plan_grants_ends_idx").on(t.endsAt).where(sql`${t.endsAt} is not null and ${t.revokedAt} is null`),
+    uniqueIndex("plan_grants_code_workspace_uq")
+      .on(t.promoCodeId, t.workspaceId)
+      .where(sql`${t.promoCodeId} is not null`),
+    uniqueIndex("plan_grants_code_redeemer_uq")
+      .on(t.promoCodeId, t.redeemedByUserId)
+      .where(sql`${t.promoCodeId} is not null`),
+  ],
+);
+
+/**
+ * Everything a site admin did in `/app/admin` — grants, revokes, codes and
+ * provider discounts — kept for good (it's small, and it's the only record of
+ * who gave what away). No FKs: it outlives the admin, the workspace and the
+ * person it names. `details` holds what the action changed — never an email
+ * or a code in clear.
+ */
+export const adminAuditLog = pgTable(
+  "admin_audit_log",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    adminUserId: uuid("admin_user_id").notNull(),
+    action: text("action").notNull(),
+    workspaceId: uuid("workspace_id"),
+    targetUserId: uuid("target_user_id"),
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("admin_audit_log_created_idx").on(t.createdAt),
+    index("admin_audit_log_target_user_idx").on(t.targetUserId, t.createdAt),
+    index("admin_audit_log_workspace_idx").on(t.workspaceId, t.createdAt),
+  ],
+);
+
 /* -------------------------------------------------------------------------- */
 /* Invoices and quotes                                                         */
 /* -------------------------------------------------------------------------- */
@@ -2271,8 +2411,195 @@ export type BillingCheckoutSession = typeof billingCheckoutSessions.$inferSelect
 export type BillingPayment = typeof billingPayments.$inferSelect;
 export type AiTopup = typeof aiTopups.$inferSelect;
 export type BillingHold = (typeof billingHoldEnum.enumValues)[number];
+export type PromoCode = typeof promoCodes.$inferSelect;
+export type PlanGrant = typeof planGrants.$inferSelect;
+export type PlanGrantSource = (typeof planGrantSourceEnum.enumValues)[number];
 export type InvoiceRow = typeof invoices.$inferSelect;
 export type InvoiceItemRow = typeof invoiceItems.$inferSelect;
 export type InvoiceClientRow = typeof invoiceClients.$inferSelect;
 export type InvoiceSellerRow = typeof invoiceSellers.$inferSelect;
 export type InvoiceShareRow = typeof invoiceShares.$inferSelect;
+
+/* -------------------------------------------------------------------------- */
+/* Feedback                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export const FEEDBACK_KINDS = ["bug", "idea", "other"] as const;
+export const FEEDBACK_STATUSES = ["new", "seen", "resolved"] as const;
+export const feedbackKindEnum = pgEnum("feedback_kind", FEEDBACK_KINDS);
+export const feedbackStatusEnum = pgEnum("feedback_status", FEEDBACK_STATUSES);
+
+/**
+ * What people send from "Send feedback" in the account menu, read by site
+ * admins at `/admin/feedback` (`services/feedback.ts`). Private to the person
+ * and the admins: it never shows up in a workspace. The optional screenshot is
+ * an image of the sender's own screen, taken in their browser only when they
+ * leave "Include a screenshot" ticked, stored in R2 under `feedback/` — not
+ * counted toward any workspace's storage. Deleting the account deletes the rows
+ * (cascade) and `deleteAccount` deletes the screenshots.
+ *
+ * `page_path` is the pathname only (never the query string); `client` is a
+ * coarse "Chrome 131 · macOS · 1440×900" summary, never the raw user agent.
+ */
+export const feedback = pgTable(
+  "feedback",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // The workspace the person was in, for context; no FK — a deleted
+    // workspace leaves the feedback behind.
+    workspaceId: uuid("workspace_id"),
+    kind: feedbackKindEnum("kind").notNull().default("other"),
+    message: varchar("message", { length: 2000 }).notNull(),
+    pagePath: varchar("page_path", { length: 300 }),
+    client: varchar("client", { length: 200 }),
+    appVersion: varchar("app_version", { length: 32 }),
+    screenshotKey: text("screenshot_key"),
+    screenshotBytes: integer("screenshot_bytes"),
+    status: feedbackStatusEnum("status").notNull().default("new"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("feedback_created_idx").on(t.createdAt),
+    index("feedback_user_created_idx").on(t.userId, t.createdAt),
+  ],
+);
+
+export type FeedbackRow = typeof feedback.$inferSelect;
+
+/* -------------------------------------------------------------------------- */
+/* Contact form                                                                */
+/* -------------------------------------------------------------------------- */
+
+export const CONTACT_REASONS = [
+  "general",
+  "support",
+  "billing",
+  "enterprise",
+  "partnership",
+  "contract",
+  "privacy",
+  "security",
+  "press",
+  "feedback",
+  "other",
+] as const;
+export const CONTACT_STATUSES = ["new", "replied", "closed", "spam"] as const;
+export const contactReasonEnum = pgEnum("contact_reason", CONTACT_REASONS);
+export const contactStatusEnum = pgEnum("contact_status", CONTACT_STATUSES);
+
+/**
+ * Messages from the public contact form (`/contact`, `services/contact.ts`),
+ * read and answered by site admins at `/admin/contact`. Unlike the rest of the
+ * admin console, the inbox shows the sender's real name and email: people send
+ * these so that we write back. Telegram only ever gets a summary (reason,
+ * subject, masked sender, link). `user_id` is set when the sender was signed in
+ * (no FK — the message outlives the account, which is erased from it on
+ * deletion). `ip_hash` is a salted daily hash for the per-sender rate limit,
+ * never the address. Deleted after `CONTACT_RETENTION_DAYS` by the daily sweep.
+ */
+export const contactMessages = pgTable(
+  "contact_messages",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    name: varchar("name", { length: 120 }).notNull(),
+    email: varchar("email", { length: 254 }).notNull(),
+    company: varchar("company", { length: 160 }),
+    reason: contactReasonEnum("reason").notNull().default("general"),
+    subject: varchar("subject", { length: 160 }).notNull(),
+    message: varchar("message", { length: 5000 }).notNull(),
+    userId: uuid("user_id"),
+    ipHash: text("ip_hash"),
+    status: contactStatusEnum("status").notNull().default("new"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("contact_messages_created_idx").on(t.createdAt),
+    index("contact_messages_ip_created_idx").on(t.ipHash, t.createdAt),
+  ],
+);
+
+export type ContactMessageRow = typeof contactMessages.$inferSelect;
+
+/**
+ * One row per ops-alert key (e.g. `error:<event>`), so a burst of the same
+ * failure sends one Telegram message per window across every Worker isolate,
+ * not hundreds (`services/ops-alerts.ts`): an alert is sent only by the request
+ * whose `UPDATE … WHERE last_sent_at < now() - window` claims the row.
+ * `suppressed` counts what the window swallowed, reported with the next send.
+ */
+export const opsAlertLog = pgTable("ops_alert_log", {
+  key: varchar("key", { length: 200 }).primaryKey(),
+  lastSentAt: timestamp("last_sent_at", { withTimezone: true }).notNull().defaultNow(),
+  suppressed: integer("suppressed").notNull().default(0),
+});
+
+/* -------------------------------------------------------------------------- */
+/* Account notices and appeals                                                 */
+/* -------------------------------------------------------------------------- */
+
+export const ACCOUNT_NOTICE_KINDS = ["suspension", "warning", "reinstatement", "appeal_reply"] as const;
+export const APPEAL_STATUSES = ["open", "answered", "closed"] as const;
+export const accountNoticeKindEnum = pgEnum("account_notice_kind", ACCOUNT_NOTICE_KINDS);
+export const appealStatusEnum = pgEnum("appeal_status", APPEAL_STATUSES);
+
+/**
+ * Every notice a site admin sent a person about their account — a suspension
+ * (with its ground and, by Terms §11, what was restricted and why), a warning,
+ * a reinstatement, a reply to an appeal — exactly as sent: the subject and the
+ * body after the admin edited the template. `{{name}}` is filled in by the
+ * server at send time and isn't stored filled, so the admin never sees it.
+ * The record of what we told whom, kept with the account (cascade on delete).
+ * `email_status`: sent | failed | skipped (no email address / mail not set up).
+ */
+export const accountNotices = pgTable(
+  "account_notices",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: accountNoticeKindEnum("kind").notNull(),
+    ground: varchar("ground", { length: 40 }),
+    templateKey: varchar("template_key", { length: 60 }),
+    subject: varchar("subject", { length: 200 }).notNull(),
+    body: varchar("body", { length: 5000 }).notNull(),
+    emailStatus: varchar("email_status", { length: 16 }).notNull().default("skipped"),
+    sentBy: uuid("sent_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("account_notices_user_created_idx").on(t.userId, t.createdAt)],
+);
+
+/**
+ * A suspended person's appeal, sent from the link in their suspension notice
+ * (a signed, expiring token naming the account and that notice — they can't
+ * sign in, so the link is how we know it's them). Answered by a site admin at
+ * `/admin/appeals`: a reply (emailed, recorded as an `appeal_reply` notice),
+ * and a resolution — upheld, unbanned, or unbanned with a warning.
+ */
+export const accountAppeals = pgTable(
+  "account_appeals",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    noticeId: uuid("notice_id"),
+    message: varchar("message", { length: 5000 }).notNull(),
+    status: appealStatusEnum("status").notNull().default("open"),
+    resolution: varchar("resolution", { length: 24 }),
+    repliedBy: uuid("replied_by"),
+    repliedAt: timestamp("replied_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("account_appeals_status_created_idx").on(t.status, t.createdAt),
+    index("account_appeals_user_created_idx").on(t.userId, t.createdAt),
+  ],
+);

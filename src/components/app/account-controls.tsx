@@ -15,6 +15,12 @@ export type AccountSummary = {
   /** Their workspaces and the current one — switched from the sidebar's workspace menu. */
   workspaces: WorkspaceOption[];
   currentWorkspaceId: string;
+  /**
+   * A site admin (`ADMIN_EMAILS`, `lib/admin.ts`) — the account menu shows an
+   * "Admin" link. Decided on the server; the console checks again on every
+   * request, so this only ever chooses whether a link is drawn.
+   */
+  isSiteAdmin: boolean;
 };
 
 const AccountContext = createContext<AccountSummary | null>(null);

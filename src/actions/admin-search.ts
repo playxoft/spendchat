@@ -1,0 +1,41 @@
+"use server";
+
+import { notFound, redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { runAction } from "@/lib/action-result";
+import { ADMIN_SEARCH_PATHS, adminSearchHref, oneOf } from "@/lib/admin-monitor-rules";
+import { resolveAdminSearch } from "@/services/admin-monitor";
+
+/** The params a search page keeps across a search (each validated again by its page). */
+const KEEP = ["filter", "sort", "plan"] as const;
+
+function field(form: FormData, name: string): string {
+  const v = form.get(name);
+  return typeof v === "string" ? v : "";
+}
+
+/**
+ * The site admin console's search box (Users, Workspaces, Plans). The form
+ * posts here instead of `GET ?q=…`, so a whole email address travels in the
+ * POST body and never in a URL: it's resolved to the account's id
+ * (`resolveAdminSearch`, which checks the caller is a site admin — 404 for
+ * anyone else) and the page reloads at `?q=<id>` (or `?nomatch=1`). An id, or
+ * part of an email or a name, lands at `?q=<as typed>`. A read, so it counts
+ * against the `read` bucket; the text itself is never logged.
+ */
+export async function adminSearch(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const path = oneOf(field(form, "path"), ADMIN_SEARCH_PATHS, "/admin/users");
+  const q = field(form, "q").slice(0, 400);
+  const keep = Object.fromEntries(KEEP.map((k) => [k, field(form, k)]));
+  const res = await runAction("adminSearch", async () => ({ target: await resolveAdminSearch(user, q) }), {
+    userId: user.id,
+    rateLimit: "read",
+  });
+  if (!res.ok) {
+    if (res.code === "not_found") notFound();
+    throw new Error(res.error);
+  }
+  // Outside runAction: `redirect` throws, and runAction would log it as a failure.
+  redirect(adminSearchHref(path, res.target, keep));
+}

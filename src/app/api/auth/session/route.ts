@@ -4,7 +4,9 @@ import { accountExistsFor, resolveUser, syncUserProfile } from "@/lib/identity";
 import { attributionInputSchema, type AttributionInput } from "@/lib/attribution";
 import { LEGAL_VERSION, isCurrentLegalVersion } from "@/lib/legal";
 import { acceptTerms } from "@/services/terms";
-import { ApiError } from "@/lib/errors";
+import { ApiError, isAccountSuspended } from "@/lib/errors";
+import { ACCOUNT_SUSPENDED_CODE, ACCOUNT_SUSPENDED_MESSAGE } from "@/lib/auth-errors";
+import { noteLastSeen } from "@/lib/last-seen";
 import { describeError, logger } from "@/lib/logger";
 import { setLogContext } from "@/lib/log-context";
 import { withRequestContext } from "@/lib/request-context";
@@ -39,6 +41,45 @@ function isCrossSite(request: NextRequest): boolean {
 }
 
 /**
+ * Expire the session, refresh and hint cookies on `res` — each with the same
+ * path it was set with, or the browser treats the deletion as a different
+ * cookie and keeps the original. The hint must go with them, or `/` keeps
+ * offering the app to someone signed out.
+ */
+function clearSessionCookies(res: NextResponse, request: NextRequest): NextResponse {
+  res.cookies.set(SESSION_COOKIE, "", sessionCookieOptions(0));
+  res.cookies.set(REFRESH_COOKIE, "", sessionCookieOptions(0));
+  res.cookies.set(
+    SESSION_HINT_COOKIE,
+    "",
+    sessionHintCookieOptions(new URL(request.url).protocol === "https:", 0),
+  );
+  return res;
+}
+
+/**
+ * A suspended account (a site admin's ban — `resolveUser` / `syncUserProfile`
+ * refuse it): 403 `account_suspended`, and whatever session cookies the
+ * browser still holds are cleared, so the next page load is signed out rather
+ * than retried. The browser goes to `/suspended` on this code. Expected, so it
+ * logs at info — the user id is already on the log context.
+ */
+function suspendedResponse(request: NextRequest): NextResponse {
+  logger.info("A suspended account was refused a web session", { event: "auth.suspended" });
+  return clearSessionCookies(
+    NextResponse.json(
+      {
+        error: ACCOUNT_SUSPENDED_CODE,
+        code: ACCOUNT_SUSPENDED_CODE,
+        message: ACCOUNT_SUSPENDED_MESSAGE,
+      },
+      { status: 403 },
+    ),
+    request,
+  );
+}
+
+/**
  * The session bridge between Firebase (client-side) and the server.
  *
  * POST { idToken, refreshToken, attribution?, terms?: { version, newsEmails? }, askTermsIfNew? } — the browser sends a fresh Firebase ID token
@@ -57,6 +98,10 @@ function isCrossSite(request: NextRequest): boolean {
  * Handler" and logged a 500 for a client that had already left. Response
  * cookies don't depend on the phase: if the client is gone the headers are
  * simply never delivered, which is the right outcome.
+ *
+ * A suspended account gets 403 `{ error, code: "account_suspended" }` and its
+ * cookies cleared (`suspendedResponse`). A successful sync notes the person as
+ * seen (`users.last_seen_at`, after the response — `lib/last-seen.ts`).
  *
  * Known limitation: sign-out clears cookies only — it does NOT revoke the
  * Firebase refresh token server-side (that needs admin credentials, which this
@@ -128,7 +173,13 @@ export async function POST(request: NextRequest) {
     // gets its row here rather than lazily on the first page render, so the
     // attribution above lands on the INSERT — the only time `resolveUser`
     // stores it.
-    let userId = await syncUserProfile(claims);
+    let userId: string | null;
+    try {
+      userId = await syncUserProfile(claims);
+    } catch (err) {
+      if (isAccountSuspended(err)) return suspendedResponse(request);
+      throw err;
+    }
     if (!userId) {
       if (askTermsIfNew && !acceptsTerms && !(await accountExistsFor(claims))) {
         return Response.json(
@@ -139,6 +190,8 @@ export async function POST(request: NextRequest) {
       try {
         userId = (await resolveUser(claims, { acquisition: attribution })).id;
       } catch (err) {
+        // A banned account reached by its verified email (a new sign-in method).
+        if (isAccountSuspended(err)) return suspendedResponse(request);
         // A deliberate refusal (an unverified email claiming an existing
         // account) is the caller's answer, with its own status — not a 500.
         if (err instanceof ApiError) {
@@ -153,6 +206,7 @@ export async function POST(request: NextRequest) {
       }
     }
     setLogContext({ userId });
+    noteLastSeen(userId);
     if (acceptsTerms) {
       // Never costs the session: if this write fails, the app's terms gate
       // simply asks again on the first page.
@@ -190,17 +244,6 @@ export async function DELETE(request: NextRequest) {
     if (isCrossSite(request)) {
       return Response.json({ error: "Cross-site request rejected" }, { status: 403 });
     }
-    const res = NextResponse.json({ ok: true });
-    // Expire each cookie with the same path it was set with, or the browser
-    // treats the deletion as a different cookie and keeps the original.
-    res.cookies.set(SESSION_COOKIE, "", sessionCookieOptions(0));
-    res.cookies.set(REFRESH_COOKIE, "", sessionCookieOptions(0));
-    // Must go with them, or `/` keeps offering the app to someone signed out.
-    res.cookies.set(
-      SESSION_HINT_COOKIE,
-      "",
-      sessionHintCookieOptions(new URL(request.url).protocol === "https:", 0),
-    );
-    return res;
+    return clearSessionCookies(NextResponse.json({ ok: true }), request);
   });
 }

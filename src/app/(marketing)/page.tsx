@@ -25,12 +25,14 @@ import { ShortcutsPreview } from "@/components/marketing/demo/shortcuts-preview"
 import { ScenarioWall } from "@/components/marketing/scenario-wall";
 import { JsonLd } from "@/components/json-ld";
 import { AppHandoff } from "@/components/marketing/app-handoff";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 import { faqs } from "@/lib/faq";
 import { featureLink, publishedFeatures } from "@/lib/features";
 import { faqJsonLd } from "@/lib/seo";
 import { comboFor } from "@/lib/shortcuts";
 import { siteConfig } from "@/lib/site";
 import { marketingCta } from "@/lib/marketing";
+import { LANDING_HERO_ID } from "@/lib/landing-cta";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { formatPlanStorage } from "@/lib/plan-limit";
 
@@ -178,8 +180,12 @@ export default function LandingPage() {
           marketing pages (blog, docs, pricing) stay reachable while signed in. */}
       <AppHandoff />
 
-      {/* Hero — fills the viewport (minus the fixed top nav). */}
-      <section className="mx-auto flex min-h-[calc(100svh-5rem)] max-w-6xl flex-col justify-center px-4 py-10">
+      {/* Hero — fills the viewport (minus the fixed top nav). The id is what
+          `AppHandoff` watches to know the visitor has scrolled past it. */}
+      <section
+        id={LANDING_HERO_ID}
+        className="mx-auto flex min-h-[calc(100svh-5rem)] max-w-6xl flex-col justify-center px-4 py-10"
+      >
         <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-12">
           <div className="animate-rise min-w-0 text-center lg:text-left">
             <a
@@ -201,18 +207,16 @@ export default function LandingPage() {
               print whenever you need. No bank login. Free to use.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5 lg:justify-start">
-              <Button asChild className={`${marketingCta} w-full lg:w-auto`}>
-                <Link
-                  href="/sign-up"
-                  data-track-event="cta_click"
-                  data-track-params={JSON.stringify({
-                    location: "hero",
-                    label: "start_tracking_free",
-                  })}
-                >
-                  Start tracking free <ArrowRight />
-                </Link>
-              </Button>
+              {/* "Open" to `/app` for a visitor this browser says is signed
+                  in, swapped after hydration at the width it was drawn — see
+                  `PrimaryCtaButton`. The page itself stays static. */}
+              <PrimaryCtaButton
+                label="Start tracking free"
+                trackLabel="start_tracking_free"
+                location="hero"
+                icon={<ArrowRight />}
+                className={`${marketingCta} w-full lg:w-auto`}
+              />
               {/* On mobile these two share one row and together span the same
                   width as the button above; on desktop they sit inline. */}
               <div className="grid w-full grid-cols-[1fr_auto] items-center gap-2.5 lg:flex lg:w-auto">
@@ -673,18 +677,15 @@ export default function LandingPage() {
             The Free plan costs nothing, it&apos;s private, and it takes less than a minute to set up.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Button asChild className={marketingCta}>
-              <Link
-                href="/sign-up"
-                data-track-event="cta_click"
-                data-track-params={JSON.stringify({
-                  location: "final_cta",
-                  label: "create_free_account",
-                })}
-              >
-                Create your free account <ArrowRight />
-              </Link>
-            </Button>
+            {/* Below the fold, so it takes the signed-in label's own width. */}
+            <PrimaryCtaButton
+              label="Create your free account"
+              trackLabel="create_free_account"
+              location="final_cta"
+              icon={<ArrowRight />}
+              className={marketingCta}
+              reserveWidth={false}
+            />
             <Button asChild variant="outline" className={marketingCta}>
               <a
                 href={siteConfig.links.github}

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { getFirebaseAuth, syncSession } from "@/lib/firebase";
-import { firebaseAuthErrorMessage } from "@/lib/auth-errors";
+import { SUSPENDED_PATH, firebaseAuthErrorMessage } from "@/lib/auth-errors";
 import { safeNextPath, withNext } from "@/lib/next-path";
 import { GoogleSignInButton } from "../google-button";
 
@@ -47,7 +47,10 @@ export function SignInForm() {
           router.push(withNext("/verify-email", next, { email }));
           return;
         }
-        await syncSession();
+        if ((await syncSession()) === "suspended") {
+          router.replace(SUSPENDED_PATH);
+          return;
+        }
         router.push(next ?? "/app");
         router.refresh();
       } catch (err) {

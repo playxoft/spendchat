@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { getAdditionalUserInfo, signInWithPopup, signOut } from "firebase/auth";
 import { Button } from "@/components/ui/button";
 import { getFirebaseAuth, googleProvider, syncSession } from "@/lib/firebase";
-import { firebaseAuthErrorMessage } from "@/lib/auth-errors";
+import { SUSPENDED_PATH, firebaseAuthErrorMessage } from "@/lib/auth-errors";
 import { TermsConsentDialog } from "@/components/legal/terms-consent";
 import type { TermsChoices } from "@/lib/legal";
 
@@ -79,6 +79,10 @@ export function GoogleSignInButton({
       askTermsIfNew: terms === "if-new",
     });
     if (outcome === "terms_required") return false;
+    if (outcome === "suspended") {
+      router.replace(SUSPENDED_PATH);
+      return true;
+    }
     router.push(next ?? "/app");
     router.refresh();
     return true;

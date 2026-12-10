@@ -1,4 +1,12 @@
 import type { WorkspaceRole } from "@/db/schema";
+import {
+  APPEAL_WINDOW_DAYS,
+  fillNotice,
+  greetingName,
+  splitNotice,
+  type NoticeKind,
+  type NoticePlaceholder,
+} from "@/lib/account-notices";
 import { percentUsed, type BudgetThreshold } from "@/lib/budgets";
 import { escapeHtml } from "@/lib/email";
 import { featureLink } from "@/lib/features";
@@ -1117,5 +1125,97 @@ export function budgetAlertEmail(input: BudgetAlertEmailInput): RenderedEmail {
     title,
     blocks,
     footer: `${why} To stop these emails for a budget, turn off its email alerts on the Budgets page.`,
+  });
+}
+
+/* ------------------------------------------------------------------------- */
+/* Account notices                                                            */
+/* ------------------------------------------------------------------------- */
+
+export type AccountNoticeEmailInput = {
+  kind: NoticeKind;
+  /** As the admin left it (placeholders allowed: `{{name}}` only). */
+  subject: string;
+  /** As the admin left it: plain text, blank lines between paragraphs, placeholders unfilled. */
+  body: string;
+  /** The account's name; `{{name}}` becomes its first word, or "there". */
+  name: string | null;
+  /** Absolute `/appeal/<token>` link — suspensions only. */
+  appealUrl?: string | null;
+  /** The account's own address, named in the footer. */
+  recipientEmail: string;
+};
+
+const NOTICE_PREHEADER: Record<NoticeKind, string> = {
+  suspension: "What we did, why, what it means for your data, and how to appeal.",
+  warning: "What happened and what it means for your account.",
+  reinstatement: "You can sign in to SpendChat again.",
+  appeal_reply: "The outcome of your appeal.",
+};
+
+/**
+ * A notice about the person's own account — a suspension, a warning, a
+ * restore, or our reply to their appeal (Terms §11 and §18.2). The words are
+ * the admin's (a template from `lib/account-notices.ts`, edited): plain text,
+ * so every character is escaped and paragraphs are split on blank lines; the
+ * only markup is ours — the links the placeholders stand for, and for a
+ * suspension the one button, "Appeal this decision".
+ *
+ * Written so it can't be mistaken for phishing: a plain, specific subject, no
+ * urgency or "verify your account", every link on our own domain (no
+ * shorteners, no tracking), addressed to the account's own email and named
+ * in the footer, with a reply address a person reads. A suspension says the
+ * appeal page never asks for a password or a card.
+ */
+export function accountNoticeEmail(input: AccountNoticeEmailInput): RenderedEmail {
+  const name = greetingName(input.name);
+  const values: Record<NoticePlaceholder, string> = {
+    name,
+    appeal_link: input.appealUrl ?? siteUrl("/contact"),
+    terms_link: siteUrl("/terms"),
+    support_email: siteConfig.supportEmail,
+  };
+  const linkHtml = (p: NoticePlaceholder): string => {
+    switch (p) {
+      case "name":
+        return escapeHtml(values.name);
+      case "support_email":
+        return link(values.support_email, `mailto:${values.support_email}`);
+      default:
+        return link(values[p], values[p]);
+    }
+  };
+
+  const subject = fillNotice(input.subject, { name });
+  const paragraphs = input.body
+    .replace(/\r\n?/g, "\n")
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const blocks: Block[] = paragraphs.map((p) => {
+    const segments = splitNotice(p);
+    const html = segments
+      .map((seg) => ("text" in seg ? escapeHtml(seg.text).replace(/\n/g, "<br>") : linkHtml(seg.placeholder)))
+      .join("");
+    const text = segments.map((seg) => ("text" in seg ? seg.text : values[seg.placeholder])).join("");
+    return richParagraph(html, text);
+  });
+
+  if (input.kind === "suspension" && input.appealUrl) {
+    blocks.push(button("Appeal this decision", input.appealUrl));
+    blocks.push(
+      paragraph(
+        `The appeal link opens ${siteConfig.domain} and works for ${APPEAL_WINDOW_DAYS} days. It never asks for your password or payment details.`,
+        { muted: true },
+      ),
+    );
+  }
+
+  return render({
+    subject,
+    preheader: NOTICE_PREHEADER[input.kind],
+    title: subject,
+    blocks,
+    footer: `This is a service notice about the ${siteConfig.name} account for ${input.recipientEmail}, not a newsletter. Reply to it to reach a person on our team.`,
   });
 }

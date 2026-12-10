@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getFirebaseAuth, syncSession } from "@/lib/firebase";
-import { firebaseAuthErrorMessage } from "@/lib/auth-errors";
+import { SUSPENDED_PATH, firebaseAuthErrorMessage } from "@/lib/auth-errors";
 import { safeNextPath, withNext } from "@/lib/next-path";
 
 export function VerifyEmailForm() {
@@ -59,7 +59,10 @@ export function VerifyEmailForm() {
           toast.error("Not verified yet — click the link in your email first.");
           return;
         }
-        await syncSession();
+        if ((await syncSession()) === "suspended") {
+          router.replace(SUSPENDED_PATH);
+          return;
+        }
         toast.success("Email verified");
         router.push(next ?? "/app");
         router.refresh();

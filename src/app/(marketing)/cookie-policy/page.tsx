@@ -49,7 +49,7 @@ const cookieTable = [
     name: "sc_signed_in",
     provider: siteConfig.name,
     purpose:
-      "A yes/no marker that this browser has a signed-in session — no name, no email, no token, just “1”. It's what lets the home page offer to take you to your tracker instead of showing you the sales pitch again. Set and cleared alongside your sign-in.",
+      "A yes/no marker that this browser has a signed-in session — no name, no email, no token, just “1”. It's what lets our public pages offer to take you to your tracker instead of showing you the sales pitch again. Set and cleared alongside your sign-in.",
     duration: "30 days, or until you sign out",
   },
   {
@@ -227,7 +227,8 @@ export default function CookiePolicyPage() {
           <p>
             The site also keeps a small entry in your browser&apos;s local storage,{" "}
             <span className="text-foreground">spendchat:attribution</span>: the name of the
-            site that linked you here and any campaign tag on that link, with the date. It
+            site that linked you here, any campaign tag on that link and the first page you
+            opened here (its path only), with the date. It
             is sent to our server once, the next time you sign in or create an account, and
             kept only if that sign-in creates a new account, so we can see which places bring
             people here; your browser drops it as soon as the server has accepted it. If you

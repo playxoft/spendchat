@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import { Logo } from "@/components/logo";
 import { getFirebaseAuth, syncSession } from "@/lib/firebase";
+import { SUSPENDED_PATH } from "@/lib/auth-errors";
 
 /**
  * Sign-in landing page. With Firebase's popup flow the popup itself completes
@@ -21,8 +22,7 @@ export default function AuthCallbackPage() {
       if (done.current) return;
       done.current = true;
       if (user) {
-        await syncSession();
-        router.replace("/app");
+        router.replace((await syncSession()) === "suspended" ? SUSPENDED_PATH : "/app");
       } else {
         router.replace("/sign-in");
       }

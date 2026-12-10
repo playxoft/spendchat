@@ -102,7 +102,9 @@ export function getTestDb(): PgliteDatabase<typeof schema> {
  * listed ones point at (organisations — workspaces reference them) and a table
  * with no foreign key at all (the email/AI logs) must be named. Spaces, space
  * members and profile overrides would cascade from workspaces/profiles anyway;
- * they're listed so the reset doesn't depend on that.
+ * they're listed so the reset doesn't depend on that. (Account notices and
+ * appeals cascade from `users`; the ops-alert log and contact messages have no
+ * foreign key, so they're named.)
  */
 export async function resetTestDb(): Promise<void> {
   if (!client) return;
@@ -113,6 +115,7 @@ export async function resetTestDb(): Promise<void> {
        ai_usage_log, workspace_subscriptions, billing_checkout_sessions, billing_webhook_events,
        billing_payments, ai_topups, billing_trial_ledger, billing_request_log, split_settlements, split_shares, split_expense_payers, split_expenses,
        split_members, split_groups, split_rate_log, ai_chat_messages, ai_chats,
+       plan_grants, promo_codes, admin_audit_log, ops_alert_log, contact_messages,
        neon_auth."user"
      RESTART IDENTITY CASCADE;`,
   );

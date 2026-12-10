@@ -6,7 +6,7 @@ machine-readable spec is **[openapi.yaml](./openapi.yaml)** (OpenAPI 3.1) — yo
 can generate Dart models from it. **Where they differ, this doc reflects the
 actual server code.**
 
-**API spec version: 6.15.0.** Every API change bumps this version and is logged
+**API spec version: 6.16.0.** Every API change bumps this version and is logged
 in **[_changelog.md](./_changelog.md)** — check it to see what the Flutter app
 needs to update.
 
@@ -55,6 +55,7 @@ Every JSON response uses one of two shapes:
 | `bad_request` | 400 | Malformed JSON body; wrong confirm string |
 | `unauthorized` | 401 | Missing/invalid/expired bearer token |
 | `forbidden` | 403 | Email not verified; RBAC role too low; no writable profile |
+| `account_suspended` | 403 | A SpendChat admin has suspended this account. Any authenticated endpoint, before anything else runs. Not retryable — sign the person out and show a suspended screen (§2 · Authentication). Since 6.16.0. |
 | `plan_limit` | 403 | The workspace's **plan** doesn't allow this — a cap is reached or the feature is on a higher plan; also writes into a view-only (extra free) workspace. `details` = `PlanLimitDetails` (see below). Since 6.5.0. |
 | `billing_hold` | 403 | A write into a workspace that **billing** has made view-only: its renewal failed past the grace, or a payment was disputed. No plan lifts it — the message says what to do. `details: { reason: "payment_failed" \| "dispute" }`. Since 6.11.0. |
 | `not_found` | 404 | Resource / workspace / profile not accessible to the caller |
@@ -209,6 +210,15 @@ tokens.
   data — e.g. Google sign-in after an email/password sign-up). If the email is
   **unverified**, every request returns **409** `conflict` "This email is
   already registered with a different sign-in method".
+- **403** `account_suspended` "This account has been suspended." (since
+  6.16.0) — a SpendChat admin has suspended the account. Every authenticated
+  endpoint answers it, before rate limiting or anything else. A token refresh
+  won't change it, so don't retry: **sign out and show a suspended screen**
+  ("This account has been suspended. If you think this is a mistake, contact
+  support@spendchat.app"). A ban usually disables the Firebase account as
+  well, so the SDK's next sign-in or token refresh fails with
+  `user-disabled` — route that to the same screen. The admin's reason is
+  never sent to the app.
 
 **Token lifecycle (Flutter):** ID tokens last ~1 hour; the SDK refreshes
 automatically. Attach `await user.getIdToken()` per request. On a **401**, call

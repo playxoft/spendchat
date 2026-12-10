@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Compass, LogOut, Settings as SettingsIcon, Trash2 } from "lucide-react";
+import {
+  Compass,
+  LogOut,
+  MessageSquare,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -22,6 +29,7 @@ import { formatPlanStorage } from "@/lib/plan-limit";
 import { PLAN_LIMITS, PLAN_NAMES, type PersonalPlan } from "@/lib/plans";
 import { comboFor } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
+import { useFeedbackDialog } from "./feedback-dialog";
 import { hrefWithProfile } from "./nav-items";
 import { PlanBadge } from "./plan-badge";
 import { requestProductTour, useShownByTour } from "./product-tour-store";
@@ -37,14 +45,16 @@ function planLine(plan: PersonalPlan): string {
 /**
  * The account menu, top right on every app page: the person's picture (or
  * initial), and under it who's signed in; then the current workspace's plan
- * and a way up; then Settings, Trash, a replay of the product tour and Sign
- * out. Switching workspace isn't here — it's the workspace's name at the top
+ * and a way up; then Settings, Trash, Admin (site admins only — the server
+ * decides, `AccountSummary.isSiteAdmin`), a replay of the product tour, "Send
+ * feedback" (with a screenshot of the page — `FeedbackDialog`) and Sign out.
+ * Switching workspace isn't here — it's the workspace's name at the top
  * of the left nav (`WorkspaceMenu`), beside the spaces it holds. The plan shown
  * is the *workspace's* — plans are per workspace — read from the layout's
  * `PlanProvider`.
  */
 export function UserMenu({ account }: { account: AccountSummary }) {
-  const { email, name, image } = account;
+  const { email, name, image, isSiteAdmin } = account;
   // Controlled so the Upgrade button — a plain link, not a menu item — can
   // close the menu as it goes (menu items close it themselves).
   const [menuOpen, setMenuOpen] = useState(false);
@@ -65,6 +75,9 @@ export function UserMenu({ account }: { account: AccountSummary }) {
   const profile = useSearchParams().get("profile");
   const { plan } = usePlan();
   const [pending, startTransition] = useTransition();
+  // Waits for this menu to finish closing (it mustn't be in the screenshot),
+  // then opens the feedback dialog, which takes the shot behind itself.
+  const feedback = useFeedbackDialog();
   const displayName = name?.trim() || null;
   const initial = (displayName ?? email ?? "?").charAt(0).toUpperCase();
 
@@ -85,6 +98,7 @@ export function UserMenu({ account }: { account: AccountSummary }) {
   }
 
   return (
+    <>
     <DropdownMenu open={menuOpen || shownByTour} onOpenChange={setMenuOpen} modal={!tourHeld}>
       <DropdownMenuTrigger asChild>
         <Button
@@ -159,8 +173,21 @@ export function UserMenu({ account }: { account: AccountSummary }) {
             <Trash2 className="size-4" /> Trash
           </Link>
         </DropdownMenuItem>
+        {/* The site admin console — not a workspace's admin settings. Only
+            for the people in `ADMIN_EMAILS`: to anyone else `/admin` answers
+            404, and this menu mustn't hint otherwise. */}
+        {isSiteAdmin ? (
+          <DropdownMenuItem asChild className="px-2 py-2">
+            <Link href="/admin" className="cursor-pointer">
+              <ShieldCheck className="size-4" /> Admin
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem className="cursor-pointer px-2 py-2" onSelect={takeTour} data-tour="take-the-tour">
           <Compass className="size-4" /> Take the tour
+        </DropdownMenuItem>
+        <DropdownMenuItem className="cursor-pointer px-2 py-2" onSelect={feedback.start}>
+          <MessageSquare className="size-4" /> Send feedback
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -181,5 +208,7 @@ export function UserMenu({ account }: { account: AccountSummary }) {
         */}
       </DropdownMenuContent>
     </DropdownMenu>
+    {feedback.dialog}
+    </>
   );
 }

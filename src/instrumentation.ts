@@ -24,16 +24,19 @@ export async function onRequestError(
   // This catch-all fires outside the `handle()` / `runAction()` seams, so seed a
   // context from the request itself — at least requestId + platform are recorded
   // (an unhandled throw generally means auth never resolved a user/workspace).
-  const fallbackPlatform = request.path.startsWith("/api/v1") ? "api" : "web";
+  // The path without its query string: a query can carry what the logs must
+  // never hold (an email typed into a search, a share token, an id list).
+  const path = pathOnly(request.path);
+  const fallbackPlatform = path.startsWith("/api/v1") ? "api" : "web";
   const get = (name: string) => request.headers[name.toLowerCase()] ?? null;
   runWithLogContext(seedFromHeaders(get, fallbackPlatform), () => {
     logger.error(
-      `Unhandled error in ${request.method} ${request.path}: ${describeError(error)}`,
+      `Unhandled error in ${request.method} ${path}: ${describeError(error)}`,
       {
         event: "request.error",
         // Stringify non-Error throws so raw objects never ship to the log vendor.
         error: error instanceof Error ? error : String(error),
-        path: request.path,
+        path,
         method: request.method,
         routeType: context.routeType,
         routePath: context.routePath,
@@ -41,4 +44,10 @@ export async function onRequestError(
       },
     );
   });
+}
+
+/** `request.path` up to its `?` or `#` — Next hands the hook the URL's path *and* query. */
+function pathOnly(path: string): string {
+  const cut = path.search(/[?#]/);
+  return cut === -1 ? path : path.slice(0, cut);
 }

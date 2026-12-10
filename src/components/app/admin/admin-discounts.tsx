@@ -1,0 +1,274 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { CreditCard, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { adminCreateDiscount, adminDeleteDiscount } from "@/actions/admin";
+import { describeSkus, type Discount } from "@/lib/discounts";
+import type { PaidPersonalPlan, Period } from "@/lib/pricing";
+import { shortDate } from "./admin-format";
+
+const PLANS: { id: PaidPersonalPlan; label: string }[] = [
+  { id: "plus", label: "Plus" },
+  { id: "pro", label: "Pro" },
+];
+const PERIODS: { id: Period; label: string }[] = [
+  { id: "monthly", label: "Monthly" },
+  { id: "quarterly", label: "Every 3 months" },
+  { id: "yearly", label: "Yearly" },
+];
+
+/**
+ * Discount codes at the payment provider: typed on its checkout, they take a
+ * percentage off a plan for some billing periods — **the card is still
+ * taken**, and renewals bill full price once the periods run out. For a plan
+ * with no card at all, use a promo code instead.
+ */
+export function AdminDiscounts({ discounts, error }: { discounts: Discount[] | null; error: string | null }) {
+  return (
+    <div className="space-y-6">
+      <CreateDiscount />
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Our discount codes</CardTitle>
+          <CardDescription>
+            Read live from the payment provider. Deleting one stops new checkouts using it; plans already on it keep it.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {error ? (
+            <p className="text-sm text-destructive">Couldn&apos;t load them: {error}</p>
+          ) : !discounts || discounts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No discount codes yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-muted-foreground">
+                  <tr className="border-b">
+                    <th className="py-2 pr-3 font-medium">Code</th>
+                    <th className="py-2 pr-3 font-medium">Off</th>
+                    <th className="py-2 pr-3 font-medium">Plans</th>
+                    <th className="py-2 pr-3 font-medium">Used</th>
+                    <th className="py-2 pr-3 font-medium">Expires</th>
+                    <th className="py-2" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {discounts.map((d) => (
+                    <DiscountRow key={d.id} d={d} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function DiscountRow({ d }: { d: Discount }) {
+  const router = useRouter();
+  const [pending, startTransition] = React.useTransition();
+  function remove() {
+    startTransition(async () => {
+      const res = await adminDeleteDiscount(d.id);
+      if (!res.ok) return void toast.error(res.error);
+      toast.success(`${d.code} is deleted`);
+      router.refresh();
+    });
+  }
+  return (
+    <tr className="align-top">
+      <td className="py-2 pr-3">
+        <span className="font-mono">{d.code}</span>
+        {d.name ? <span className="block text-xs text-muted-foreground">{d.name}</span> : null}
+      </td>
+      <td className="whitespace-nowrap py-2 pr-3">
+        {d.percent}% · {d.cycles == null ? "every renewal" : d.cycles === 1 ? "first period" : `first ${d.cycles} periods`}
+      </td>
+      <td className="py-2 pr-3 text-muted-foreground">{describeSkus(d.skus) || "—"}</td>
+      <td className="whitespace-nowrap py-2 pr-3 tabular-nums">
+        {d.used}
+        {d.usageLimit != null ? ` / ${d.usageLimit}` : ""}
+      </td>
+      <td className="whitespace-nowrap py-2 pr-3">{shortDate(d.expiresAt)}</td>
+      <td className="py-2 text-right">
+        <Button size="sm" variant="ghost" className="h-7" disabled={pending} onClick={remove}>
+          Delete
+        </Button>
+      </td>
+    </tr>
+  );
+}
+
+function CreateDiscount() {
+  const router = useRouter();
+  const [pending, startTransition] = React.useTransition();
+  const [code, setCode] = React.useState("");
+  const [name, setName] = React.useState("");
+  const [percent, setPercent] = React.useState("100");
+  const [cycles, setCycles] = React.useState("3");
+  const [everyRenewal, setEveryRenewal] = React.useState(false);
+  const [plans, setPlans] = React.useState<PaidPersonalPlan[]>(["plus", "pro"]);
+  const [periods, setPeriods] = React.useState<Period[]>(["monthly"]);
+  const [usageLimit, setUsageLimit] = React.useState("");
+  const [lastDay, setLastDay] = React.useState("");
+  const pct = Number.parseInt(percent, 10);
+  const cyc = Number.parseInt(cycles, 10);
+  const limit = usageLimit.trim() ? Number.parseInt(usageLimit, 10) : null;
+  const invalid =
+    !(pct >= 1 && pct <= 100) ||
+    (!everyRenewal && !(cyc >= 1 && cyc <= 36)) ||
+    plans.length === 0 ||
+    periods.length === 0 ||
+    (limit !== null && !(limit >= 1));
+
+  function toggle<T>(list: T[], item: T, on: boolean): T[] {
+    return on ? [...new Set([...list, item])] : list.filter((x) => x !== item);
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    startTransition(async () => {
+      const res = await adminCreateDiscount({
+        code: code.trim() || undefined,
+        name,
+        percent: pct,
+        cycles: everyRenewal ? null : cyc,
+        plans,
+        periods,
+        usageLimit: limit,
+        lastDay: lastDay || null,
+      });
+      if (!res.ok) return void toast.error(res.error);
+      toast.success(`Discount code ${res.discount.code} is ready`);
+      setCode("");
+      setName("");
+      router.refresh();
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <CreditCard aria-hidden className="size-4" /> New discount code (card required)
+        </CardTitle>
+        <CardDescription>
+          Made at the payment provider and typed on its checkout. 100% off for 3 monthly periods = 3 months free, then it
+          bills the card. A period is a month on monthly, three on quarterly, a year on yearly.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="disc-code">Code</Label>
+            <Input
+              id="disc-code"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="Empty = random"
+              maxLength={16}
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono placeholder:font-sans"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="disc-percent">Percent off</Label>
+            <Input
+              id="disc-percent"
+              type="number"
+              min={1}
+              max={100}
+              inputMode="numeric"
+              value={percent}
+              onChange={(e) => setPercent(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="disc-cycles">For how many periods</Label>
+            <div className="flex items-center gap-3">
+              <Input
+                id="disc-cycles"
+                type="number"
+                min={1}
+                max={36}
+                inputMode="numeric"
+                value={cycles}
+                disabled={everyRenewal}
+                onChange={(e) => setCycles(e.target.value)}
+                className="w-24"
+              />
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={everyRenewal} onCheckedChange={(v) => setEveryRenewal(v === true)} />
+                Every renewal
+              </label>
+            </div>
+          </div>
+          <fieldset className="space-y-1.5">
+            <legend className="text-sm font-medium">Plans</legend>
+            <div className="flex flex-wrap gap-4 pt-1">
+              {PLANS.map((p) => (
+                <label key={p.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={plans.includes(p.id)}
+                    onCheckedChange={(v) => setPlans((l) => toggle(l, p.id, v === true))}
+                  />
+                  {p.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="space-y-1.5">
+            <legend className="text-sm font-medium">Billing periods</legend>
+            <div className="flex flex-wrap gap-4 pt-1">
+              {PERIODS.map((p) => (
+                <label key={p.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={periods.includes(p.id)}
+                    onCheckedChange={(v) => setPeriods((l) => toggle(l, p.id, v === true))}
+                  />
+                  {p.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="space-y-1.5">
+            <Label htmlFor="disc-limit">Uses allowed (optional)</Label>
+            <Input
+              id="disc-limit"
+              type="number"
+              min={1}
+              inputMode="numeric"
+              value={usageLimit}
+              onChange={(e) => setUsageLimit(e.target.value)}
+              placeholder="No limit"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="disc-last-day">Last day (optional, UTC)</Label>
+            <Input id="disc-last-day" type="date" value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="disc-name">Name (optional)</Label>
+            <Input id="disc-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="Launch week" />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3">
+            <Button type="submit" disabled={pending || invalid}>
+              {pending ? <Loader2 className="size-4 animate-spin" /> : null}
+              Make discount code
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

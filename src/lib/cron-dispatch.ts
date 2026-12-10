@@ -13,6 +13,8 @@ import { CRON_TOKEN_HEADER, issueCronToken, revokeCronToken } from "./cron-token
 /** Every cron job and the internal route that runs it. */
 export const CRON_JOBS = {
   trashPurge: "/api/internal/cron/trash-purge",
+  planGrants: "/api/internal/cron/plan-grants",
+  messageRetention: "/api/internal/cron/message-retention",
 } as const;
 
 type FetchHandler<Env, Ctx> = (request: Request, env: Env, ctx: Ctx) => Promise<Response>;

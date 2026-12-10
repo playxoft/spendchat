@@ -1,6 +1,6 @@
 {
   "name": "spendchat",
-  "version": "0.51.1",
+  "version": "0.52.0",
   "private": true,
   "description": "A minimal, chat-style money tracker — add, view, filter, download, and print your income and expenses.",
   "license": "AGPL-3.0-only",
@@ -8,10 +8,10 @@
   "homepage": "https://spendchat.app",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/playxoft/SpendChat_Nextjs.git"
+    "url": "git+https://github.com/playxoft/spendchat.git"
   },
   "bugs": {
-    "url": "https://github.com/playxoft/SpendChat_Nextjs/issues"
+    "url": "https://github.com/playxoft/spendchat/issues"
   },
   "packageManager": "pnpm@9.15.0",
   "engines": {
@@ -83,6 +83,7 @@
     "frimousse": "^0.4.0",
     "jose": "^6.2.15",
     "lucide-react": "^1.70.0",
+    "modern-screenshot": "^4.7.0",
     "next": "16.4.5",
     "next-themes": "^0.4.6",
     "pdf-lib": "^1.17.1",

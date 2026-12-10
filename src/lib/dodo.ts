@@ -1,13 +1,14 @@
 import "server-only";
 import { ApiError } from "@/lib/errors";
 import type { BillingConfig } from "@/lib/billing-config";
+import type { DodoDiscountRequest } from "@/lib/discounts";
 import { describeError, logger } from "@/lib/logger";
 
 /**
  * The payment provider (Dodo Payments), over its REST API — the **only** module
  * that talks to it, so tests mock this file and nothing else.
  *
- * Plain `fetch`, not the provider's SDK. We call seven endpoints; the SDK would
+ * Plain `fetch`, not the provider's SDK. We call a handful of endpoints; the SDK would
  * add a dependency to the Worker for typed models of hundreds, and its default
  * retries (2, on 409/429/5xx) would re-send money-moving POSTs such as a plan
  * change. Here every call is sent once, with a timeout, and a failure becomes
@@ -246,6 +247,33 @@ export async function getPayment(config: BillingConfig, paymentId: string): Prom
   return request<unknown>(config, "GET", `/payments/${encodeURIComponent(paymentId)}`, {
     what: "read the payment",
   });
+}
+
+/** Make a discount code (a site admin's, `services/admin.ts`). Returns the provider's object. */
+export async function createDiscount(config: BillingConfig, body: DodoDiscountRequest): Promise<unknown> {
+  return request<unknown>(config, "POST", "/discounts", { what: "create the discount code" }, { body });
+}
+
+/** One page (zero-based, up to 100) of the account's discount codes — every brand's. */
+export async function listDiscounts(config: BillingConfig, page: number): Promise<unknown[]> {
+  const res = await request<{ items?: unknown }>(
+    config,
+    "GET",
+    "/discounts",
+    { what: "list the discount codes" },
+    { query: { page_size: "100", page_number: String(page) } },
+  );
+  return Array.isArray(res?.items) ? res.items : [];
+}
+
+/** Retire a discount code (the provider soft-deletes it; plans already using it keep it). */
+export async function deleteDiscount(config: BillingConfig, discountId: string): Promise<void> {
+  await request(config, "DELETE", `/discounts/${encodeURIComponent(discountId)}`, { what: "delete the discount code" });
+}
+
+/** A discount code by id. */
+export async function getDiscount(config: BillingConfig, discountId: string): Promise<unknown> {
+  return request<unknown>(config, "GET", `/discounts/${encodeURIComponent(discountId)}`, { what: "read the discount code" });
 }
 
 /** The current state of a subscription — the same object its webhooks carry. */

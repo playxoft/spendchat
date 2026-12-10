@@ -35,6 +35,7 @@ import { TermsGate } from "@/components/app/terms-gate";
 import { CurrencyStepDialog } from "@/components/app/currency-step-dialog";
 import { OnboardingFlowProvider } from "@/components/app/onboarding-flow";
 import { LEGAL_VERSION, isCurrentLegalVersion } from "@/lib/legal";
+import { isAdminEmail } from "@/lib/admin";
 
 // Auth + DB access — always rendered dynamically per request.
 export const dynamic = "force-dynamic";
@@ -128,6 +129,9 @@ export default async function AppLayout({
         image: account?.image ?? null,
         workspaces,
         currentWorkspaceId: workspace.id,
+        // The session's email is a verified one, which is what `ADMIN_EMAILS`
+        // is matched against — the same check `/admin` makes.
+        isSiteAdmin: isAdminEmail(email),
       }}
     >
     <div className="flex min-h-svh">

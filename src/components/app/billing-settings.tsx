@@ -4,10 +4,12 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Building2, CreditCard, ExternalLink, FileText, Loader2, UserRound, Zap } from "lucide-react";
+import { Building2, CreditCard, ExternalLink, FileText, Loader2, Ticket, UserRound, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +23,7 @@ import {
   cancelPlan,
   changePlan,
   openBillingPortal,
+  redeemPromoCode,
   resumePlan,
   undoScheduledPlanChange,
 } from "@/actions/billing";
@@ -86,6 +89,8 @@ export type BillingData = {
     /** `active`: in force now; false = a payment hold still in its grace. */
     hold: { reason: "payment_failed" | "dispute"; from: string; active: boolean } | null;
     subscription: SubscriptionView | null;
+    /** A plan it was given — by SpendChat, or by a promo code — not bought. */
+    grant: { plan: PersonalPlan; endsAt: string | null; source: "admin" | "code" } | null;
     topUps: { remaining: number; expiresAt: string }[];
     invoices: {
       paymentId: string;
@@ -120,6 +125,11 @@ const isEntitled = (s: SubscriptionView) => ["active", "past_due", "on_hold"].in
 function chargeText(s: SubscriptionView): string | null {
   if (!s.nextCharge) return null;
   return `${formatMoney(s.nextCharge.amountMinor, s.currency)} + tax${s.nextCharge.beforeDiscounts ? " (before any discount)" : ""}`;
+}
+
+/** "Pro from a promo code until Mar 3, 2027" — a given plan, in words. */
+function grantText(g: NonNullable<BillingWorkspace["grant"]>): string {
+  return `${PLAN_NAMES[g.plan]} ${g.source === "code" ? "from a promo code" : "on the house"}${g.endsAt ? ` until ${day(g.endsAt)}` : ""}`;
 }
 
 function managedBy(s: SubscriptionView): string {
@@ -159,6 +169,9 @@ export function BillingSettings({
           </CardContent>
         ) : null}
       </Card>
+      {data.workspaces.length > 0 ? (
+        <RedeemCode workspaces={data.workspaces} currentWorkspaceId={currentWorkspaceId} />
+      ) : null}
       {data.paidElsewhere.length > 0 ? <PaidElsewhere items={data.paidElsewhere} /> : null}
       {data.workspaces.length === 0 ? (
         <p className="text-sm text-muted-foreground">You aren&apos;t an admin of any workspace.</p>
@@ -173,6 +186,86 @@ export function BillingSettings({
         ))
       )}
     </>
+  );
+}
+
+/**
+ * "Have a code?" — redeem a promo code for one of the workspaces this person
+ * administers: a plan for a while, no card. Works whether or not payments are
+ * set up on this server (codes never reach the payment provider).
+ */
+function RedeemCode({
+  workspaces,
+  currentWorkspaceId,
+}: {
+  workspaces: BillingWorkspace[];
+  currentWorkspaceId: string;
+}) {
+  const router = useRouter();
+  const { reportFailure } = usePlan();
+  const [pending, startTransition] = React.useTransition();
+  const [code, setCode] = React.useState("");
+  const [workspaceId, setWorkspaceId] = React.useState(
+    workspaces.some((w) => w.id === currentWorkspaceId) ? currentWorkspaceId : workspaces[0]!.id,
+  );
+  const target = workspaces.find((w) => w.id === workspaceId);
+
+  function redeem(e: React.FormEvent) {
+    e.preventDefault();
+    if (!code.trim()) return;
+    startTransition(async () => {
+      const res = await redeemPromoCode(workspaceId, { code });
+      if (!res.ok) return reportFailure(res, "Couldn't redeem that code. Please try again.");
+      setCode("");
+      toast.success(
+        `${target?.name ?? "The workspace"} is on ${PLAN_NAMES[res.plan]}${res.endsAt ? ` until ${day(res.endsAt)}` : ""}`,
+      );
+      router.refresh();
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Ticket aria-hidden className="size-4" /> Have a code?
+        </CardTitle>
+        <CardDescription>A promo code gives a workspace a plan for a while — no card needed.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={redeem} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Input
+            aria-label="Promo code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="XXXX-XXXX-XXXX-XXXX"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={64}
+            className="font-mono uppercase placeholder:normal-case sm:max-w-64"
+          />
+          {workspaces.length > 1 ? (
+            <Select value={workspaceId} onValueChange={setWorkspaceId}>
+              <SelectTrigger aria-label="Workspace" className="sm:w-56">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {workspaces.map((w) => (
+                  <SelectItem key={w.id} value={w.id}>
+                    {w.name} <span className="text-muted-foreground">· {PLAN_NAMES[w.plan]}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
+          <Button type="submit" size="sm" variant="secondary" disabled={pending || !code.trim()}>
+            {pending ? <Loader2 className="size-4 animate-spin" /> : null}
+            Redeem
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -237,6 +330,7 @@ function statusOf(w: BillingWorkspace): { label: string; tone: "ok" | "warn" | "
   if (s?.status === "past_due") return { label: "Payment retrying", tone: "warn" };
   if (s?.status === "paused") return { label: "Paused", tone: "muted" };
   if (s?.status === "pending") return { label: "Payment pending", tone: "muted" };
+  if (!s && w.grant) return { label: "Complimentary", tone: "ok" };
   if (!s) return w.readOnly ? { label: "View-only", tone: "muted" } : { label: "Free", tone: "muted" };
   if (s.cancelAtPeriodEnd) return { label: `Cancels on ${day(s.nextBillingDate)}`, tone: "warn" };
   if (s.inTrial) return { label: "Free trial", tone: "ok" };
@@ -309,7 +403,9 @@ function WorkspaceBilling({ w, current, canBuy }: { w: BillingWorkspace; current
           <PlanBadge plan={w.plan} />
           {current && <span className="text-xs font-normal text-muted-foreground">Current</span>}
         </CardTitle>
-        <CardDescription>{s ? planLabel(s.plan, s.period) : "No paid plan"}</CardDescription>
+        <CardDescription>
+          {s ? planLabel(s.plan, s.period) : w.grant ? `${PLAN_NAMES[w.grant.plan]} · complimentary` : "No paid plan"}
+        </CardDescription>
         <CardAction>
           <Badge variant="outline" className={TONE[status.tone]}>
             {status.label}
@@ -354,9 +450,18 @@ function WorkspaceBilling({ w, current, canBuy }: { w: BillingWorkspace; current
 
         <div className="flex flex-wrap gap-2">
           {!s ? (
-            <Button size="sm" disabled={!canBuy} onClick={() => openIn("/app/upgrade")}>
-              Upgrade
-            </Button>
+            <>
+              {w.grant?.plan !== "pro" ? (
+                <Button size="sm" disabled={!canBuy} onClick={() => openIn("/app/upgrade")}>
+                  Upgrade
+                </Button>
+              ) : null}
+              {w.grant ? (
+                <Button size="sm" variant="secondary" disabled={!canBuy} onClick={() => openIn(topUpCheckoutPath())}>
+                  <Zap className="size-4" /> Buy AI top-up
+                </Button>
+              ) : null}
+            </>
           ) : (
             <>
               {isRunning(s) && !s.cancelling ? (
@@ -464,6 +569,15 @@ function StatusLines({ w }: { w: BillingWorkspace }) {
     }
   } else if (w.readOnly) {
     lines.push("An extra free workspace — view-only until it has its own Plus or Pro plan. Nothing in it is deleted.");
+  }
+  if (w.grant) {
+    lines.push(
+      `${grantText(w.grant)} — nothing is charged for it.${
+        w.grant.endsAt
+          ? ` Then the workspace goes back to ${s ? "the plan it pays for" : "Free"}; nothing in it is deleted.`
+          : ""
+      }`,
+    );
   }
   if (lines.length === 0) return null;
   return (

@@ -28,6 +28,7 @@ import {
   profiles,
   spaceMembers,
   transactions,
+  users,
   workspaceMembers,
   workspaces,
   type SpaceRole,
@@ -48,6 +49,7 @@ import {
   finaliseInvoice,
   getInvoice,
   getInvoicePdf,
+  getSharedInvoiceLogo,
   getSharedInvoicePdf,
   importInvoiceDraft,
   listSellers,
@@ -694,6 +696,24 @@ describe("share links", () => {
     const vw = await member("vw", "viewer", "viewer");
     await expectApiError(createInvoiceShare(vw, W, sent.id), 403);
     await expectApiError(listInvoiceShares(vw, W, sent.id), 403);
+  });
+
+  it("a link stops while its maker is banned — like an unknown token — and works again once unbanned", async () => {
+    const { share } = await sendInvoiceAsLink(A(), W, (await newDraft()).id);
+    const ban = (on: boolean) =>
+      db()
+        .update(users)
+        .set({ bannedAt: on ? new Date() : null, banReason: on ? "spam" : null })
+        .where(eq(users.id, A()));
+
+    await ban(true);
+    expect(await resolveInvoiceShare(share.token)).toBeNull();
+    expect(await getSharedInvoicePdf(share.token)).toBeNull();
+    expect(await getSharedInvoiceLogo(share.token)).toBeNull();
+
+    await ban(false);
+    expect(await resolveInvoiceShare(share.token)).not.toBeNull();
+    expect(await getSharedInvoicePdf(share.token)).not.toBeNull();
   });
 });
 

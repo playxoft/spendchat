@@ -7,6 +7,7 @@ import { listUserWorkspaces, type WorkspaceSummary } from "@/lib/workspaces";
 import { forbidden, notFound, unauthorized } from "@/lib/errors";
 import { hasVerifiedEmail, verifyFirebaseIdToken } from "@/lib/firebase-verify";
 import { resolveUser } from "@/lib/identity";
+import { noteLastSeen } from "@/lib/last-seen";
 import { setLogContext } from "@/lib/log-context";
 
 /**
@@ -26,6 +27,13 @@ import { setLogContext } from "@/lib/log-context";
  * (`/api/v1/ai/*` → ai, GET/HEAD → read, else create; a CSV export weighs 20
  * reads), so a new route needs no change. A request counts once even if a
  * route calls both helpers.
+ *
+ * A **suspended** account (a site admin's ban) is refused here, before the
+ * rate limit: `resolveUser` throws 403 `account_suspended`, which `handle()`
+ * returns in the standard error envelope — the app signs the person out and
+ * shows its suspended screen. Every authenticated request also notes the
+ * person as seen (`users.last_seen_at`, `lib/last-seen.ts`): throttled in the
+ * isolate and written after the response, so it costs the request nothing.
  */
 
 /** Extract the `Authorization: Bearer <token>` value, or null. */
@@ -49,7 +57,11 @@ export async function requireApiUser(request: Request): Promise<SessionUser> {
   return user;
 }
 
-/** The bearer token → our user, or 401/403. No rate limiting — the callers add it. */
+/**
+ * The bearer token → our user, or 401/403 (`forbidden` for an unverified
+ * email, `account_suspended` for a banned account). No rate limiting — the
+ * callers add it.
+ */
 async function authenticate(request: Request): Promise<SessionUser> {
   const token = getBearerToken(request);
   if (!token) throw unauthorized("Missing bearer token");
@@ -59,6 +71,7 @@ async function authenticate(request: Request): Promise<SessionUser> {
   if (!hasVerifiedEmail(claims)) throw forbidden("Email not verified");
   const user = await resolveUser(claims);
   setLogContext({ userId: user.id }); // stamp every subsequent log for this request
+  noteLastSeen(user.id);
   return user;
 }
 

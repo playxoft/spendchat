@@ -11,7 +11,6 @@ import { TermsConsentDialog } from "@/components/legal/terms-consent";
 import { clearSession, getFirebaseAuth } from "@/lib/firebase";
 import { useOnboardingFlow } from "./onboarding-flow";
 import {
-  AGE_RULES,
   LEGAL_UPDATED,
   LEGAL_VERSION,
   clearStoredTermsAcceptance,
@@ -82,7 +81,7 @@ export function TermsGate({ updated }: { updated: boolean }) {
       description={
         <>
           {updated
-            ? `Our terms changed on ${LEGAL_UPDATED} — they're simpler to read now, and SpendChat is open to everyone ${AGE_RULES.minAge} and older. Have a quick read, then tick the box to keep going.`
+            ? `Our privacy policy changed on ${LEGAL_UPDATED}. It now covers the feedback you can send us (with an optional screenshot), the contact form, and the short alerts our team gets about sign-ups, payments and errors. Those alerts never include your name, your full email or anything you record. Have a quick read, then tick the box to keep going.`
             : "Here's the short, friendly version of our terms. Have a quick read, then tick the box to start."}{" "}
           Don&apos;t agree? You can{" "}
           <Link href="/app/settings/account" className="underline underline-offset-4">

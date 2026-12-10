@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Menu } from "lucide-react";
@@ -19,21 +19,19 @@ import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { FeaturesMenu, FeaturesMenuMobile } from "@/components/marketing/features-menu";
 import { ToolsMenu, ToolsMenuMobile } from "@/components/marketing/tools-menu";
-import { useShortcut } from "@/hooks/use-shortcut";
+import { CtaContents, useSignedInHint } from "@/components/marketing/primary-cta";
+import { hasOpenOverlay } from "@/hooks/use-shortcut";
 import { trackEvent } from "@/lib/analytics";
-import {
-  getHandoffServerSnapshot,
-  getHandoffSnapshot,
-  subscribeHandoff,
-} from "@/lib/app-redirect";
+import { CTA_KEYS, isCtaShortcut, primaryCta, type PrimaryCta } from "@/lib/landing-cta";
 import { marketingNav, navCurrent, siteConfig } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 /**
- * The key that opens the CTA: press `s` anywhere on the marketing site and you
- * land wherever "Get started" points.
+ * The keys that press the CTA: `s` or `o` anywhere on the marketing site, and you
+ * land wherever the button points — "Get started" or "Open", whichever it says
+ * (`CTA_KEYS` in `lib/landing-cta.ts`; `isCtaShortcut` is the filter).
  *
- * Deliberately **not** an entry in `src/lib/shortcuts.ts`. That registry is the
+ * Deliberately **not** entries in `src/lib/shortcuts.ts`. That registry is the
  * *app's* keyboard: the app binds every entry, `ShortcutList` renders all of
  * them as its cheat sheet, and the marketing demos replay them key for key. A
  * marketing-only binding listed there would show up in the app's cheat sheet as
@@ -41,8 +39,10 @@ import { cn } from "@/lib/utils";
  * so the same key would appear twice. The two surfaces never render together
  * (`(marketing)` and `(app)` are separate layouts), so the collision only
  * exists on paper.
+ *
+ * Space-separated, it's also the `aria-keyshortcuts` value: either key works.
  */
-const CTA_SHORTCUT = "s";
+const CTA_SHORTCUTS = CTA_KEYS.join(" ");
 
 /**
  * Elements that answer bare printable keys themselves, so a site-wide letter
@@ -58,7 +58,7 @@ const CTA_SHORTCUT = "s";
  * single character, open or closed (`react-select`'s `if (!isModifierKey &&
  * event.key.length === 1) handleTypeaheadSearch(event.key)`), so pressing `s`
  * to jump to "Shopping" would pick the option and navigate off the page in the
- * same keystroke. Neither `isTypingTarget` nor `requireNoOverlay` catches it: a
+ * same keystroke. Neither `isTypingTarget` nor `hasOpenOverlay` catches it: a
  * trigger is a `<button role="combobox">`, not a field, and the `role="listbox"`
  * those guards look for exists only while the menu is open.
  */
@@ -99,9 +99,14 @@ const KEY_CLAIMING_ROLES = '[role="application"],[role="combobox"]';
  * button they already pressed — and `/sign-in` itself is untouched, so a
  * bookmark or a password manager still lands where it always did.
  *
- * **The CTA has a key.** `s` goes where the button goes — `/app` when the
- * browser carries a session hint, `/sign-up` otherwise — and the button wears a
- * chip advertising it. See `CTA_SHORTCUT`.
+ * **The CTA follows the visitor.** With a session hint in this browser it says
+ * "Open" and goes to `/app`; otherwise "Get started", to `/sign-up`. The server
+ * always renders the second (the page is static), and the swap after hydration
+ * keeps the button's width — see `CtaContents`.
+ *
+ * **The CTA has two keys.** `s` and `o` both go where the button goes, whichever
+ * label it shows, and the button wears a chip with the letter that matches its
+ * word. See `CTA_SHORTCUTS`.
  *
  * **`markActive` exists for the 404.** `not-found.tsx` renders this nav for
  * every unmatched URL, and that page is prerendered once, at `/_not-found`. The
@@ -148,6 +153,25 @@ function FoldedPages({
   );
 }
 
+/**
+ * The nav CTA's label and its key chip, for one state. Desktop only, the chip:
+ * it advertises a key, and a phone has none to press. The binding itself is
+ * unconditional — it costs nothing on a device that can't fire it. The overrides
+ * are because `Kbd` is drawn for a neutral surface (`bg-muted`, a border-coloured
+ * drop shadow) and this one sits on the primary fill.
+ */
+function CtaLabel({ cta }: { cta: PrimaryCta }) {
+  return (
+    <>
+      {cta.label}
+      <Kbd
+        combo={cta.key}
+        className="hidden h-5 min-w-5 border-primary-foreground/40 bg-primary-foreground/15 text-primary-foreground shadow-none lg:inline-flex"
+      />
+    </>
+  );
+}
+
 export function SiteNav({
   markActive = true,
 }: {
@@ -162,35 +186,44 @@ export function SiteNav({
   // marketing layout is statically rendered, and asking the server would cost
   // that page its caching and its indexability. A hint for UI only — `/app`
   // does the real check on arrival — and it reads "signed out" during hydration,
-  // which is the safe way round (see `openCta`).
-  const { signedIn } = useSyncExternalStore(
-    subscribeHandoff,
-    getHandoffSnapshot,
-    getHandoffServerSnapshot,
+  // which is the safe way round (see `primaryCta`).
+  const signedIn = useSignedInHint();
+  const cta = primaryCta(signedIn);
+
+  const openCta = useCallback(
+    (key: string) => {
+      trackEvent("cta_click", { location: "nav_shortcut", label: cta.trackLabel, key });
+      // `/sign-up` already redirects a signed-in visitor to `/app`, so this only
+      // skips a round-trip through a page they'd never see.
+      router.push(cta.href);
+    },
+    [router, cta],
   );
 
-  const openCta = useCallback(() => {
-    // Stand down while focus is inside a widget that answers this key itself —
-    // navigating away would be the site fighting its own page. See
-    // `KEY_CLAIMING_ROLES`. `useShortcut` can't make this call for us: those
-    // widgets `preventDefault` rather than stopping propagation, and by the time
-    // a handler runs the hook has called `preventDefault` itself, so
-    // `defaultPrevented` no longer distinguishes the two.
-    const active = document.activeElement;
-    if (active instanceof Element && active.closest(KEY_CLAIMING_ROLES)) return;
-
-    trackEvent("cta_click", { location: "nav_shortcut", label: "get_started" });
-    // `/sign-up` already redirects a signed-in visitor to `/app`, so this only
-    // skips a round-trip through a page they'd never see. Falling back to
-    // `/sign-up` when the hint is absent is the safe direction: that page can
-    // redirect onwards, whereas `/app` would bounce a stranger to sign-in.
-    router.push(signedIn ? "/app" : "/sign-up");
-  }, [router, signedIn]);
-
-  // `requireNoOverlay` because it's a bare letter: it stays quiet while the
-  // mobile sheet — or any dialog, menu or listbox — is open, and `useShortcut`
-  // already keeps it quiet while a field has focus.
-  useShortcut(CTA_SHORTCUT, openCta, { requireNoOverlay: true });
+  // A listener of its own rather than `useShortcut`, for two reasons. The hook
+  // calls `preventDefault()` before its handler runs, so a handler can't tell a
+  // key a widget nearer the target already claimed from one nobody wanted — this
+  // one runs in the bubble phase, after React's handlers, and `isCtaShortcut`
+  // reads `defaultPrevented` untouched. And the hook's bare-key match leaves one
+  // modifier unchecked (Ctrl on a Mac), which `isCtaShortcut` refuses with the
+  // rest — along with typing targets, IME composition and auto-repeat.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (!isCtaShortcut(e)) return;
+      // A bare letter: quiet while the mobile sheet — or any dialog, menu or
+      // listbox — is open.
+      if (hasOpenOverlay()) return;
+      // Stand down while focus is inside a widget that answers this key itself —
+      // navigating away would be the site fighting its own page. See
+      // `KEY_CLAIMING_ROLES`.
+      const active = document.activeElement;
+      if (active instanceof Element && active.closest(KEY_CLAIMING_ROLES)) return;
+      e.preventDefault();
+      openCta(e.key.toLowerCase());
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openCta]);
 
   return (
     <div className="fixed inset-x-0 top-0 z-50 px-3 pt-3 print:hidden sm:px-4 sm:pt-4">
@@ -263,25 +296,19 @@ export function SiteNav({
             <ThemeToggle />
           </div>
           {/* The bar's one action — see the header comment on why "Sign in" no
-              longer sits beside it. */}
+              longer sits beside it, and on the label it wears. */}
           <Button asChild className="h-10 gap-2 rounded-full px-4 sm:px-5">
             <Link
-              href="/sign-up"
-              aria-keyshortcuts={CTA_SHORTCUT}
+              href={cta.href}
+              aria-keyshortcuts={CTA_SHORTCUTS}
               onClick={() =>
-                trackEvent("cta_click", { location: "nav_desktop", label: "get_started" })
+                trackEvent("cta_click", { location: "nav_desktop", label: cta.trackLabel })
               }
             >
-              Get started
-              {/* Desktop only: the chip advertises a key, and a phone has none
-                  to press. The binding itself is unconditional — it costs
-                  nothing on a device that can't fire it. The `[&_kbd]` overrides
-                  are because `Kbd` is drawn for a neutral surface (`bg-muted`,
-                  a border-coloured drop shadow) and this one sits on the
-                  primary fill. */}
-              <Kbd
-                combo={CTA_SHORTCUT}
-                className="hidden h-5 min-w-5 border-primary-foreground/40 bg-primary-foreground/15 text-primary-foreground shadow-none lg:inline-flex"
+              <CtaContents
+                signedIn={signedIn}
+                signedOut={<CtaLabel cta={primaryCta(false)} />}
+                signedInContent={<CtaLabel cta={primaryCta(true)} />}
               />
             </Link>
           </Button>
@@ -377,15 +404,18 @@ export function SiteNav({
                   <span className="text-sm text-muted-foreground">Theme</span>
                   <ThemeToggle />
                 </div>
+                {/* Only ever rendered after hydration (the sheet's a portal
+                    opened on demand), so the label swaps without reserving
+                    width — there's nothing on screen yet to push about. */}
                 <SheetClose asChild>
                   <Button asChild className="h-11 rounded-full">
                     <Link
-                      href="/sign-up"
+                      href={cta.href}
                       onClick={() =>
-                        trackEvent("cta_click", { location: "nav_mobile", label: "get_started" })
+                        trackEvent("cta_click", { location: "nav_mobile", label: cta.trackLabel })
                       }
                     >
-                      Get started free
+                      {signedIn ? cta.label : "Get started free"}
                     </Link>
                   </Button>
                 </SheetClose>

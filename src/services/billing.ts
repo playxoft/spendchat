@@ -8,11 +8,13 @@ import {
   billingPayments,
   billingRequestLog,
   billingTrialLedger,
+  planGrants,
   users,
   workspaceMembers,
   workspaceSubscriptions,
   workspaces,
   type BillingHold,
+  type PlanGrantSource,
   type WorkspaceSubscription,
 } from "@/db/schema";
 import { parseOrThrow } from "@/lib/api-response";
@@ -24,9 +26,11 @@ import {
   TRIAL_WINDOW_DAYS,
   cancelModeFor,
   entitlesPlan,
+  higherPlan,
   nonBuyerMayChange,
   planChangeKind,
   planChangeRequest,
+  trialBasisPlan,
   trialDaysFor,
   type CancelWanted,
   type PlanChangeKind,
@@ -43,6 +47,7 @@ import type { PersonalPlan } from "@/lib/plans";
 import { isCurrency, quote, type PaidPersonalPlan, type Period } from "@/lib/pricing";
 import { changePlanSchema, startCheckoutSchema } from "@/lib/validation";
 import { readOnlyWorkspaceSql, requireWorkspaceRole } from "@/lib/workspaces";
+import { activeGrantPlan } from "@/services/workspace-plan";
 
 /**
  * Buying and managing a workspace's plan — the server half of checkout and of
@@ -100,6 +105,9 @@ const PENDING_TRIAL_HOURS = 24;
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+
+/** The `billing_request_log` action a promo-code attempt is logged as — capped on its own (`reserveCodeAttempt`). */
+const REDEEM_CODE_ACTION = "redeemCode";
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -234,11 +242,49 @@ export async function reserveBillingCall(userId: string, action: string, now: Da
     const [row] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(billingRequestLog)
-      .where(and(eq(billingRequestLog.userId, userId), gte(billingRequestLog.createdAt, new Date(now.getTime() - HOUR_MS))));
+      .where(
+        and(
+          eq(billingRequestLog.userId, userId),
+          ne(billingRequestLog.action, REDEEM_CODE_ACTION),
+          gte(billingRequestLog.createdAt, new Date(now.getTime() - HOUR_MS)),
+        ),
+      );
     if (Number(row?.n ?? 0) >= BILLING_CALLS_PER_HOUR) {
       throw capRefusal("You've made a lot of billing changes in the last hour — try again a little later.");
     }
     await tx.insert(billingRequestLog).values({ userId, action });
+  });
+}
+
+/**
+ * Promo codes one person may try in an hour. Generated codes are unguessable;
+ * this is what guards a short custom one ("FRIENDS26") from being guessed.
+ */
+export const CODE_ATTEMPTS_PER_HOUR = 10;
+
+/**
+ * Count one promo-code attempt — right or wrong — against the person's hourly
+ * cap, or refuse it (429). Same lock and log as `reserveBillingCall`, its own
+ * count: a code costs no provider call, and trying codes mustn't use up the
+ * person's billing actions.
+ */
+export async function reserveCodeAttempt(userId: string, now: Date = new Date()): Promise<void> {
+  await getDb().transaction(async (tx) => {
+    await lockBuyer(tx, userId);
+    const [row] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(billingRequestLog)
+      .where(
+        and(
+          eq(billingRequestLog.userId, userId),
+          eq(billingRequestLog.action, REDEEM_CODE_ACTION),
+          gte(billingRequestLog.createdAt, new Date(now.getTime() - HOUR_MS)),
+        ),
+      );
+    if (Number(row?.n ?? 0) >= CODE_ATTEMPTS_PER_HOUR) {
+      throw capRefusal("You've tried a lot of codes in the last hour — try again a little later.");
+    }
+    await tx.insert(billingRequestLog).values({ userId, action: REDEEM_CODE_ACTION });
   });
 }
 
@@ -346,7 +392,8 @@ export async function startCheckout(
         replaced = live.subscriptionId;
       }
       const [ws] = await tx.select({ plan: workspaces.plan }).from(workspaces).where(eq(workspaces.id, order.workspace.id));
-      order.line.trialDays = await trialDaysForPurchase(userId, order.workspace.id, ws?.plan ?? "free", now, tx);
+      const basis = trialBasisPlan(ws?.plan ?? "free", await activeGrantPlan(tx, order.workspace.id, now));
+      order.line.trialDays = await trialDaysForPurchase(userId, order.workspace.id, basis, now, tx);
     }
     const created = await createCheckoutSession(order);
     // Recorded before the buyer is sent anywhere: a URL we didn't record would
@@ -438,7 +485,12 @@ export async function buildCheckoutOrder(
   const q = checkoutQuote(item.plan, item.period, currency);
   return {
     ...base,
-    line: { kind: "plan", plan: item.plan, period: item.period, trialDays: await trialDaysForPurchase(userId, id, ws.plan) },
+    line: {
+      kind: "plan",
+      plan: item.plan,
+      period: item.period,
+      trialDays: await trialDaysForPurchase(userId, id, trialBasisPlan(ws.plan, await activeGrantPlan(getDb(), id))),
+    },
     amountMinor: q.amountMinor,
   };
 }
@@ -778,9 +830,26 @@ export type BillingWorkspace = {
   /** The billing hold — `active` once in force; not yet while a B3 grace runs. */
   hold: { reason: BillingHold; from: string; active: boolean } | null;
   subscription: BillingSubscriptionView | null;
+  /** A plan it was given, not bought (an admin grant or a promo code) — the best one running. */
+  grant: BillingGrantView | null;
   topUps: { remaining: number; expiresAt: string }[];
   invoices: BillingInvoice[];
 };
+
+export type BillingGrantView = { plan: PersonalPlan; endsAt: string | null; source: PlanGrantSource };
+
+/** The grant that matters most: the highest plan, then the one that runs longest (no end beats any end). */
+export function bestGrant(grants: readonly BillingGrantView[]): BillingGrantView | null {
+  let best: BillingGrantView | null = null;
+  for (const g of grants) {
+    if (!best || higherPlan(g.plan, best.plan) !== best.plan) {
+      best = g;
+    } else if (g.plan === best.plan && best.endsAt && (!g.endsAt || g.endsAt > best.endsAt)) {
+      best = g;
+    }
+  }
+  return best;
+}
 
 /** A plan this person pays for in a workspace they no longer administer. */
 export type PaidElsewhere = { workspaceId: string; workspaceName: string; subscription: BillingSubscriptionView };
@@ -840,7 +909,7 @@ export async function getBillingOverview(userId: string, now: Date = new Date())
   const ids = rows.map((r) => r.id);
   const elsewhere = mine.filter((m) => !ids.includes(m.sub.workspaceId));
 
-  const [subs, payments, topUps, members] = await Promise.all([
+  const [subs, payments, topUps, members, grants] = await Promise.all([
     ids.length
       ? db
           .select()
@@ -889,6 +958,18 @@ export async function getBillingOverview(userId: string, now: Date = new Date())
               inArray(workspaceSubscriptions.workspaceId, ids),
               inArray(workspaceSubscriptions.status, [...LIVE_STATUSES]),
               isNull(workspaceSubscriptions.supersededAt),
+            ),
+          )
+      : Promise.resolve([]),
+    ids.length
+      ? db
+          .select({ workspaceId: planGrants.workspaceId, plan: planGrants.plan, endsAt: planGrants.endsAt, source: planGrants.source })
+          .from(planGrants)
+          .where(
+            and(
+              inArray(planGrants.workspaceId, ids),
+              isNull(planGrants.revokedAt),
+              or(isNull(planGrants.endsAt), gt(planGrants.endsAt, now)),
             ),
           )
       : Promise.resolve([]),
@@ -952,6 +1033,11 @@ export async function getBillingOverview(userId: string, now: Date = new Date())
               }
             : null,
         subscription: live ? view(live) : null,
+        grant: bestGrant(
+          grants
+            .filter((g) => g.workspaceId === w.id)
+            .map((g) => ({ plan: g.plan, endsAt: g.endsAt?.toISOString() ?? null, source: g.source })),
+        ),
         topUps: topUps
           .filter((t) => t.workspaceId === w.id)
           .map((t) => ({ remaining: t.remaining, expiresAt: t.expiresAt.toISOString() })),
