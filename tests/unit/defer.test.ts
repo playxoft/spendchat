@@ -1,14 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 /**
- * `afterResponse`: Next's `after()` in a request, a queue outside one, and
- * never an error that reaches the write it follows.
+ * `afterResponse`: Next's `after()` in a request; outside Next's scope (as in
+ * `onRequestError`) the Worker request's `ctx.waitUntil`, else started at once;
+ * a queue in the test runner — and never an error that reaches the write it
+ * follows.
  */
 
 const state = vi.hoisted(() => ({
   afterThrows: true,
   scheduled: [] as (() => Promise<void>)[],
   cloudflare: [] as boolean[],
+  /** The `ctx` a present Cloudflare context hands out. */
+  ctx: {} as { waitUntil?: (p: Promise<unknown>) => void },
 }));
 
 vi.mock("next/server", () => ({
@@ -22,7 +26,7 @@ vi.mock("@opennextjs/cloudflare", () => ({
   getCloudflareContext: () => {
     // Each call takes the next answer; an empty list means "no context".
     if (!state.cloudflare.shift()) throw new Error("no context");
-    return { env: {}, ctx: {} };
+    return { env: {}, ctx: state.ctx };
   },
 }));
 
@@ -45,6 +49,7 @@ beforeEach(() => {
   state.afterThrows = true;
   state.scheduled = [];
   state.cloudflare = [];
+  state.ctx = {};
 });
 
 describe("afterResponse", () => {
@@ -69,28 +74,55 @@ describe("afterResponse", () => {
     expect(task).toHaveBeenCalledOnce();
   });
 
-  it("drops the task, with a warning, when after() is missing in a real request", async () => {
-    state.cloudflare = [true]; // a Worker request whose after() isn't wired
+  it("hands the task to the Worker request's waitUntil when after() is out of scope (onRequestError)", async () => {
+    const owned: Promise<unknown>[] = [];
+    state.ctx = { waitUntil: (p) => void owned.push(p) };
+    // Present when scheduled, when handed over, and when the task runs.
+    state.cloudflare = [true, true, true];
     const task = vi.fn(async () => {});
-    afterResponse("budget check", task);
+    afterResponse("ops issue alert", task);
+    expect(owned).toHaveLength(1);
+    await Promise.all(owned);
+    expect(task).toHaveBeenCalledOnce();
+    // Never queued as well: it ran exactly once.
     await settleDeferred();
-    expect(task).not.toHaveBeenCalled();
-    expect(logged.warn).toEqual([
-      {
-        message: "The budget check was dropped because after() isn't available here: `after` was called outside a request scope",
-        event: "defer.unavailable",
-      },
-    ]);
+    expect(task).toHaveBeenCalledOnce();
+    expect(logged.warn).toEqual([]);
   });
 
-  it("drops the task outside the test runner — nothing queues where nobody drains it", async () => {
+  it("starts the task once even if waitUntil refuses it", async () => {
+    state.ctx = {
+      waitUntil: () => {
+        throw new Error("request already ended");
+      },
+    };
+    state.cloudflare = [true, true, true];
+    const task = vi.fn(async () => {});
+    afterResponse("ops issue alert", task);
+    await vi.waitFor(() => expect(task).toHaveBeenCalledOnce());
+    await settleDeferred();
+    expect(task).toHaveBeenCalledOnce();
+  });
+
+  it("starts the task at once outside the test runner, unawaited — never dropped, never queued", async () => {
     vi.stubEnv("VITEST", "");
     const task = vi.fn(async () => {});
-    afterResponse("budget check", task);
+    expect(() => afterResponse("budget check", task)).not.toThrow();
     vi.unstubAllEnvs();
+    await vi.waitFor(() => expect(task).toHaveBeenCalledOnce());
     await settleDeferred();
-    expect(task).not.toHaveBeenCalled();
-    expect(logged.warn.map((w) => w.event)).toEqual(["defer.unavailable"]);
+    expect(task).toHaveBeenCalledOnce();
+    expect(logged.warn).toEqual([]);
+  });
+
+  it("swallows a failing task started outside any scope", async () => {
+    vi.stubEnv("VITEST", "");
+    const failing = vi.fn(async () => {
+      throw new Error("db down");
+    });
+    expect(() => afterResponse("boom", failing)).not.toThrow();
+    vi.unstubAllEnvs();
+    await vi.waitFor(() => expect(failing).toHaveBeenCalledOnce());
   });
 
   it("swallows a failing task — the write it follows already succeeded", async () => {

@@ -51,7 +51,9 @@ function pick<T extends string>(raw: string, options: { key: T }[], fallback: T)
  * sender is shown by email and name, linking to their page; the message is shown as the
  * plain text they typed (never rendered as HTML or Markdown). `?id=<id>` (the
  * link in a Telegram feedback alert) shows just that message, whatever its
- * status, with a way back to the whole list.
+ * status, with a way back to the whole list. `?user=<id>` (the Feedback tile on
+ * a person's page) opens on **All** instead — everything that one person sent,
+ * not just what's still new.
  */
 export default async function AdminFeedbackPage({
   searchParams,
@@ -60,8 +62,6 @@ export default async function AdminFeedbackPage({
 }) {
   const admin = await requireAdminPage();
   const sp = await searchParams;
-  const status = pick(one(sp.status), STATUSES, "new");
-  const kind = pick(one(sp.kind), KINDS, "all");
   const userRaw = one(sp.user).trim();
   const userId = UUID_RE.test(userRaw) ? userRaw.toLowerCase() : undefined;
   const badUser = userRaw !== "" && !userId;
@@ -69,11 +69,16 @@ export default async function AdminFeedbackPage({
   const itemId = UUID_RE.test(idRaw) ? idRaw.toLowerCase() : undefined;
   const badId = idRaw !== "" && !itemId;
   const single = idRaw !== "";
+  // The inbox opens on New; narrowed to one person or one message, on All, so
+  // nothing they sent hides behind a status.
+  const defaultStatus: StatusFilter = userRaw !== "" || single ? "all" : "new";
+  const status = pick(one(sp.status), STATUSES, defaultStatus);
+  const kind = pick(one(sp.kind), KINDS, "all");
   const page = pageParam(sp.page);
 
   // What every link on the page keeps; defaults are left out of the URL.
   const params = {
-    status: status === "new" ? undefined : status,
+    status: status === defaultStatus ? undefined : status,
     kind: kind === "all" ? undefined : kind,
     user: userId,
   };
@@ -129,7 +134,7 @@ export default async function AdminFeedbackPage({
             items={STATUSES.map((s) => ({
               key: s.key,
               label: s.label,
-              href: adminHref(PATH, params, { status: s.key === "new" ? undefined : s.key, page: undefined }),
+              href: adminHref(PATH, params, { status: s.key === defaultStatus ? undefined : s.key, page: undefined }),
               active: status === s.key,
             }))}
           />
@@ -155,7 +160,8 @@ export default async function AdminFeedbackPage({
             "That user id isn't valid. "
           )}
           <Link
-            href={adminHref(PATH, params, { user: undefined, page: undefined })}
+            // Keeps the status in view: the unscoped list's own default is New.
+            href={adminHref(PATH, params, { user: undefined, status: status === "new" ? undefined : status, page: undefined })}
             className="font-medium text-foreground underline-offset-4 hover:underline"
           >
             Show everyone&apos;s
@@ -167,22 +173,25 @@ export default async function AdminFeedbackPage({
         <AdminEmpty>
           {single
             ? "That message isn't here — it may have been deleted."
-            : status === "new" && kind === "all" && !userId
-              ? "No new feedback — you're all caught up."
-              : "Nothing here."}
+            : result.total > 0
+              ? "Nothing on this page."
+              : status === "new" && kind === "all" && !userId
+                ? "No new feedback — you're all caught up."
+                : "Nothing here."}
         </AdminEmpty>
       ) : (
-        <>
-          <FeedbackList rows={result.rows} />
-          <AdminPagination
-            path={PATH}
-            params={params}
-            page={result.page}
-            pageSize={result.pageSize}
-            total={result.total}
-          />
-        </>
+        <FeedbackList rows={result.rows} />
       )}
+      {/* Outside the list, so a page past the end still offers the way back. */}
+      {result && !single ? (
+        <AdminPagination
+          path={PATH}
+          params={params}
+          page={result.page}
+          pageSize={result.pageSize}
+          total={result.total}
+        />
+      ) : null}
     </div>
   );
 }

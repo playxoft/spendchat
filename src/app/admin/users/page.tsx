@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin";
-import { adminSearchHref, isWholeEmail } from "@/lib/admin-monitor-rules";
+import { adminSearchHref, isAddressSearch } from "@/lib/admin-monitor-rules";
 import {
   ADMIN_PAGE_SIZE,
   listUsers,
@@ -52,9 +52,9 @@ function pick<T extends string>(raw: string, options: { key: T }[], fallback: T)
  * Everyone with an account, newest first by default — by email, name and id,
  * with the abuse signals (a shared inbox, a throwaway domain) as badges and
  * filters. Search takes part of an email or a name, a whole email, or an id.
- * A whole email is turned into the account's id before it reaches the URL
+ * Anything with an "@" is resolved on the server before it reaches the URL
  * (`AdminSearchForm`); one that arrives in `?q=` anyway (an old link) is
- * resolved and redirected. A part stays in `?q=` as typed.
+ * resolved and redirected. A part with no "@" stays in `?q=` as typed.
  */
 export default async function AdminUsersPage({
   searchParams,
@@ -71,8 +71,8 @@ export default async function AdminUsersPage({
     filter: filter === "all" ? undefined : filter,
     sort: sort === "joined" ? undefined : sort,
   };
-  if (isWholeEmail(q)) redirect(adminSearchHref(PATH, await resolveAdminSearch(user, q), keep));
-  // A whole-email (or too-short) search that matched no one lands here with no `q` at all.
+  if (isAddressSearch(q)) redirect(adminSearchHref(PATH, await resolveAdminSearch(user, q), keep));
+  // An address (or too-short) search that matched no one lands here with no `q` at all.
   const nomatch = !q && one(sp.nomatch) === "1";
 
   const result = nomatch

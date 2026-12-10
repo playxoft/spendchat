@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { onIdTokenChanged } from "firebase/auth";
 import { getFirebaseAuth, isSuspendedResponse } from "@/lib/firebase";
-import { SUSPENDED_PATH } from "@/lib/auth-errors";
+import { SUSPENDED_PATH, isFirebaseUserDisabled } from "@/lib/auth-errors";
 import { notifyHandoffChange } from "@/lib/app-redirect";
 import { clearStoredAttribution, readStoredAttribution } from "@/lib/attribution";
 
@@ -64,8 +64,18 @@ export function AuthBridge() {
         // last looked, and only a reload would fix it (in either direction: a
         // card that never appears, or one still offering the app after sign-out).
         notifyHandoffChange();
-      } catch {
-        // Transient network error — the next token change re-syncs.
+      } catch (err) {
+        // A login disabled by a suspension makes the SDK's own token refresh
+        // fail with `auth/user-disabled`: show the suspended page (which signs
+        // the browser out) rather than leaving a session that can't refresh.
+        if (
+          isFirebaseUserDisabled(err) &&
+          window.location.pathname !== SUSPENDED_PATH &&
+          !window.location.pathname.startsWith("/appeal/")
+        ) {
+          window.location.replace(SUSPENDED_PATH);
+        }
+        // Otherwise a transient network error — the next token change re-syncs.
       }
     });
     return () => unsub();

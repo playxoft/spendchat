@@ -6,6 +6,7 @@ import {
   planGrants,
   promoCodes,
   workspaceMembers,
+  workspaceSubscriptions,
   workspaces,
 } from "@/db/schema";
 import * as dodo from "@/lib/dodo";
@@ -253,6 +254,10 @@ describe("admin grants", () => {
     await admin.grantPlan(BOSS, { workspaceId: W, plan: "plus", durationDays: 30 });
     const order = await billing.buildCheckoutOrder(uid("own"), W, { item: "plan", plan: "pro", period: "yearly", currency: "INR" }, { country: "IN" });
     expect(order.line).toMatchObject({ kind: "plan", trialDays: TRIAL_DAYS });
+    // The checkout page asks the same question the same way, so it shows the trial that's charged.
+    const basis = await billing.trialBasisFor(W, (await workspaceRow(W)).plan);
+    expect(basis).toBe("free");
+    expect(await billing.trialDaysForPurchase(uid("own"), W, basis)).toBe(TRIAL_DAYS);
     await billing.startCheckout(uid("own"), W, { item: "plan", plan: "pro", period: "yearly", currency: "INR" }, { country: "IN" });
     expect((await latestSession(W)).trialDays).toBe(TRIAL_DAYS);
 
@@ -260,8 +265,29 @@ describe("admin grants", () => {
     const W2 = await ownWorkspace("two");
     await setWorkspacePlan(W2, "plus");
     signInAs("two");
+    expect(await billing.trialBasisFor(W2, "plus")).toBe("plus");
     const order2 = await billing.buildCheckoutOrder(uid("two"), W2, { item: "plan", plan: "pro", period: "yearly", currency: "INR" }, { country: "IN" });
     expect(order2.line).toMatchObject({ trialDays: 0 });
+  });
+
+  it("don't keep the return page waiting when they sit above the subscription", async () => {
+    configureBilling();
+    const W = await ownWorkspace();
+    const sub = await activePlan(W, "plus");
+    await admin.grantPlan(BOSS, { workspaceId: W, plan: "pro", durationDays: null });
+    expect((await workspaceRow(W)).plan).toBe("pro");
+
+    // The checkout's return page: the Plus subscription is live, the workspace is on Pro.
+    expect(await billing.checkoutReturnStatus(uid("own"), W)).toMatchObject({ state: "done", item: "plan", plan: "pro" });
+
+    // A downgrade to monthly, scheduled and then landed at renewal: done once the subscription is on it.
+    const change = await billing.changePlan(uid("own"), W, { plan: "plus", period: "monthly" });
+    expect(change.kind).toBe("downgrade");
+    const target = { plan: "plus", period: "monthly" };
+    expect(await billing.checkoutReturnStatus(uid("own"), W, target)).toEqual({ state: "waiting", item: "plan" });
+    await deliver("subscription.plan_changed", subscriptionData({ subscription_id: sub, product_id: PRODUCTS.plus_monthly }));
+    expect(await billing.checkoutReturnStatus(uid("own"), W, target)).toMatchObject({ state: "done", item: "plan", plan: "pro" });
+    expect((await workspaceRow(W)).plan).toBe("pro");
   });
 
   it("end on their own: the daily sweep settles grants that ran out (and only once)", async () => {
@@ -379,6 +405,8 @@ describe("promo codes", () => {
 
     await admin.grantPlan(BOSS, { workspaceId: W, plan: "pro", durationDays: null });
     expect(await codeOf(redeemPromoCode(uid("own"), W, { code }))).toBe("promo_code_not_needed");
+    // Decided before the code is looked up: a made-up code gets the same answer.
+    expect(await codeOf(redeemPromoCode(uid("own"), W, { code: "NOSUCHCODE" }))).toBe("promo_code_not_needed");
 
     const P = await ownWorkspace("payer");
     signInAs("payer");
@@ -388,6 +416,42 @@ describe("promo codes", () => {
     await deliver("subscription.active", subscriptionData({ subscription_id: "sub_payer", product_id: PRODUCTS.plus_yearly }));
     const pro = await makeCode({ plan: "pro" });
     expect(await codeOf(redeemPromoCode(uid("payer"), P, { code: pro }))).toBe("promo_code_not_needed");
+    expect(await codeOf(redeemPromoCode(uid("payer"), P, { code: "NOSUCHCODE" }))).toBe("promo_code_not_needed");
+  });
+
+  it("aren't refused by a grant that ended before the sweep, or by a checkout nobody finished", async () => {
+    // A grant that ran out a minute ago, its plan not yet settled by the daily sweep.
+    const W = await ownWorkspace();
+    await admin.grantPlan(BOSS, { workspaceId: W, plan: "plus", durationDays: 30 });
+    await db()
+      .update(planGrants)
+      .set({ endsAt: new Date(Date.now() - 60_000) })
+      .where(eq(planGrants.workspaceId, W));
+    expect((await workspaceRow(W)).plan).toBe("plus");
+    const code = await makeCode({ plan: "plus", maxRedemptions: 5 });
+    expect(await redeemPromoCode(uid("own"), W, { code })).toMatchObject({ plan: "plus" });
+    expect((await workspaceRow(W)).plan).toBe("plus");
+
+    // A `pending` subscription holds the place for a day, then doesn't (as at checkout).
+    const P = await ownWorkspace("pend");
+    await db().insert(workspaceSubscriptions).values({
+      workspaceId: P,
+      buyerUserId: uid("pend"),
+      customerId: "cus_pend",
+      subscriptionId: "sub_pend",
+      productId: PRODUCTS.plus_yearly,
+      plan: "plus",
+      period: "yearly",
+      currency: "INR",
+      status: "pending",
+    });
+    expect(await codeOf(redeemPromoCode(uid("pend"), P, { code }))).toBe("promo_code_not_needed");
+    await db()
+      .update(workspaceSubscriptions)
+      .set({ createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) })
+      .where(eq(workspaceSubscriptions.subscriptionId, "sub_pend"));
+    expect(await redeemPromoCode(uid("pend"), P, { code })).toMatchObject({ workspaceId: P, plan: "plus" });
+    expect((await workspaceRow(P)).plan).toBe("plus");
   });
 
   it("custom codes ignore case and hyphens, must be unique, and must look like a code", async () => {

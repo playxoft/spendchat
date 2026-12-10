@@ -982,7 +982,7 @@ the debug/about screen so a bug report names the exact deploy, and link
 | `POST /invoices/{id}/mark-paid` | `{ amount?, paidOn?, categoryId? }` | 200 `data: { invoice, transactionId, alreadyPaid }` | Sent invoices only (409 otherwise). One income transaction in the invoice's profile, workspace currency; **422 `amount_required`** when the currencies differ and no `amount`; a second call returns the same transaction (`alreadyPaid: true`). 422 a non-income category. |
 | `POST /invoices/{id}/convert` | — | 201 `data: Invoice` | A quote → a new draft invoice (lines, client, seller, tax; not terms), today, due in 30 days. 409 an invoice or a void quote; **403 `plan_limit` `invoices`**. |
 | `GET /invoices/{id}/pdf[?download=1]` | — | 200 `application/pdf` | The stored copy (finalised) or drawn now (draft). Errors are JSON. |
-| `GET /invoices/{id}/shares` | — | 200 `data: InvoiceShare[]` | Editors only; live links, newest first. |
+| `GET /invoices/{id}/shares` | — | 200 `data: InvoiceShare[]` | Editors only; live links, newest first (a link made by a now-suspended account isn't live and is left out). |
 | `POST /invoices/{id}/shares` | `{ expiresInDays? }` (1–365) | 201 `data: InvoiceShare` | Finalised documents only (409 for a draft). Anyone with `url` can view it and download the PDF — a void document's page says so and its PDF is 404; it stops while the profile is in the trash. |
 | `DELETE /invoices/{id}/shares/{shareId}` | — | 200 `data: { id, deleted: true }` | Revoke; stops at once. |
 | `GET /invoice-clients?profileId=` | — | 200 `data: InvoiceClient[]` | By name. |
@@ -1060,7 +1060,7 @@ characters (422 past that), and blank or `null` means none.
 | `POST /file-tags` | `{ profileId, name, color }` | 201 `data: FileTag` | **Deprecated (6.12.0)**, still works. Editor. 409 duplicate name per profile (case-insensitive); 422 |
 | `PATCH /file-tags/{id}` | `{ name?, color? }` (≥1) | 200 `data: FileTag` | **Deprecated (6.12.0)**, still works. Editor. Every referencing item updates at once. 409; 422; 404 |
 | `DELETE /file-tags/{id}` | — | 200 `data: { id, deleted: true }` | **Deprecated (6.12.0)**, still works. Editor. Detaches from every file/folder first. 422; 404 |
-| `GET /file-shares` | — (query `fileId` **or** `folderId`, exactly one) | 200 `data: FileShare[]` | **Editor** (tokens grant public access). Newest first, **active links only** — an expired one is omitted, since its token no longer opens the share page. 422 neither/both; 404 |
+| `GET /file-shares` | — (query `fileId` **or** `folderId`, exactly one) | 200 `data: FileShare[]` | **Editor** (tokens grant public access). Newest first, **active links only** — an expired one, or one made by an account that is now suspended, is omitted, since its token no longer opens the share page. 422 neither/both; 404 |
 | `POST /file-shares` | `{ fileId? \| folderId?, allowDownload?, expiresInDays? }` | 201 `data: FileShare` | Editor. Exactly one target (422). Folder link shares the whole subtree; 400 predefined folder. Build the link as `<web-origin>` + `sharePath`. `allowDownload: false` is enforced as *no bytes leave except as a preview the browser renders* — the share page serves playable media and previewable documents inline, and 403s anything else (a `.avi`/`.wmv` "preview" would just be a download). |
 | `DELETE /file-shares/{id}` | — | 200 `data: { id, deleted: true }` | Editor. Token stops working immediately. 422; 404 |
 

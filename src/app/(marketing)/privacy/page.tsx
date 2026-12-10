@@ -111,7 +111,7 @@ const PROCESSORS: [string, string, string, string][] = [
   [
     "Google LLC — Google Analytics; Microsoft Corporation — Clarity",
     "Analytics on the public website, only if you accept analytics cookies",
-    "Pages visited, interactions, device and browser details, approximate location from IP — never on the signed-in app",
+    "Pages visited, interactions, device and browser details, approximate location from IP — never on the signed-in app, and what you type into the contact form is masked out of Clarity’s session recordings",
     "USA",
   ],
 ];
@@ -269,7 +269,7 @@ export default function PrivacyPage() {
             ],
             [
               "Account notices and appeals",
-              "If a site admin suspends, warns or restores your account, the notice we email you, exactly as sent: its subject and text, the ground we gave (such as “Spam or abuse”) and any explanation, when it was sent, which admin sent it, and whether the email went out. If you appeal a suspension, your message, our reply and the outcome.",
+              "If a site admin suspends your account or warns you — or restores your account and tells you so — the notice, exactly as written: its subject and text, the ground we gave (such as “Spam or abuse”) and any explanation, when it was given, which admin gave it, and whether the email to you went out. If you appeal a suspension, your message, our reply and the outcome.",
               "Us; you, for an appeal",
             ],
             [
@@ -372,7 +372,7 @@ export default function PrivacyPage() {
               "Legitimate interests in supporting the people who use the Service, in preventing fraud and abuse — which the GDPR itself recognises as a legitimate interest (Recital 47) — and in a secure, well-run service and enforcing our Terms (Art. 6(1)(f))",
             ],
             [
-              "Moderate accountably: tell you what we did to your account and why when we suspend, warn or restore it (a statement of reasons), tell you how to appeal a suspension, have a person review and answer your appeal, and keep a record of each notice and appeal",
+              "Moderate accountably: tell you what we did to your account and why when we suspend it or warn you (a statement of reasons), and usually when we restore it; tell you how to appeal a suspension, have a person review and answer your appeal, and keep a record of each notice and appeal",
               "Account details, account status, account notices and appeals",
               "Legal obligation where a law requires us to give reasons and handle complaints, such as the EU Digital Services Act (Art. 6(1)(c)); otherwise legitimate interests in fair, accountable moderation and in enforcing our Terms (Art. 6(1)(f))",
             ],
@@ -526,7 +526,8 @@ export default function PrivacyPage() {
             and never anything you record in the Service. The notifications are an internal tool:
             our site admins use them to run, secure and support the Service, and we never share
             them with anyone else or sell them. We keep them only as long as they’re useful for
-            that — generally 6 to 12 months, and never more than 12 — and may delete them sooner.
+            that — generally 6 to 12 months, and never more than 12: the team chat deletes its
+            messages on a timer, and we may delete them sooner by hand.
           </p>
         </LegalSubsection>
         <LegalSubsection title="Our team">
@@ -569,14 +570,18 @@ export default function PrivacyPage() {
             recorded in an audit log, with the admin who took it.
           </p>
           <p>
-            <Term>Notices and appeals.</Term> When a site admin suspends, warns or restores your
-            account, we email you a notice saying what we did and why — the ground we relied on
-            (such as “Spam or abuse”) and, where helpful, an explanation. A suspension notice also
-            says how to appeal within 30 days, through a link in the email, and the page you see
-            while suspended shows the ground. A person reviews every appeal, and we email you our
-            reply. We keep each notice exactly as sent, and each appeal with our reply and its
-            outcome, as the record of what we decided and told you. The admin’s own note of why is
-            for our team and is never shown to you.
+            <Term>Notices and appeals.</Term> When a site admin suspends your account, we always
+            give you a notice saying what we did and why — the ground we relied on (such as “Spam
+            or abuse”) and, where helpful, an explanation — sent to the email address on your
+            account, with a link to appeal within 30 days. The page you see while suspended may
+            show the ground too. If you think your account was suspended and you didn’t get that
+            email, contact us at <SupportEmail /> or through the{" "}
+            <In href="/contact">contact form</In>, which works without signing in. A warning is
+            emailed to you the same way, and when we restore your account we will usually email
+            you too. A person reviews every appeal, and we email you our reply. We keep each
+            notice exactly as written, and each appeal with our reply and its outcome, as the
+            record of what we decided and told you. The admin’s own note of why is for our team
+            and is never shown to you.
           </p>
         </LegalSubsection>
         <LegalSubsection title="Independent organisations">
@@ -739,9 +744,10 @@ export default function PrivacyPage() {
               </>,
             ],
             ["Support emails", "As long as needed to deal with your request, and for a reasonable period after in case it comes up again."],
+            // An operational duty, not code: the owner keeps the Telegram chat's auto-delete timer at 12 months or less.
             [
               "Team notifications (Telegram)",
-              "Only as long as they’re useful to run, secure and support the Service — generally 6 to 12 months, and never more than 12 months; we may delete them sooner. They hold only the limited details in section 7.",
+              "Only as long as they’re useful to run, secure and support the Service — generally 6 to 12 months, and never more than 12 months: messages in our team chat are deleted by the chat’s auto-delete timer, or by hand sooner. They hold only the limited details in section 7.",
             ],
             [
               "Admin audit log",
@@ -796,7 +802,7 @@ export default function PrivacyPage() {
           <li><Term>Objection and restriction</Term> — object to processing based on legitimate interests, or ask us to restrict processing while a concern is resolved.</li>
           <li><Term>Withdrawing consent</Term> — change your analytics choice at any time on the <In href="/cookie-policy">Cookie Policy</In> page; withdraw consent to processing for the Service by deleting your account. Withdrawal doesn’t affect processing that already took place.</li>
           <li><Term>Human review</Term> — ask a person to review any automated billing decision (section 6).</li>
-          <li><Term>Appealing a suspension</Term> — if we suspend your account, appeal within 30 days through the link in the notice we email you; a person reviews it and we email you our reply (section 7). This doesn’t affect your right to go to a court or a regulator.</li>
+          <li><Term>Appealing a suspension</Term> — if we suspend your account, appeal within 30 days through the link in the notice we email you (if it didn’t reach you, contact us — section 7); a person reviews it and we email you our reply. This doesn’t affect your right to go to a court or a regulator.</li>
           <li><Term>Complaint</Term> — complain to us, and to your data-protection authority (see the region sections below).</li>
         </LegalList>
         <p>

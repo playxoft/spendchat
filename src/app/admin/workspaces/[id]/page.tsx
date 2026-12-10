@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { requireAdminPage } from "@/lib/admin";
+import { isUuid } from "@/lib/admin-monitor-rules";
 import { PLAN_NAMES } from "@/lib/plans";
 import { PERIOD_LABEL, type Period } from "@/lib/pricing";
 import { shortId } from "@/lib/privacy-mask";
@@ -30,8 +31,6 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Workspace" };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 const link = "underline-offset-4 hover:underline";
 
 /**
@@ -43,9 +42,13 @@ const link = "underline-offset-4 hover:underline";
 export default async function AdminWorkspacePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireAdminPage();
   const { id } = await params;
-  if (!UUID.test(id)) notFound();
-  const [ws, grants] = await Promise.all([getWorkspaceDetail(user, id), admin.listWorkspaceGrants(user, id)]);
+  // The same id check `getWorkspaceDetail` and `listWorkspaceGrants` make, so an id
+  // one accepts is never an error in the other — anything else is a clean 404.
+  if (!isUuid(id)) notFound();
+  const ws = await getWorkspaceDetail(user, id);
   if (!ws) notFound();
+  // Only for a workspace that exists — by the id the database returned.
+  const grants = await admin.listWorkspaceGrants(user, ws.id);
 
   return (
     <div className="space-y-8">

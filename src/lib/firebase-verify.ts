@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
-import { unauthorized } from "@/lib/errors";
+import { FIREBASE_USER_DISABLED_CODE } from "@/lib/auth-errors";
+import { ApiError, unauthorized } from "@/lib/errors";
 import { firebaseConfig } from "@/lib/firebase-config";
 
 /**
@@ -57,14 +58,23 @@ function projectId(): string {
  * `iss=https://securetoken.google.com/<projectId>`, `aud=<projectId>`, and
  * requires a subject. Throws a 401 `ApiError` for any invalid/expired/malformed
  * token — never returns for a bad token.
+ *
+ * `expiredGraceSeconds` also accepts a token that expired up to that long ago
+ * (still signed by Google for this project). Only for telling *whose* expired
+ * session it was — `/suspended` showing a suspended person their own ground —
+ * never for granting access.
  */
-export async function verifyFirebaseIdToken(token: string): Promise<FirebaseTokenClaims> {
+export async function verifyFirebaseIdToken(
+  token: string,
+  options: { expiredGraceSeconds?: number } = {},
+): Promise<FirebaseTokenClaims> {
   try {
     const pid = projectId();
     const { payload } = await jwtVerify(token, getJwks(), {
       algorithms: ["RS256"],
       issuer: `https://securetoken.google.com/${pid}`,
       audience: pid,
+      ...(options.expiredGraceSeconds ? { clockTolerance: options.expiredGraceSeconds } : {}),
     });
     if (!payload.sub) throw new Error("token has no subject");
     return payload as FirebaseTokenClaims;
@@ -80,7 +90,9 @@ export async function verifyFirebaseIdToken(token: string): Promise<FirebaseToke
  * life without `firebase-admin` (which is Node-only, unfit for Workers): the
  * refresh token is long-lived, so `getCurrentUser` re-mints an ID token from it
  * whenever the cookie's token has expired. Throws a 401 if the refresh token is
- * revoked/invalid (password change, sign-out elsewhere) → reads as signed-out.
+ * revoked/invalid (password change, sign-out elsewhere) → reads as signed-out —
+ * with code `FIREBASE_USER_DISABLED_CODE` when the reason is a disabled login
+ * (a ban's Firebase lock), which the session reads as suspended instead.
  */
 export async function refreshFirebaseIdToken(
   refreshToken: string,
@@ -102,8 +114,25 @@ export async function refreshFirebaseIdToken(
   } catch {
     throw unauthorized("could not reach the token service");
   }
-  if (!res.ok) throw unauthorized("refresh token rejected");
+  if (!res.ok) {
+    if ((await refreshErrorCode(res)) === "USER_DISABLED") {
+      throw new ApiError(401, FIREBASE_USER_DISABLED_CODE, "The Firebase account is disabled");
+    }
+    throw unauthorized("refresh token rejected");
+  }
   const data = (await res.json()) as { id_token?: string; refresh_token?: string };
   if (!data.id_token) throw unauthorized("token service returned no id_token");
   return { idToken: data.id_token, refreshToken: data.refresh_token ?? refreshToken };
+}
+
+/** The Secure Token API's error code (`{ error: { message: "USER_DISABLED" } }`), or null. */
+async function refreshErrorCode(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.json()) as { error?: { message?: unknown } };
+    const message = body?.error?.message;
+    // Sometimes "CODE : detail".
+    return typeof message === "string" ? (message.split(":")[0]?.trim() ?? null) : null;
+  } catch {
+    return null;
+  }
 }

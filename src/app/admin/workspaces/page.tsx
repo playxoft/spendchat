@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin";
-import { adminSearchHref, isWholeEmail } from "@/lib/admin-monitor-rules";
+import { adminSearchHref, isAddressSearch } from "@/lib/admin-monitor-rules";
 import type { PersonalPlan } from "@/lib/plans";
 import {
   ADMIN_PAGE_SIZE,
@@ -53,8 +53,8 @@ function pick<T extends string>(raw: string, options: { key: T }[], fallback: T)
  * Every workspace, newest first by default — by short id (never its name),
  * with its owner's email and name, its plan and how much it's used (counts,
  * sizes, dates — never an amount). Search takes a workspace id, an owner's
- * user id or whole email, or part of the owner's email or name. A whole email
- * is turned into the owner's id before it reaches the URL (`AdminSearchForm`);
+ * user id or whole email, or part of the owner's email or name. Anything with
+ * an "@" is resolved on the server before it reaches the URL (`AdminSearchForm`);
  * one that arrives in `?q=` anyway (an old link) is resolved and redirected.
  */
 export default async function AdminWorkspacesPage({
@@ -72,8 +72,8 @@ export default async function AdminWorkspacesPage({
     plan: plan === "all" ? undefined : plan,
     sort: sort === "created" ? undefined : sort,
   };
-  if (isWholeEmail(q)) redirect(adminSearchHref(PATH, await resolveAdminSearch(user, q), keep));
-  // A whole-email (or too-short) search that matched no one lands here with no `q` at all.
+  if (isAddressSearch(q)) redirect(adminSearchHref(PATH, await resolveAdminSearch(user, q), keep));
+  // An address (or too-short) search that matched no one lands here with no `q` at all.
   const nomatch = !q && one(sp.nomatch) === "1";
 
   const result = nomatch

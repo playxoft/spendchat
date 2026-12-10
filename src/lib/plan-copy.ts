@@ -210,18 +210,25 @@ export const PURCHASE = {
   keepsEverything: "Your transactions, files and members stay exactly as they are.",
 } as const;
 
-/** A paid plan's button: the trial from Free, a straight upgrade from a paid plan. */
-export function planCta(plan: PaidPersonalPlan, currentPlan: PersonalPlan = "free"): string {
-  return trialDaysFor(currentPlan) > 0 ? PURCHASE.trialCta : `Upgrade to ${PLAN_NAMES[plan]}`;
+/**
+ * A paid plan's button: the trial from Free, a straight upgrade from a paid
+ * plan. `trialBasis` is the workspace's plan as the trial rule (B1) sees it —
+ * `trialBasisFor` in `services/billing.ts`, where a plan that was only given
+ * away (a grant, a promo code) counts as Free — so the button promises the
+ * trial checkout will really start.
+ */
+export function planCta(plan: PaidPersonalPlan, trialBasis: PersonalPlan = "free"): string {
+  return trialDaysFor(trialBasis) > 0 ? PURCHASE.trialCta : `Upgrade to ${PLAN_NAMES[plan]}`;
 }
 
 /**
  * The trial line on a paid plan card: shown from Free — and on the public page,
  * where there's no plan yet — but not to a paid workspace looking at a bigger
  * plan, since the trial comes with a workspace's first paid plan only.
+ * `trialBasis` as for `planCta`: a given-away plan counts as Free.
  */
-export function cardTrialLine(currentPlan?: PersonalPlan): string | null {
-  const days = trialDaysFor(currentPlan ?? "free");
+export function cardTrialLine(trialBasis?: PersonalPlan): string | null {
+  const days = trialDaysFor(trialBasis ?? "free");
   return days > 0 ? `First ${days} days free` : null;
 }
 

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { signOut } from "firebase/auth";
 import { Button } from "@/components/ui/button";
 import { clearSession, getFirebaseAuth, syncSession } from "@/lib/firebase";
+import { isFirebaseUserDisabled } from "@/lib/auth-errors";
 
 /**
  * Signs this browser out of a suspended account — out of Firebase (so
@@ -47,7 +48,7 @@ export function SuspendedSignOut({ confirmed }: { confirmed: boolean }) {
         answer = await syncSession({ askTermsIfNew: true });
       } catch (err) {
         // A refresh Firebase refuses because the account is disabled is the ban's other lock.
-        answer = (err as { code?: unknown })?.code === "auth/user-disabled" ? "disabled" : "failed";
+        answer = isFirebaseUserDisabled(err) ? "disabled" : "failed";
       }
       if (answer === "suspended" || answer === "disabled") {
         await signOutHere();

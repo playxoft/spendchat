@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getFirebaseAuth, syncSession } from "@/lib/firebase";
-import { SUSPENDED_PATH, firebaseAuthErrorMessage } from "@/lib/auth-errors";
+import { SUSPENDED_PATH, firebaseAuthErrorMessage, isFirebaseUserDisabled } from "@/lib/auth-errors";
 import { safeNextPath, withNext } from "@/lib/next-path";
 
 export function VerifyEmailForm() {
@@ -41,6 +41,10 @@ export function VerifyEmailForm() {
       await sendEmailVerification(user);
       toast.success("Verification link sent — check your inbox.");
     } catch (err) {
+      if (isFirebaseUserDisabled(err)) {
+        router.replace(SUSPENDED_PATH);
+        return;
+      }
       toast.error(firebaseAuthErrorMessage(err, "Couldn't resend the link."));
     } finally {
       setResending(false);
@@ -67,6 +71,11 @@ export function VerifyEmailForm() {
         router.push(next ?? "/app");
         router.refresh();
       } catch (err) {
+        // A login the ban disabled: the suspended page says what happened and where to ask.
+        if (isFirebaseUserDisabled(err)) {
+          router.replace(SUSPENDED_PATH);
+          return;
+        }
         toast.error(firebaseAuthErrorMessage(err, "Couldn't confirm verification."));
       }
     });

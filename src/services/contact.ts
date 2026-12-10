@@ -1,17 +1,27 @@
 import "server-only";
-import { and, count, desc, eq, gte, inArray, isNotNull, lt, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, like, lt, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, type Db } from "@/db";
-import { CONTACT_REASONS, CONTACT_STATUSES, contactMessages } from "@/db/schema";
+import { CONTACT_REASONS, CONTACT_STATUSES, contactMessages, opsAlertLog } from "@/db/schema";
 import { assertAdmin } from "@/lib/admin";
 import { parseOrThrow } from "@/lib/api-response";
 import {
   CONTACT_HONEYPOT_FIELD,
   contactFieldsSchema,
+  type ContactFields,
   type ContactReason,
   type ContactStatus,
 } from "@/lib/contact";
-import { checkFormToken, hashSender, senderKey, signFormToken, utcDay } from "@/lib/contact-guard";
+import {
+  CLOCK_SKEW_MS,
+  FORM_TOKEN_TTL_MS,
+  checkFormToken,
+  formTokenId,
+  hashSender,
+  senderKey,
+  signFormToken,
+  utcDay,
+} from "@/lib/contact-guard";
 import { ApiError, notFound, tooManyRequests } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { siteConfig } from "@/lib/site";
@@ -35,15 +45,26 @@ import { notifyContactMessage } from "@/services/ops-alerts";
  * (`forgetContactSender`) — what someone wrote to us stays answerable.
  *
  * **Spam**, with no third-party script and no cookie:
- *   1. a honeypot field (`website`) people can't see — filled → dropped;
- *   2. a signed form token the page fetches on load (`issueContactFormToken`):
- *      missing or forged → 400 `form_expired`; sent within 3 s of being
- *      handed out → dropped (the browser waits that out itself);
+ *   1. a honeypot field (`CONTACT_HONEYPOT_FIELD`) people can't see. Filled,
+ *      the message is stored as `spam` — no alert, kept out of the site-wide
+ *      count, under a ceiling of its own — if it came with a valid form token
+ *      and valid fields (so an autofill false positive can still be found in
+ *      the inbox), and dropped otherwise;
+ *   2. a signed form token the page fetches on load (`issueContactFormToken`),
+ *      good for **one** message and two hours: missing, forged, expired or
+ *      already used → 400 `form_expired` (the browser fetches a new one and
+ *      sends again by itself); sent within 3 s of being handed out → dropped
+ *      (the browser waits that out itself). Spent token ids are recorded in
+ *      `ops_alert_log` (see `claimFormToken`) — the one key table we have, so
+ *      single use needs no migration;
  *   3. a per-sender cap (`CONTACT_PER_HOUR` / `CONTACT_PER_DAY`) on the keyed
- *      hash of the address (an IPv6 sender by its /64), counted under a lock;
+ *      hash of the address (an IPv6 sender by its /48), counted under a lock;
  *   4. a site-wide hourly ceiling (`CONTACT_GLOBAL_PER_HOUR`), so a botnet that
  *      gets past all three still can't fill the database.
- * A dropped message answers exactly like a stored one, so a bot learns nothing.
+ * A dropped or spam-filed message answers exactly like a stored one, so a bot
+ * learns nothing. Telegram is told about each message only up to a point: past
+ * `CONTACT_ALERTS_PER_HOUR` in an hour it gets one summary an hour instead
+ * (`notifyContactMessage`).
  */
 
 type Admin = { id: string; email: string | null };
@@ -53,8 +74,10 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export const CONTACT_PER_HOUR = 5;
 /** Per sender, per UTC day. */
 export const CONTACT_PER_DAY = 20;
-/** Everyone together, any rolling hour. */
+/** Everyone together, any rolling hour (spam-filed messages not counted). */
 export const CONTACT_GLOBAL_PER_HOUR = 100;
+/** Honeypot-tripped messages stored as spam, everyone together, any rolling hour; past it they're dropped. */
+export const CONTACT_SPAM_PER_HOUR = 100;
 /** Messages older than this are deleted by the daily sweep. */
 export const CONTACT_RETENTION_DAYS = 730;
 /** `ip_hash` is only for the caps above; the sweep clears it after this. */
@@ -116,10 +139,94 @@ export type ContactSubmitContext = {
 
 export type ContactSubmitResult =
   | { status: "stored"; id: string }
+  /** The honeypot was filled, but the token and fields were good: kept, as spam, with no alert. */
+  | { status: "spam"; id: string }
   | { status: "dropped"; reason: "honeypot" | "too_fast" };
 
 function formExpired(): ApiError {
   return new ApiError(400, "form_expired", "This form has expired. Reload the page and try again.");
+}
+
+/** The `ops_alert_log` key a spent form token is recorded under. */
+const TOKEN_KEY_PREFIX = "contact-form:";
+
+/**
+ * Spend a form token: record its id, unless it's already recorded. Inside the
+ * transaction that stores the message, so a refused message (a cap) leaves the
+ * token unspent, and two posts of the same token can't both pass — the second
+ * waits on the key's unique index and then finds it taken.
+ *
+ * `ops_alert_log` (key → timestamp) is borrowed for this rather than given a
+ * table of its own: a spent id only has to outlive the token's two hours, and
+ * the daily sweep (`purgeOldContactMessages`) deletes them after that. Keys
+ * can't meet the alert keys (`error:` / `issue:` / `contact:`).
+ */
+async function claimFormToken(tx: Tx, tokenId: string, now: Date): Promise<boolean> {
+  const claimed = await tx
+    .insert(opsAlertLog)
+    .values({ key: `${TOKEN_KEY_PREFIX}${tokenId}`, lastSentAt: now, suppressed: 0 })
+    .onConflictDoNothing()
+    .returning({ key: opsAlertLog.key });
+  return claimed.length > 0;
+}
+
+type StoreOutcome =
+  | { ok: true; id: string }
+  | { ok: false; reason: "sender_cap" | "global_cap" | "token_used" };
+
+/**
+ * Count the caps and, if the message fits, spend the token and insert it — in
+ * one transaction under the sender's lock. Nothing is written unless all of it
+ * passes. A spam-filed message counts toward the sender's caps (they're the
+ * same sender) and toward the spam ceiling, never the site-wide one: a bot
+ * tripping the honeypot mustn't crowd out real messages.
+ */
+async function storeMessage(
+  data: ContactFields,
+  opts: { spam: boolean; tokenId: string; userId: string | null; now: Date; today: string; yesterday: string },
+): Promise<StoreOutcome> {
+  const { now, today, yesterday } = opts;
+  const hourAgo = new Date(now.getTime() - HOUR_MS);
+  return getDb().transaction(async (tx): Promise<StoreOutcome> => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${CONTACT_LOCK_NAMESPACE}, hashtext(${today}))`);
+    // One connection inside a transaction: these run one after another anyway.
+    const [day] = await tx.select({ n: count() }).from(contactMessages).where(eq(contactMessages.ipHash, today));
+    const [hour] = await tx
+      .select({ n: count() })
+      .from(contactMessages)
+      .where(and(inArray(contactMessages.ipHash, [today, yesterday]), gte(contactMessages.createdAt, hourAgo)));
+    if ((day?.n ?? 0) >= CONTACT_PER_DAY || (hour?.n ?? 0) >= CONTACT_PER_HOUR) return { ok: false, reason: "sender_cap" };
+    const [all] = await tx
+      .select({ n: count() })
+      .from(contactMessages)
+      .where(
+        and(
+          gte(contactMessages.createdAt, hourAgo),
+          opts.spam ? eq(contactMessages.status, "spam") : ne(contactMessages.status, "spam"),
+        ),
+      );
+    if ((all?.n ?? 0) >= (opts.spam ? CONTACT_SPAM_PER_HOUR : CONTACT_GLOBAL_PER_HOUR)) {
+      return { ok: false, reason: "global_cap" };
+    }
+    if (!(await claimFormToken(tx, opts.tokenId, now))) return { ok: false, reason: "token_used" };
+    const [row] = await tx
+      .insert(contactMessages)
+      .values({
+        name: data.name,
+        email: data.email,
+        company: data.company,
+        reason: data.reason,
+        subject: data.subject,
+        message: data.message,
+        userId: opts.userId,
+        ipHash: today,
+        status: opts.spam ? "spam" : "new",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: contactMessages.id });
+    return { ok: true, id: row!.id };
+  });
 }
 
 /**
@@ -131,21 +238,35 @@ export async function submitContactMessage(input: unknown, ctx: ContactSubmitCon
   const body = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
 
   const trap = body[CONTACT_HONEYPOT_FIELD];
-  if (typeof trap === "string" ? trap.trim() !== "" : trap != null) {
-    // Debug, not info: a bot hammering the form must not become a wall of log lines.
+  const trapped = typeof trap === "string" ? trap.trim() !== "" : trap != null;
+  // Debug, not info: a bot hammering the form must not become a wall of log lines.
+  const dropHoneypot = (): ContactSubmitResult => {
     logger.debug("A contact form submission was dropped by the honeypot", { event: "contact.dropped", reason: "honeypot" });
     return { status: "dropped", reason: "honeypot" };
-  }
+  };
 
   const secret = contactSecret();
   const token = await checkFormToken(secret, body.formToken, now.getTime());
-  if (token === "invalid" || token === "expired") throw formExpired();
+  const tokenId = formTokenId(body.formToken);
+  if (token === "invalid" || token === "expired" || !tokenId) {
+    // A filled honeypot is answered like a stored message, whatever the token.
+    if (trapped) return dropHoneypot();
+    throw formExpired();
+  }
   if (token === "too_fast") {
     logger.debug("A contact form submission was dropped for being sent too fast", { event: "contact.dropped", reason: "too_fast" });
     return { status: "dropped", reason: "too_fast" };
   }
 
-  const data = parseOrThrow(contactFieldsSchema, body);
+  let data: ContactFields;
+  if (trapped) {
+    // Only a message a person could have written is worth keeping as spam.
+    const parsed = contactFieldsSchema.safeParse(body);
+    if (!parsed.success) return dropHoneypot();
+    data = parsed.data;
+  } else {
+    data = parseOrThrow(contactFieldsSchema, body);
+  }
 
   // Today's and yesterday's hash: the hourly window crosses midnight UTC, when the hash changes.
   const key = senderKey(ctx.ip);
@@ -153,50 +274,40 @@ export async function submitContactMessage(input: unknown, ctx: ContactSubmitCon
     hashSender(secret, key, utcDay(now)),
     hashSender(secret, key, utcDay(now.getTime() - DAY_MS)),
   ]);
-  const hourAgo = new Date(now.getTime() - HOUR_MS);
 
-  const id = await getDb().transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${CONTACT_LOCK_NAMESPACE}, hashtext(${today}))`);
-    // One connection inside a transaction: these run one after another anyway.
-    const [day] = await tx.select({ n: count() }).from(contactMessages).where(eq(contactMessages.ipHash, today));
-    const [hour] = await tx
-      .select({ n: count() })
-      .from(contactMessages)
-      .where(and(inArray(contactMessages.ipHash, [today, yesterday]), gte(contactMessages.createdAt, hourAgo)));
-    const [all] = await tx.select({ n: count() }).from(contactMessages).where(gte(contactMessages.createdAt, hourAgo));
-    if ((day?.n ?? 0) >= CONTACT_PER_DAY || (hour?.n ?? 0) >= CONTACT_PER_HOUR) {
+  const outcome = await storeMessage(data, { spam: trapped, tokenId, userId: ctx.userId, now, today, yesterday });
+
+  if (trapped) {
+    if (!outcome.ok) return dropHoneypot();
+    logger.info(`Contact message filed as spam by the honeypot (${data.reason})`, {
+      event: "contact.spam_filed",
+      contactMessageId: outcome.id,
+      reason: data.reason,
+    });
+    return { status: "spam", id: outcome.id };
+  }
+
+  if (!outcome.ok) {
+    if (outcome.reason === "token_used") {
+      logger.debug("A contact form token was sent a second time", { event: "contact.dropped", reason: "token_used" });
+      throw formExpired();
+    }
+    if (outcome.reason === "sender_cap") {
       logger.info("A contact form sender reached the message cap", { event: "contact.capped", scope: "sender" });
       throw tooManyRequests(
         "You've sent several messages in a short time. Please wait a while before sending another — we'll reply to the ones we have.",
       );
     }
-    if ((all?.n ?? 0) >= CONTACT_GLOBAL_PER_HOUR) {
-      logger.warn(`The contact form reached its site-wide ceiling of ${CONTACT_GLOBAL_PER_HOUR} messages an hour`, {
-        event: "contact.capped",
-        scope: "global",
-      });
-      throw tooManyRequests(
-        `We're receiving an unusual number of messages right now. Please try again in a little while, or email ${siteConfig.supportEmail}.`,
-      );
-    }
-    const [row] = await tx
-      .insert(contactMessages)
-      .values({
-        name: data.name,
-        email: data.email,
-        company: data.company,
-        reason: data.reason,
-        subject: data.subject,
-        message: data.message,
-        userId: ctx.userId,
-        ipHash: today,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning({ id: contactMessages.id });
-    return row!.id;
-  });
+    logger.warn(`The contact form reached its site-wide ceiling of ${CONTACT_GLOBAL_PER_HOUR} messages an hour`, {
+      event: "contact.capped",
+      scope: "global",
+    });
+    throw tooManyRequests(
+      `We're receiving an unusual number of messages right now. Please try again in a little while, or email ${siteConfig.supportEmail}.`,
+    );
+  }
 
+  const id = outcome.id;
   logger.info(`Contact message received (${data.reason}${ctx.userId ? ", signed in" : ""})`, {
     event: "contact.received",
     contactMessageId: id,
@@ -367,11 +478,21 @@ export async function deleteContactMessage(admin: Admin, id: string): Promise<vo
 
 /**
  * The daily sweep's half for contact messages: delete those older than
- * `CONTACT_RETENTION_DAYS`, and clear the sender hash on those older than
- * `CONTACT_IP_HASH_DAYS` (the caps never look that far back).
+ * `CONTACT_RETENTION_DAYS`, clear the sender hash on those older than
+ * `CONTACT_IP_HASH_DAYS` (the caps never look that far back), and forget
+ * spent form-token ids whose tokens have expired.
  */
 export async function purgeOldContactMessages(now: Date = new Date()): Promise<{ deleted: number; hashesCleared: number }> {
   const db = getDb();
+  // Spent form-token ids (`claimFormToken`): once the token itself has expired, its record is no use.
+  await db
+    .delete(opsAlertLog)
+    .where(
+      and(
+        like(opsAlertLog.key, `${TOKEN_KEY_PREFIX}%`),
+        lt(opsAlertLog.lastSentAt, new Date(now.getTime() - FORM_TOKEN_TTL_MS - CLOCK_SKEW_MS)),
+      ),
+    );
   const deleted = await db
     .delete(contactMessages)
     .where(lt(contactMessages.createdAt, new Date(now.getTime() - CONTACT_RETENTION_DAYS * DAY_MS)))

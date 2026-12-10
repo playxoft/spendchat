@@ -58,6 +58,13 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
   ]);
   if (!u) notFound();
 
+  // The newest suspension notice of the current ban (the list is newest first) — what "Resend notice" copies.
+  const banStart = u.bannedAt ? Date.parse(u.bannedAt) : null;
+  const suspensionNotice =
+    banStart === null
+      ? null
+      : (notices.find((n) => n.kind === "suspension" && Date.parse(n.createdAt) >= banStart) ?? null);
+
   const num = "text-right tabular-nums";
 
   return (
@@ -246,6 +253,12 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           banGround={banGround}
           isSiteAdmin={u.isSiteAdmin}
           isSelf={u.id === admin.id}
+          hasEmail={Boolean(u.email)}
+          suspensionNotice={
+            suspensionNotice
+              ? { emailStatus: suspensionNotice.emailStatus, createdAt: suspensionNotice.createdAt }
+              : null
+          }
           firebase={firebase}
         />
       </AdminSection>

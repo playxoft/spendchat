@@ -3,6 +3,7 @@ import {
   ACCOUNT_SUSPENDED_MESSAGE,
   firebaseAuthErrorMessage,
   getAuthErrorMessage,
+  isFirebaseUserDisabled,
   friendlyOtpError,
 } from "@/lib/auth-errors";
 import { accountSuspended } from "@/lib/errors";
@@ -49,6 +50,13 @@ describe("firebaseAuthErrorMessage — suspended accounts", () => {
     expect(firebaseAuthErrorMessage({ code: "auth/user-disabled" })).toBe(
       "This account has been suspended.",
     );
+  });
+
+  it("spots the disabled-login error the sign-in screens send to /suspended", () => {
+    expect(isFirebaseUserDisabled({ code: "auth/user-disabled" })).toBe(true);
+    expect(isFirebaseUserDisabled({ code: "auth/wrong-password" })).toBe(false);
+    expect(isFirebaseUserDisabled(new Error("auth/user-disabled"))).toBe(false);
+    expect(isFirebaseUserDisabled(null)).toBe(false);
   });
 
   it("uses the same words as the server's account_suspended error", () => {

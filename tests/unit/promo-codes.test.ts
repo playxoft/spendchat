@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { createHash, createHmac } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PROMO_CODE_ALPHABET,
   generatePromoCode,
@@ -6,6 +7,7 @@ import {
   normalizePromoCode,
   promoCodeHash,
   promoCodeHint,
+  promoCodeSecret,
   promoCodeState,
 } from "@/lib/promo-codes";
 
@@ -46,11 +48,44 @@ describe("generatePromoCode", () => {
 });
 
 describe("promoCodeHash", () => {
-  it("is a stable hex SHA-256, different per code", async () => {
+  it("is a stable hex HMAC-SHA-256, different per code", async () => {
     const a = await promoCodeHash("SPR4K2M");
     expect(a).toMatch(/^[0-9a-f]{64}$/);
     expect(await promoCodeHash("SPR4K2M")).toBe(a);
     expect(await promoCodeHash("SPR4K2N")).not.toBe(a);
+  });
+
+  it("is keyed by the server secret, under a label of its own — not a plain hash anyone can recompute", async () => {
+    const secret = "a-server-secret-of-some-length";
+    const keyed = await promoCodeHash("FRIENDS26", secret);
+    expect(keyed).toBe(createHmac("sha256", secret).update("promo-code:v1:FRIENDS26").digest("hex"));
+    expect(await promoCodeHash("FRIENDS26", "another-secret-of-some-length")).not.toBe(keyed);
+    expect(keyed).not.toBe(createHash("sha256").update("promo:FRIENDS26").digest("hex"));
+  });
+});
+
+describe("promoCodeSecret", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is PROMO_CODE_SECRET when set, else an existing server secret — never the contact or appeal keys", () => {
+    vi.stubEnv("PROMO_CODE_SECRET", "promo-secret-0123456789");
+    vi.stubEnv("ZEPTOMAIL_TOKEN", "zepto-token-0123456789");
+    expect(promoCodeSecret()).toBe("promo-secret-0123456789");
+    vi.stubEnv("PROMO_CODE_SECRET", "");
+    vi.stubEnv("CONTACT_FORM_SECRET", "contact-secret-0123456789");
+    vi.stubEnv("APPEAL_TOKEN_SECRET", "appeal-secret-0123456789");
+    expect(promoCodeSecret()).toBe("zepto-token-0123456789");
+  });
+
+  it("refuses in production with no secret at all; elsewhere uses a fixed dev key", () => {
+    for (const name of ["PROMO_CODE_SECRET", "ZEPTOMAIL_TOKEN", "R2_SECRET_ACCESS_KEY", "NEON_POSTGRES_DATABASE_URL"]) {
+      vi.stubEnv(name, "");
+    }
+    expect(promoCodeSecret()).toMatch(/dev/);
+    vi.stubEnv("NODE_ENV", "production");
+    expect(() => promoCodeSecret()).toThrow(/PROMO_CODE_SECRET/);
   });
 });
 

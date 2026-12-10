@@ -1,6 +1,6 @@
 import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { eq, sql } from "drizzle-orm";
+import { and, count, eq, gte, ne, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 import { getDb } from "@/db";
 import {
@@ -9,6 +9,7 @@ import {
   aiTopups,
   billingCheckoutSessions,
   billingPayments,
+  contactMessages,
   feedback,
   users,
   workspaceSubscriptions,
@@ -21,10 +22,12 @@ import { describeError, logger } from "@/lib/logger";
 import {
   appealAlert,
   contactAlert,
+  contactBurstAlert,
   feedbackAlert,
   issueAlert,
   logsLink,
   paymentAlert,
+  routeKey,
   signupAlert,
   trialAlert,
   type AlertEnvironment,
@@ -54,6 +57,8 @@ import { APP_VERSION } from "@/lib/version";
  * twice: per isolate (`LOCAL_HOLD_MS` — a storm doesn't reach the database on
  * every log line) and across isolates through `ops_alert_log`, one message per
  * key per `ISSUE_WINDOW_SECONDS`, with the count held back reported on the next.
+ * Contact messages go through the same table once they're many: past
+ * `CONTACT_ALERTS_PER_HOUR` in an hour, one summary an hour.
  */
 
 export type ContactAlertInput = {
@@ -67,6 +72,10 @@ export type ContactAlertInput = {
 
 /** One Telegram message per error key per 15 minutes, across every isolate. */
 export const ISSUE_WINDOW_SECONDS = 15 * 60;
+/** Contact messages alerted one by one in any hour; past it, a summary (`CONTACT_BURST_KEY`) at most hourly. */
+export const CONTACT_ALERTS_PER_HOUR = 10;
+const CONTACT_BURST_KEY = "contact:burst";
+const CONTACT_BURST_WINDOW_SECONDS = 60 * 60;
 /** An isolate checks the database for a key at most once a minute; hits in between are counted locally. */
 export const LOCAL_HOLD_MS = 60_000;
 const LOCAL_MAX_KEYS = 500;
@@ -298,12 +307,31 @@ export function notifyFeedback(feedbackId: string): void {
   });
 }
 
-/** A new contact-form message: reason, subject, masked sender, link — never the name, company or body. */
+/**
+ * A new contact-form message: reason, subject, masked sender, link — never the
+ * name, company or body. The first `CONTACT_ALERTS_PER_HOUR` messages of any
+ * hour (spam-filed ones not counted) are alerted one by one; past that, a
+ * flood — a bot past the form's guards, or a launch day — becomes one summary
+ * an hour (claimed through `ops_alert_log` like an error key), with the count
+ * of what it stood in for.
+ */
 export function notifyContactMessage(input: ContactAlertInput): void {
   if (!telegramConfigured()) return;
   const { id, reason, subject, email, signedIn } = input;
   schedule("contact alert", async () => {
-    await sendTelegramMessage(contactAlert({ ...base(), id, reason, subject, senderEmail: email, signedIn }));
+    const hourAgo = new Date(Date.now() - CONTACT_BURST_WINDOW_SECONDS * 1000);
+    const [recent] = await getDb()
+      .select({ n: count() })
+      .from(contactMessages)
+      .where(and(gte(contactMessages.createdAt, hourAgo), ne(contactMessages.status, "spam")));
+    const lastHour = recent?.n ?? 0;
+    if (lastHour <= CONTACT_ALERTS_PER_HOUR) {
+      await sendTelegramMessage(contactAlert({ ...base(), id, reason, subject, senderEmail: email, signedIn }));
+      return;
+    }
+    const claim = await claimOpsAlert(CONTACT_BURST_KEY, 0, CONTACT_BURST_WINDOW_SECONDS);
+    if (!claim.send) return;
+    await sendTelegramMessage(contactBurstAlert({ ...base(), lastHour, suppressed: claim.suppressed }));
   });
 }
 
@@ -346,9 +374,26 @@ export type OpsIssueInput = {
   workspaceId?: string | null;
 };
 
-/** `error:<event>` (or `issue:<event>`), narrowed by the action or task for the catch-all events. */
-export function opsIssueKey(input: Pick<OpsIssueInput, "severity" | "event" | "action" | "task">): string {
-  const scope = input.action ?? input.task ?? null;
+/**
+ * Events logged by a catch-all — every API 500 (`api.error`, `handleApiError`)
+ * and every unhandled route error (`request.error`, `onRequestError`). One key
+ * for all of them would let the first failing route hide every other for the
+ * window, so their key carries the route.
+ */
+const CATCH_ALL_EVENTS = new Set(["api.error", "request.error"]);
+
+/**
+ * `error:<event>` (or `issue:<event>`), narrowed by the action or task — and,
+ * for the catch-all events, by the method and route (`routeKey`: no query, no
+ * token, ids as `:id`).
+ */
+export function opsIssueKey(
+  input: Pick<OpsIssueInput, "severity" | "event" | "action" | "task" | "method" | "path">,
+): string {
+  let scope = input.action ?? input.task ?? null;
+  if (!scope && input.path && input.event && CATCH_ALL_EVENTS.has(input.event)) {
+    scope = `${input.method ? `${input.method.toUpperCase()} ` : ""}${routeKey(input.path)}`;
+  }
   const key = `${input.severity}:${input.event ?? "unnamed"}${scope ? `:${scope}` : ""}`;
   return key.slice(0, 200);
 }
@@ -356,7 +401,7 @@ export function opsIssueKey(input: Pick<OpsIssueInput, "severity" | "event" | "a
 function whereOf(input: OpsIssueInput): string | null {
   if (input.action) return `action ${input.action}`;
   if (input.task) return `task ${input.task}`;
-  if (input.path) return input.method ? `${input.method} ${input.path}` : input.path;
+  if (input.path) return input.method ? `${input.method} ${routeKey(input.path)}` : routeKey(input.path);
   return null;
 }
 
@@ -389,18 +434,20 @@ export function resetOpsAlertHolds(): void {
  * — a new key, or one whose window has passed, comes back (with what was
  * suppressed before it, via Postgres 18's `RETURNING old.*`); any other is
  * counted into `suppressed` for the next send. `heldLocally` is what this
- * isolate's pre-filter swallowed since it last asked.
+ * isolate's pre-filter swallowed since it last asked; `windowSeconds` is
+ * `ISSUE_WINDOW_SECONDS` unless the caller's alert has its own.
  */
 export async function claimOpsAlert(
   key: string,
   heldLocally = 0,
+  windowSeconds = ISSUE_WINDOW_SECONDS,
 ): Promise<{ send: true; suppressed: number } | { send: false }> {
   const db = getDb();
   const claimed = await db.execute<{ previously_suppressed: number | null }>(sql`
     insert into ops_alert_log (key, last_sent_at, suppressed)
     values (${key}, now(), 0)
     on conflict (key) do update set last_sent_at = now(), suppressed = 0
-      where ops_alert_log.last_sent_at < now() - make_interval(secs => ${ISSUE_WINDOW_SECONDS})
+      where ops_alert_log.last_sent_at < now() - make_interval(secs => ${windowSeconds})
     returning old.suppressed as previously_suppressed`);
   const row = claimed.rows[0];
   if (row) return { send: true, suppressed: Number(row.previously_suppressed ?? 0) + heldLocally };

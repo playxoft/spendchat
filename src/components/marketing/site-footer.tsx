@@ -7,6 +7,7 @@ import { GithubIcon } from "@/components/icons/github";
 import { Logo } from "@/components/logo";
 import { useSignedInHint } from "@/components/marketing/primary-cta";
 import { trackEvent } from "@/lib/analytics";
+import { primaryCta } from "@/lib/landing-cta";
 import { reopenConsentBanner } from "@/lib/consent";
 import { FEATURE_GROUPS, featurePath, featuresInGroup } from "@/lib/features";
 import { siteConfig } from "@/lib/site";
@@ -143,22 +144,24 @@ function FooterColumn({
  * tablet, and on a desktop one row with the tools given double width and
  * Company stacked over Legal.
  *
- * "Get started" leaves Company for a visitor this browser says is signed in —
- * "Open app" under Product already takes them in, and a second door to the same
- * room labelled "sign up" is the one thing they don't need. Like the nav's CTA,
- * it's a client-side hint (`useSignedInHint`), so the server renders the
- * signed-out footer.
+ * Company's last link is the primary CTA: "Get started" for a stranger, "Open
+ * app" for a visitor this browser says is signed in — a door labelled "sign up"
+ * is the one thing they don't need. Like the nav's CTA, it's a client-side hint
+ * (`useSignedInHint`), so the server renders the signed-out footer and the link
+ * changes after hydration. It changes in place rather than leaving: dropping a
+ * row from Company would pull Legal, stacked under it on a desktop, up a line.
  */
 export function SiteFooter() {
   const year = new Date().getFullYear();
   const signedIn = useSignedInHint();
+  const cta = primaryCta(signedIn);
   const company: FooterGroup = {
     title: "Company",
     links: [
       { href: "/about", label: "About" },
       { href: "/faq", label: "FAQ" },
       { href: "/contact", label: "Contact" },
-      ...(signedIn ? [] : [{ href: "/sign-up", label: "Get started" }]),
+      { href: cta.href, label: signedIn ? "Open app" : cta.label },
     ],
   };
 

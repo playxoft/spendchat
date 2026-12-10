@@ -2,28 +2,13 @@ import Link from "next/link";
 import type { AdminAuditEntry } from "@/services/admin-monitor";
 import { shortId } from "@/lib/privacy-mask";
 import { AdminEmpty, formatDateTime, personEmail } from "./admin-ui";
+import { auditActionLabel } from "./audit-labels";
 
 /**
  * Admin actions on one person or workspace, newest first — who did it (their email),
  * what, when, and the non-personal details the service kept (plan, end date,
  * a ban's reason…). Server-rendered.
  */
-
-const ACTION_LABEL: Record<string, string> = {
-  "user.ban": "Suspended the account",
-  "user.unban": "Restored the account",
-  "user.warn": "Sent a warning",
-  "user.firebase_sync": "Re-synced the Firebase login",
-  "appeal.reply": "Answered an appeal",
-};
-
-/** "plan.grant" → "Plan grant" when there's no hand-written label. */
-function actionLabel(action: string): string {
-  const known = ACTION_LABEL[action];
-  if (known) return known;
-  const words = action.replace(/[._]+/g, " ").trim();
-  return words ? words[0].toUpperCase() + words.slice(1) : action;
-}
 
 function detailValue(v: string | number | boolean | null): string {
   if (v === null) return "—";
@@ -52,7 +37,7 @@ export function AdminAuditList({
         return (
           <li key={e.id} className="space-y-1 px-4 py-3 text-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-              <span className="font-medium">{actionLabel(e.action)}</span>
+              <span className="font-medium">{auditActionLabel(e.action)}</span>
               <time dateTime={e.createdAt} className="text-xs tabular-nums text-muted-foreground">
                 {formatDateTime(e.createdAt)}
               </time>

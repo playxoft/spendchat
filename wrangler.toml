@@ -215,7 +215,8 @@ new_sqlite_classes = ["RateLimiter"]
 # DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_WEBHOOK_KEY, DODO_PAYMENTS_LIVE_MODE,
 # DODO_PRODUCTS, DODO_BRAND_ID, ADMIN_EMAILS, FIREBASE_SERVICE_ACCOUNT,
 # CONTACT_FORM_SECRET, APPEAL_TOKEN_SECRET (both optional — each falls back to
-# an existing secret; see .env.example),
+# an existing secret; see .env.example), PROMO_CODE_SECRET (optional too, but set
+# it before the first promo code: changing it invalidates every code made),
 # TELEGRAM_BOT_TOKEN, TELEGRAM_ALERTS_CHAT_ID (your Telegram user id, or a private
 # group's id) — without both, no ops alerts):
 #

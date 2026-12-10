@@ -8,11 +8,12 @@ vi.mock("@/lib/r2", () => ({
   uploadObject: vi.fn(async () => {}),
   deleteObject: vi.fn(async () => {}),
   deleteObjects: vi.fn(async () => {}),
+  deleteObjectsUnderPrefix: vi.fn(async () => 0),
   signedGetUrl: vi.fn(async () => "https://signed.example/object"),
 }));
 
 import { eq } from "drizzle-orm";
-import { deleteObjects } from "@/lib/r2";
+import { deleteObjects, deleteObjectsUnderPrefix } from "@/lib/r2";
 import {
   feedback,
   files,
@@ -76,7 +77,10 @@ async function seedAttachment(
 }
 
 describe("deleteAccount", () => {
-  beforeEach(() => vi.mocked(deleteObjects).mockClear());
+  beforeEach(() => {
+    vi.mocked(deleteObjects).mockClear();
+    vi.mocked(deleteObjectsUnderPrefix).mockClear();
+  });
 
   it("refuses without the typed confirmation, and changes nothing", async () => {
     await bootstrapUser("a");
@@ -148,6 +152,12 @@ describe("deleteAccount", () => {
 
     expect(swept()).toContain(`feedback/${uid("a")}/shot.png`);
     expect(swept()).not.toContain(`feedback/${uid("b")}/shot.png`);
+    // Then the account's whole feedback folder, for screenshots no row points at —
+    // after the row-driven sweep, and only this account's folder.
+    expect(vi.mocked(deleteObjectsUnderPrefix).mock.calls).toEqual([[`feedback/${uid("a")}/`]]);
+    expect(vi.mocked(deleteObjectsUnderPrefix).mock.invocationCallOrder[0]).toBeGreaterThan(
+      vi.mocked(deleteObjects).mock.invocationCallOrder.at(-1)!,
+    );
     // The rows go with the account (FK cascade); the other person's stay.
     expect(await db.select().from(feedback).where(eq(feedback.userId, uid("a")))).toHaveLength(0);
     expect(await db.select().from(feedback).where(eq(feedback.userId, uid("b")))).toHaveLength(1);

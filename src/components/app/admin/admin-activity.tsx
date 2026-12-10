@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { APPEAL_RESOLUTION_LABELS, banGroundLabel, type AppealResolution } from "@/lib/account-notices";
 import { shortId } from "@/lib/privacy-mask";
 import { AdminEmpty, personEmail } from "@/components/admin/admin-ui";
+import { auditActionLabel } from "@/components/admin/audit-labels";
 import { dateTime } from "./admin-format";
 
 /**
@@ -19,29 +21,25 @@ type Row = {
   createdAt: string;
 };
 
-const ACTION_LABEL: Record<string, string> = {
-  grant_plan: "Gave a plan",
-  revoke_grant: "Revoked a plan",
-  create_promo_code: "Made a promo code",
-  disable_promo_code: "Disabled a promo code",
-  create_discount: "Made a discount code",
-  delete_discount: "Deleted a discount code",
-  ban_user: "Banned an account",
-  unban_user: "Lifted a ban",
-};
-
-/** The short version of what an action changed, from its audit details. */
+/**
+ * The short version of what an action changed, from its audit details — which
+ * `publicAuditDetails` has already stripped of anything personal, every code
+ * and a promo code's hint included.
+ */
 function summary(r: Row): string {
   const d = r.details;
   const parts: string[] = [];
   if (typeof d.plan === "string") parts.push(d.plan === "pro" ? "Pro" : d.plan === "plus" ? "Plus" : d.plan);
   if (typeof d.durationDays === "number") parts.push(`${d.durationDays} days`);
   else if (d.durationDays === null) parts.push("no end");
-  if (typeof d.hint === "string") parts.push(d.hint);
-  if (typeof d.code === "string") parts.push(d.code);
   if (typeof d.percent === "number") parts.push(`${d.percent}% off`);
   if (typeof d.maxRedemptions === "number") parts.push(`${d.maxRedemptions} uses`);
-  if (typeof d.reason === "string") parts.push(d.reason);
+  // A suspension's (or warning's) ground and an appeal's outcome, by the labels the person saw.
+  const ground = typeof d.ground === "string" ? banGroundLabel(d.ground) : null;
+  if (ground) parts.push(ground);
+  if (typeof d.resolution === "string" && Object.hasOwn(APPEAL_RESOLUTION_LABELS, d.resolution)) {
+    parts.push(APPEAL_RESOLUTION_LABELS[d.resolution as AppealResolution]);
+  }
   return parts.join(" · ");
 }
 
@@ -76,7 +74,7 @@ export function AuditTable({
             <tr key={r.id} className="align-top">
               <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{dateTime(r.createdAt)}</td>
               <td className="whitespace-nowrap px-3 py-2">{personEmail(r.adminEmail)}</td>
-              <td className="whitespace-nowrap px-3 py-2">{ACTION_LABEL[r.action] ?? r.action}</td>
+              <td className="whitespace-nowrap px-3 py-2">{auditActionLabel(r.action)}</td>
               {showWorkspace ? (
                 <td className="whitespace-nowrap px-3 py-2">
                   {r.workspaceId ? (

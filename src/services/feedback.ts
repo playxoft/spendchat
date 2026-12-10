@@ -6,6 +6,7 @@ import { feedback, users, FEEDBACK_KINDS, FEEDBACK_STATUSES } from "@/db/schema"
 import { assertAdmin } from "@/lib/admin";
 import { parseOrThrow } from "@/lib/api-response";
 import { ApiError, notFound, tooManyRequests } from "@/lib/errors";
+import { safeClientSummary, safePagePath } from "@/lib/feedback-client";
 import { imageExtension, imageTypeOfKey, sniffImageType } from "@/lib/image-sniff";
 import { describeError, logger } from "@/lib/logger";
 import { deleteObject, deleteObjects, isR2Configured, signedGetUrl, uploadObject } from "@/lib/r2";
@@ -43,9 +44,15 @@ export const FEEDBACK_RETENTION_DAYS = 730;
 export type SubmitFeedbackInput = {
   kind: FeedbackKind;
   message: string;
-  /** `location.pathname` — the service drops anything after `?` or `#`. */
+  /**
+   * `location.pathname` — the service drops anything after `?` or `#`, and
+   * keeps it only if it's a plain path (`safePagePath`), else null.
+   */
   pagePath?: string | null;
-  /** Coarse client summary, e.g. "Chrome 131 · macOS · 1440×900". */
+  /**
+   * Coarse client summary, e.g. "Chrome 131 · macOS · 1440×900" — kept only in
+   * exactly that shape (`safeClientSummary`), else null.
+   */
   client?: string | null;
 };
 
@@ -94,23 +101,17 @@ const SCREENSHOT_URL_SECONDS = 600;
  */
 const FEEDBACK_LOCK_NAMESPACE = 96;
 
-/** Empty → null; otherwise trimmed and cut to `max` (never a rejection: it's context, not content). */
-function optionalText(max: number, cut: (s: string) => string = (s) => s) {
+/**
+ * A browser-supplied context field: kept when `accept` says it has the one
+ * shape we write, else null — never a rejection (it's context, not content),
+ * and never free text: these reach the admin console and the ops chat.
+ */
+function contextField(accept: (raw: string) => string | null) {
   return z
     .string()
     .max(10_000, "That's too long")
     .nullish()
-    .transform((v) => {
-      if (v == null) return null;
-      const s = cut(v).trim().slice(0, max);
-      return s.length > 0 ? s : null;
-    });
-}
-
-/** `location.pathname` only: whatever follows `?` or `#` (a query can carry tokens or ids) is dropped. */
-export function stripPagePath(raw: string): string {
-  const q = raw.search(/[?#]/);
-  return q === -1 ? raw : raw.slice(0, q);
+    .transform((v) => (v == null ? null : accept(v)));
 }
 
 const submitSchema = z.object({
@@ -120,8 +121,8 @@ const submitSchema = z.object({
     .trim()
     .min(1, "Write a message")
     .max(FEEDBACK_MESSAGE_MAX, `Keep it under ${FEEDBACK_MESSAGE_MAX} characters`),
-  pagePath: optionalText(300, stripPagePath),
-  client: optionalText(200),
+  pagePath: contextField(safePagePath),
+  client: contextField(safeClientSummary),
 });
 
 const uuidSchema = z.string().uuid();

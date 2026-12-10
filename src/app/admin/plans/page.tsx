@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin";
-import { adminSearchHref, isWholeEmail } from "@/lib/admin-monitor-rules";
+import { adminSearchHref, isAddressSearch } from "@/lib/admin-monitor-rules";
 import * as admin from "@/services/admin";
 import { resolveAdminSearch } from "@/services/admin-monitor";
 import { AdminPageHeader } from "@/components/admin/admin-ui";
@@ -18,7 +18,7 @@ const PATH = "/admin/plans";
  * Give a workspace a plan for free (no card), or take one back: find a person
  * by part of their email or name, their whole email, or an id, see their
  * workspaces (short ids), and give or revoke from there. A workspace's own
- * page has the same controls. A whole email is turned into the account's id
+ * page has the same controls. Anything with an "@" is resolved on the server
  * before it reaches the URL (`AdminSearchForm`); one that arrives in `?q=`
  * anyway (an old link) is resolved and redirected.
  */
@@ -30,8 +30,8 @@ export default async function AdminPlansPage({
   const user = await requireAdminPage();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 200) : "";
-  if (isWholeEmail(q)) redirect(adminSearchHref(PATH, await resolveAdminSearch(user, q)));
-  // A whole-email (or too-short) search that matched no one lands here with no `q` at all.
+  if (isAddressSearch(q)) redirect(adminSearchHref(PATH, await resolveAdminSearch(user, q)));
+  // An address (or too-short) search that matched no one lands here with no `q` at all.
   const nomatch = !q && sp.nomatch === "1";
   const accounts = q ? await admin.searchAccounts(user, q) : nomatch ? [] : null;
 

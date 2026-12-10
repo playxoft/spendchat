@@ -1189,20 +1189,27 @@ export async function createInvoiceShare(
   return serializeShare(share!);
 }
 
-/** The document's live links, newest first (editors only — a token is access). */
+/**
+ * The document's live links, newest first (editors only — a token is access).
+ * Live as `activeShare` judges it: not expired, and not made by someone who's
+ * banned (`users.banned_at` — such a link answers like an unknown token, so
+ * it's left out until the ban is lifted, and "Send as link" makes a new one).
+ */
 export async function listInvoiceShares(userId: string, workspaceId: string, id: unknown): Promise<InvoiceShareDTO[]> {
   const row = await requireInvoiceForWrite(userId, workspaceId, id);
   const rows = await getDb()
-    .select()
+    .select({ share: invoiceShares })
     .from(invoiceShares)
+    .leftJoin(users, eq(users.id, invoiceShares.userId))
     .where(
       and(
         eq(invoiceShares.invoiceId, row.id),
         or(isNull(invoiceShares.expiresAt), gt(invoiceShares.expiresAt, new Date())),
+        isNull(users.bannedAt),
       ),
     )
     .orderBy(desc(invoiceShares.createdAt));
-  return rows.map(serializeShare);
+  return rows.map((r) => serializeShare(r.share));
 }
 
 /** Revoke a link (delete it). False when it isn't one of this invoice's. */

@@ -21,22 +21,27 @@ export async function onRequestError(
 ): Promise<void> {
   const { logger, describeError } = await import("@/lib/logger");
   const { runWithLogContext, seedFromHeaders } = await import("@/lib/log-context");
+  const { scrubTokens } = await import("@/lib/ops-alert-messages");
   // This catch-all fires outside the `handle()` / `runAction()` seams, so seed a
   // context from the request itself — at least requestId + platform are recorded
   // (an unhandled throw generally means auth never resolved a user/workspace).
-  // The path without its query string: a query can carry what the logs must
-  // never hold (an email typed into a search, a share token, an id list).
   const path = pathOnly(request.path);
   const fallbackPlatform = path.startsWith("/api/v1") ? "api" : "web";
+  // What's logged is the route, never the real path: a path can carry a
+  // credential (`/share/<token>`, `/invite/<token>`, `/appeal/v1.<payload>.<sig>`)
+  // and the query after it anything at all. Next's route pattern
+  // (`/share/[token]`) when it gives one, else the path without its query and
+  // with token-like runs scrubbed.
+  const route = routeOf(context.routePath) ?? scrubTokens(path);
   const get = (name: string) => request.headers[name.toLowerCase()] ?? null;
   runWithLogContext(seedFromHeaders(get, fallbackPlatform), () => {
     logger.error(
-      `Unhandled error in ${request.method} ${path}: ${describeError(error)}`,
+      `Unhandled error in ${request.method} ${route}: ${describeError(error)}`,
       {
         event: "request.error",
         // Stringify non-Error throws so raw objects never ship to the log vendor.
         error: error instanceof Error ? error : String(error),
-        path,
+        path: route,
         method: request.method,
         routeType: context.routeType,
         routePath: context.routePath,
@@ -50,4 +55,18 @@ export async function onRequestError(
 function pathOnly(path: string): string {
   const cut = path.search(/[?#]/);
   return cut === -1 ? path : path.slice(0, cut);
+}
+
+/**
+ * Next's `routePath` as a URL pattern: the source page (`/(marketing)/share/[token]/page`,
+ * `/api/v1/files/[id]/route`) without route groups, parallel-route slots and its
+ * `page`/`route` file name. Null when Next didn't give one, or it isn't a path.
+ */
+function routeOf(routePath: string | undefined): string | null {
+  if (!routePath || !routePath.startsWith("/")) return null;
+  const segments = routePath
+    .split("/")
+    .filter((seg) => seg && !/^\(.*\)$/.test(seg) && !seg.startsWith("@"));
+  if (segments.length > 0 && /^(?:page|route)$/.test(segments[segments.length - 1]!)) segments.pop();
+  return `/${segments.join("/")}`;
 }

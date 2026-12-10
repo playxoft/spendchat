@@ -26,16 +26,43 @@ export function isUuid(value: string): boolean {
 /** `local@domain.tld`: one "@", something before it, and a dot with something after it in the domain. */
 const WHOLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@.]+$/;
 
+/** `Name <addr>` (or `"Name" <addr>`, or just `<addr>`) — how a mail client shows a sender. */
+const NAMED_ADDRESS_RE = /^[^<>]*<([^<>]*)>$/;
+/** Quotes a pasted address may come wrapped in. */
+const QUOTES: Record<string, string> = { '"': '"', "'": "'", "“": "”", "‘": "’", "`": "`" };
+
 /**
- * What a search box matches:
+ * Search text as an admin pastes it, unwrapped: `Ana <ana@example.com>` →
+ * the address in the brackets; surrounding quotes or angle brackets and a
+ * `mailto:` taken off; trailing `.`, `,` or `;` (the end of the sentence it
+ * was copied from) dropped. Repeated until nothing changes, so
+ * `"<ana@example.com>",` comes out as the bare address.
+ */
+export function normalizeAdminQuery(q: string | null | undefined): string {
+  let value = (q ?? "").trim();
+  // Each round takes at least one character off, or stops; the cap only bounds a pathological paste.
+  for (let round = 0; round < 16; round++) {
+    const before = value;
+    const named = NAMED_ADDRESS_RE.exec(value);
+    if (named) value = named[1]!;
+    value = value.replace(/[.,;]+$/, "");
+    const close = QUOTES[value[0] ?? ""];
+    if (close && value.length >= 2 && value.endsWith(close)) value = value.slice(1, -1);
+    value = value.replace(/^mailto:/i, "").trim();
+    if (value === before) break;
+  }
+  return value;
+}
+
+/**
+ * What a search box matches, after `normalizeAdminQuery`:
  * - an id (exact);
- * - a whole email address (`a@b.c`), matched exactly on `lower(email)` — and,
- *   because it's a whole address, turned into the account's id before it
- *   reaches a URL (`resolveAdminSearch`);
+ * - a whole email address (`a@b.c`), matched exactly on `lower(email)`;
  * - otherwise **part of an email or a name**, at least `ADMIN_TERM_MIN`
  *   characters, matched case-insensitively anywhere in either (`likePattern`).
- *   A part may sit in a URL (`?q=zoe`, `?q=@example.com`).
- * Anything shorter or longer than that matches nothing.
+ * Anything shorter or longer than that matches nothing. Text with an "@" in
+ * it — a whole address or part of one — never sits in a URL
+ * (`isAddressSearch`): the server resolves it first (`resolveAdminSearch`).
  */
 export type AdminQuery =
   | { kind: "all" }
@@ -45,7 +72,7 @@ export type AdminQuery =
   | { kind: "none" };
 
 export function parseAdminQuery(q: string | null | undefined): AdminQuery {
-  const value = (q ?? "").trim();
+  const value = normalizeAdminQuery(q);
   if (!value) return { kind: "all" };
   if (value.length > QUERY_MAX) return { kind: "none" };
   if (isUuid(value)) return { kind: "id", id: value.toLowerCase() };
@@ -54,9 +81,29 @@ export function parseAdminQuery(q: string | null | undefined): AdminQuery {
   return { kind: "term", term: value };
 }
 
-/** A whole email address — the kind of search that never sits in a URL. */
-export function isWholeEmail(q: string | null | undefined): boolean {
-  return parseAdminQuery(q).kind === "email";
+/**
+ * Search text with an "@" anywhere in it — all or part of an address, however
+ * it's wrapped. It goes through the server (`resolveAdminSearch`) and never
+ * into a URL: a near-whole address (`ana@example`, `ana@example.com.`) is as
+ * personal as a whole one.
+ */
+export function isAddressSearch(q: string | null | undefined): boolean {
+  return (q ?? "").includes("@");
+}
+
+/**
+ * What may stand in a URL for an address search that matched several
+ * accounts: the part before the first "@" (`ana` for `ana@exam`), else the
+ * part after the last one (`example.com` for `@example.com`). Neither has an
+ * "@", so neither is an address. Null when neither is `ADMIN_TERM_MIN` long.
+ */
+export function addressFragment(text: string): string | null {
+  const at = text.indexOf("@");
+  if (at < 0) return null;
+  const local = text.slice(0, at).trim();
+  if (local.length >= ADMIN_TERM_MIN) return local;
+  const domain = text.slice(text.lastIndexOf("@") + 1).trim();
+  return domain.length >= ADMIN_TERM_MIN ? domain : null;
 }
 
 /**
@@ -73,10 +120,11 @@ export const ADMIN_SEARCH_PATHS = ["/admin/users", "/admin/workspaces", "/admin/
 export type AdminSearchPath = (typeof ADMIN_SEARCH_PATHS)[number];
 
 /**
- * Where a search leads: an id (the one searched for, or the account a whole
- * email belongs to), part of an email or a name (kept as typed), no search at
- * all, or no match. A whole address never becomes part of a URL — so it isn't
- * in the browser's history, a bookmark, a shared link or a request log.
+ * Where a search leads: an id (the one searched for, or the one account an
+ * address search found), part of an email or a name (with no "@" in it), no
+ * search at all, or no match. An address, whole or part, never becomes part of
+ * a URL — so it isn't in the browser's history, a bookmark, a shared link or a
+ * request log.
  */
 export type AdminSearchTarget =
   | { kind: "all" }
@@ -101,8 +149,9 @@ export function adminSearchHref(
 ): string {
   const qs = new URLSearchParams();
   if (target.kind === "id") qs.set("q", target.id);
-  if (target.kind === "term") qs.set("q", target.term);
-  if (target.kind === "nomatch") qs.set("nomatch", "1");
+  // A term with an "@" is never written, whoever built the target — it lands as no match.
+  else if (target.kind === "term" && !isAddressSearch(target.term)) qs.set("q", target.term);
+  else if (target.kind !== "all") qs.set("nomatch", "1");
   for (const [k, v] of Object.entries(keep)) {
     if (k === "q" || k === "nomatch" || k === "page") continue;
     if (typeof v === "string" && KEEP_VALUE.test(v)) qs.set(k, v);

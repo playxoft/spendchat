@@ -78,6 +78,7 @@ const PAYMENTS_UNAVAILABLE = "Payments aren't available on this server yet.";
 export function CheckoutForm({
   workspace,
   currentPlan,
+  trialBasis,
   item,
   currency,
   canBuy,
@@ -89,6 +90,8 @@ export function CheckoutForm({
 }: {
   workspace: WorkspaceInfo;
   currentPlan: PersonalPlan;
+  /** The plan the trial rule (B1) judges by — `trialBasisFor`: a given-away plan counts as Free. */
+  trialBasis: PersonalPlan;
   item: CheckoutItem;
   currency: Currency;
   canBuy: boolean;
@@ -132,6 +135,7 @@ export function CheckoutForm({
         <PlanCheckoutView
           workspace={workspace}
           currentPlan={currentPlan}
+          trialBasis={trialBasis}
           plan={item.plan}
           initialPeriod={item.period}
           currency={currency}
@@ -177,6 +181,7 @@ function Shell({ children, upi }: { children: React.ReactNode; upi: boolean }) {
 function PlanCheckoutView({
   workspace,
   currentPlan,
+  trialBasis,
   plan,
   initialPeriod,
   currency,
@@ -187,6 +192,7 @@ function PlanCheckoutView({
 }: {
   workspace: WorkspaceInfo;
   currentPlan: PersonalPlan;
+  trialBasis: PersonalPlan;
   plan: PaidPersonalPlan;
   initialPeriod: Period;
   currency: Currency;
@@ -300,11 +306,11 @@ function PlanCheckoutView({
           currency={currency}
           canBuy={canBuy}
           ownerName={ownerName}
-          cta={trialDays > 0 ? planCta(plan, currentPlan) : `Upgrade to ${PLAN_NAMES[plan]}`}
+          cta={trialDays > 0 ? planCta(plan, trialBasis) : `Upgrade to ${PLAN_NAMES[plan]}`}
           input={{ item: "plan", plan, period, currency }}
           billingReady={billingReady}
           extraNote={
-            trialDays === 0 && currentPlan === "free"
+            trialDays === 0 && trialBasis === "free"
               ? "This workspace (or you) has already had a free trial, so the plan starts today."
               : null
           }

@@ -9,7 +9,7 @@ import { pricingCurrencyFor } from "@/lib/plan-copy";
 import { isCurrency, type PaidPersonalPlan } from "@/lib/pricing";
 import { getAccountProfile } from "@/lib/queries";
 import { DEFAULT_WORKSPACE_ICON } from "@/lib/validation";
-import { getLiveSubscription, inTrialNow, isStalePending, trialDaysForPurchase } from "@/services/billing";
+import { getLiveSubscription, inTrialNow, isStalePending, trialBasisFor, trialDaysForPurchase } from "@/services/billing";
 import { CheckoutForm, type LivePlan } from "./_components/checkout-form";
 
 export const dynamic = "force-dynamic";
@@ -39,11 +39,14 @@ export default async function CheckoutPage({
 
   const [{ user, workspace }, country] = await Promise.all([getAppContext(), requestCountry()]);
   const canBuy = workspace.role === "admin";
+  // A plan the workspace was only given (a grant, a promo code) counts as Free
+  // for the trial (B1) — the basis `startCheckout` judges by, too.
+  const trialBasis = await trialBasisFor(workspace.id, workspace.plan);
   const [owner, live, trialDays] = await Promise.all([
     canBuy ? null : getAccountProfile(workspace.ownerId),
     getLiveSubscription(workspace.id),
     // The trial this purchase would really get (B1) — the server decides it again at checkout.
-    canBuy ? trialDaysForPurchase(user.id, workspace.id, workspace.plan) : Promise.resolve(0),
+    canBuy ? trialDaysForPurchase(user.id, workspace.id, trialBasis) : Promise.resolve(0),
   ]);
   // A `pending` subscription nobody finished in a day doesn't hold the place: buy afresh.
   const running = live && !isStalePending(live) ? live : null;
@@ -75,6 +78,7 @@ export default async function CheckoutPage({
         icon: workspace.icon ?? DEFAULT_WORKSPACE_ICON,
       }}
       currentPlan={workspace.plan}
+      trialBasis={trialBasis}
       item={item}
       // The same rule the server charges by, so the page shows what's charged.
       currency={checkoutCurrency(item.currency ?? pricingCurrencyFor(workspace.currency), country)}

@@ -1,9 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Ban, Loader2, MailWarning, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Ban, Loader2, MailWarning, RefreshCw, Send, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
-import { adminBanUser, adminSyncFirebaseBan, adminUnbanUser, adminWarnUser } from "@/actions/admin";
+import {
+  adminBanUser,
+  adminResendSuspensionNotice,
+  adminSyncFirebaseBan,
+  adminUnbanUser,
+  adminWarnUser,
+} from "@/actions/admin";
 import type { ActionResult } from "@/lib/action-result";
 import {
   banGroundLabel,
@@ -14,7 +20,7 @@ import {
   type BanGround,
   type NoticeKind,
 } from "@/lib/account-notices";
-import type { NoticeEmailStatus } from "@/services/account-notices";
+import type { NoticeDelivery, NoticeEmailStatus } from "@/services/account-notices";
 import type { BanResult, FirebaseBanState } from "@/services/admin-bans";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,9 +46,13 @@ import { GroundSelect, NoticeComposer, noticeError, templateValue, type NoticeVa
  * so a mismatch is visible and fixable here. The page re-renders after each
  * action (the actions revalidate `/admin`), which re-reads both.
  *
- * Each change can carry a notice to the person (Terms §11): a ground, a
+ * A suspension always carries a notice to the person (Terms §11): a ground, a
  * template, the admin's edits, emailed by the server — which fills in their
- * name at send, so the stored notice keeps the words the admin wrote.
+ * name at send, so the stored notice keeps the words the admin wrote. A
+ * warning is a notice; a restore may carry one. When the email didn't go
+ * (no address, mail not set up, a failure) the notice is still on the record,
+ * the toast says which, and "Resend notice" sends this suspension's notice
+ * again.
  */
 
 export type FirebaseView = FirebaseBanState | "unknown";
@@ -64,36 +74,60 @@ function firebaseOutOfStep(banned: boolean, firebase: FirebaseView): boolean {
   return banned ? firebase === "enabled" : firebase === "disabled";
 }
 
-type Kind = "ban" | "unban" | "sync" | "warn";
+type Kind = "ban" | "change" | "unban" | "sync" | "warn" | "resend";
 
-/** " Notice emailed." — or why it wasn't. */
-function noticeText(status: NoticeEmailStatus | null): { text: string; bad: boolean } {
-  switch (status) {
+/** "Notice emailed." — or why it wasn't (it's recorded either way). Empty with no notice. */
+function noticeText(delivery: NoticeDelivery | null, resendable = false): { text: string; bad: boolean } {
+  switch (delivery) {
     case "sent":
-      return { text: " Notice emailed.", bad: false };
-    case "skipped":
-      return { text: " The notice is saved but wasn't emailed (no address, or mail isn't set up here).", bad: true };
+      return { text: "Notice emailed.", bad: false };
+    case "no_address":
+      return { text: "Notice recorded, but not emailed: the account has no email address.", bad: true };
+    case "mail_off":
+      return { text: "Notice recorded, but not emailed: mail isn't set up on this server.", bad: true };
     case "failed":
-      return { text: " The notice is saved but couldn't be emailed.", bad: true };
+      return {
+        text: `Notice recorded, but the email couldn't be sent.${resendable ? " Try Resend notice." : ""}`,
+        bad: true,
+      };
     default:
       return { text: "", bad: false };
   }
 }
 
+const join = (...parts: string[]) => parts.filter(Boolean).join(" ");
+
 /** The toast for an action's outcome, worded by what Firebase and the email did. */
-function report(kind: Kind, res: ActionResult<BanResult>): void {
+function report(kind: Exclude<Kind, "warn" | "resend">, res: ActionResult<BanResult>): void {
   if (!res.ok) {
     toast.error(res.error);
     return;
   }
   const banned = res.bannedAt !== null;
-  const done = kind === "ban" ? "Banned" : kind === "unban" ? "Restored" : banned ? "Ban re-applied" : "Unban re-applied";
-  const mail = noticeText(res.notice);
-  const say = (ok: boolean, text: string) => (ok && !mail.bad ? toast.success : toast.warning)(`${text}${mail.text}`);
+  const done =
+    kind === "ban"
+      ? "Banned"
+      : kind === "change"
+        ? "Saved"
+        : kind === "unban"
+          ? "Restored"
+          : banned
+            ? "Ban re-applied"
+            : "Unban re-applied";
+  const mail = noticeText(res.notice, kind === "ban" || kind === "change");
+  const say = (ok: boolean, text: string) => (ok && !mail.bad ? toast.success : toast.warning)(join(text, mail.text));
+  if (res.firebase === "unchanged") {
+    toast.info("This account isn't banned — nothing changed.");
+    return;
+  }
+  if (res.concurrentChange) {
+    say(
+      false,
+      `${done} — but another admin changed this account's ban at the same moment. Firebase follows the newest change; check the status here.`,
+    );
+    return;
+  }
   switch (res.firebase) {
-    case "unchanged":
-      toast.info("This account isn't banned — nothing changed.");
-      return;
     case "disabled":
       if (banned) say(true, `${done}. Signed out everywhere and blocked in Firebase.`);
       else say(false, `${done} in SpendChat, but Firebase still blocks sign-in. Retry Firebase.`);
@@ -114,6 +148,15 @@ function report(kind: Kind, res: ActionResult<BanResult>): void {
   }
 }
 
+/** The newest suspension notice of the current ban, as the page knows it. */
+export type SuspensionNoticeView = { emailStatus: NoticeEmailStatus; createdAt: string };
+
+const NOTICE_STATUS_TEXT: Record<NoticeEmailStatus, string> = {
+  sent: "Emailed",
+  skipped: "Recorded, not emailed (no address, or mail isn't set up)",
+  failed: "Recorded, but the email failed",
+};
+
 export function BanControls({
   userId,
   bannedAt,
@@ -121,6 +164,8 @@ export function BanControls({
   banGround,
   isSiteAdmin,
   isSelf,
+  hasEmail,
+  suspensionNotice,
   firebase,
 }: {
   userId: string;
@@ -131,9 +176,13 @@ export function BanControls({
   isSiteAdmin: boolean;
   /** The admin looking at their own account. */
   isSelf: boolean;
+  /** The account has an email address to send notices to. */
+  hasEmail: boolean;
+  /** The newest suspension notice of the current ban; null when there's none (or no ban). */
+  suspensionNotice: SuspensionNoticeView | null;
   firebase: FirebaseView;
 }) {
-  const [open, setOpen] = React.useState<"ban" | "unban" | "warn" | null>(null);
+  const [open, setOpen] = React.useState<"ban" | "unban" | "warn" | "resend" | null>(null);
   const [pending, setPending] = React.useState<Kind | null>(null);
   const banned = bannedAt !== null;
   const outOfStep = firebaseOutOfStep(banned, firebase);
@@ -192,6 +241,24 @@ export function BanControls({
               {banReason || <span className="text-muted-foreground">—</span>}
               <span className="mt-0.5 block text-xs text-muted-foreground">Only site admins see this.</span>
             </dd>
+            <dt className="text-muted-foreground">Notice</dt>
+            <dd className="space-y-1">
+              {suspensionNotice ? (
+                <span>
+                  {NOTICE_STATUS_TEXT[suspensionNotice.emailStatus]} · {formatDateTime(suspensionNotice.createdAt)}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">None sent for this suspension</span>
+              )}
+              {!suspensionNotice || suspensionNotice.emailStatus !== "sent" ? (
+                <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                  <AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0" />
+                  {suspensionNotice
+                    ? "They may not know why they can't sign in. Resend the notice, or write a new one."
+                    : "They haven't been told why. Write a notice with “Change ground or note”."}
+                </p>
+              ) : null}
+            </dd>
           </>
         ) : null}
 
@@ -220,6 +287,16 @@ export function BanControls({
               )}
               Unban
             </Button>
+            {suspensionNotice ? (
+              <Button variant="outline" onClick={() => setOpen("resend")} disabled={pending !== null}>
+                {pending === "resend" ? (
+                  <Loader2 aria-hidden className="size-4 animate-spin" />
+                ) : (
+                  <Send aria-hidden className="size-4" />
+                )}
+                Resend notice
+              </Button>
+            ) : null}
             <Button variant="ghost" onClick={() => setOpen("ban")} disabled={pending !== null || cantAct}>
               Change ground or note
             </Button>
@@ -263,9 +340,30 @@ export function BanControls({
         changing={banned}
         initialGround={isBanGround(banGround) ? banGround : ""}
         initialReason={banned ? (banReason ?? "") : ""}
-        pending={pending === "ban"}
+        hasEmail={hasEmail}
+        pending={pending === "ban" || pending === "change"}
         onSubmit={async (input) => {
-          const ok = await run("ban", () => adminBanUser({ userId, ...input }), (res) => report("ban", res));
+          const kind = banned ? "change" : "ban";
+          const ok = await run(kind, () => adminBanUser({ userId, ...input }), (res) => report(kind, res));
+          if (ok) setOpen(null);
+        }}
+      />
+
+      <ResendDialog
+        open={open === "resend"}
+        onOpenChange={close}
+        hasEmail={hasEmail}
+        pending={pending === "resend"}
+        onConfirm={async () => {
+          const ok = await run(
+            "resend",
+            () => adminResendSuspensionNotice(userId),
+            (res) => {
+              if (!res.ok) return void toast.error(res.error);
+              const mail = noticeText(res.notice);
+              (mail.bad ? toast.warning : toast.success)(mail.text);
+            },
+          );
           if (ok) setOpen(null);
         }}
       />
@@ -273,6 +371,7 @@ export function BanControls({
       <UnbanDialog
         open={open === "unban"}
         onOpenChange={close}
+        hasEmail={hasEmail}
         pending={pending === "unban"}
         onSubmit={async (input) => {
           const ok = await run("unban", () => adminUnbanUser({ userId, ...input }), (res) => report("unban", res));
@@ -283,6 +382,7 @@ export function BanControls({
       <WarnDialog
         open={open === "warn"}
         onOpenChange={close}
+        hasEmail={hasEmail}
         pending={pending === "warn"}
         onSubmit={async (input) => {
           const ok = await run(
@@ -291,7 +391,7 @@ export function BanControls({
             (res) => {
               if (!res.ok) return void toast.error(res.error);
               const mail = noticeText(res.notice);
-              (mail.bad ? toast.warning : toast.success)(`Warning recorded.${mail.text}`);
+              (mail.bad ? toast.warning : toast.success)(join("Warning recorded.", mail.text));
             },
           );
           if (ok) setOpen(null);
@@ -341,12 +441,24 @@ function SubmitRow({
   );
 }
 
+/** Said before sending when the account has nowhere to email a notice to. */
+function NoAddressNote({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+      <AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0" />
+      This account has no email address: the notice is recorded, but it can&apos;t be emailed.
+    </p>
+  );
+}
+
 function BanDialog({
   open,
   onOpenChange,
   changing,
   initialGround,
   initialReason,
+  hasEmail,
   pending,
   onSubmit,
 }: {
@@ -356,13 +468,15 @@ function BanDialog({
   changing: boolean;
   initialGround: BanGround | "";
   initialReason: string;
+  hasEmail: boolean;
   pending: boolean;
   onSubmit: (input: { ground: BanGround; reason: string; notice: NoticeValue | null }) => Promise<void>;
 }) {
   const id = React.useId();
   const [ground, setGround] = React.useState<BanGround | "">(initialGround);
   const [reason, setReason] = React.useState(initialReason);
-  const [email, setEmail] = React.useState(!changing);
+  // Changing a ban: whether to send a new notice for an unchanged ground.
+  const [sendNew, setSendNew] = React.useState(false);
   const [notice, setNotice] = React.useState<NoticeValue | null>(null);
 
   function pickGround(g: BanGround) {
@@ -373,15 +487,24 @@ function BanDialog({
   useFreshOnOpen(open, () => {
     setGround(initialGround);
     setReason(initialReason);
-    // A new ban tells them by default; changing a note doesn't send anything unless asked.
-    setEmail(!changing);
+    setSendNew(false);
     setNotice(initialGround ? templateValue(suspensionTemplates(initialGround)[0]!) : null);
   });
 
   const trimmed = reason.trim();
+  const groundChanged = changing && ground !== initialGround;
+  // A suspension, and a new ground, always come with a notice (Terms §11); a reworded note only when asked.
+  const withNotice = !changing || groundChanged || sendNew;
+  const unchanged = changing && !groundChanged && !sendNew && trimmed === initialReason.trim();
   // The composer shows its own problems; this is the rest of the form's.
-  const formProblem = !ground ? "Choose the ground first." : !trimmed ? "Add a private note." : null;
-  const problem = formProblem ?? (email && notice ? noticeError("suspension", notice) : null);
+  const formProblem = !ground
+    ? "Choose the ground first."
+    : !trimmed
+      ? "Add a private note."
+      : unchanged
+        ? "Change the ground or the note, or send a new notice."
+        : null;
+  const problem = formProblem ?? (withNotice ? (notice ? noticeError("suspension", notice) : "Write the notice.") : null);
 
   return (
     <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
@@ -391,15 +514,15 @@ function BanDialog({
           onSubmit={(e) => {
             e.preventDefault();
             if (problem || pending || !ground) return;
-            void onSubmit({ ground, reason: trimmed, notice: email ? notice : null });
+            void onSubmit({ ground, reason: trimmed, notice: withNotice ? notice : null });
           }}
         >
           <DialogHeader>
             <DialogTitle>{changing ? "Change the ground or note" : "Ban this account?"}</DialogTitle>
             <DialogDescription>
               {changing
-                ? "The ban stays as it is. The change is logged; turn on the email to tell them about a new ground."
-                : "Use this for abuse — it takes effect at once."}
+                ? "The ban stays as it is, and the change is logged. A new ground is always sent to them as a new notice; with only a new private note, sending one is up to you."
+                : "Use this for abuse — it takes effect at once. They're always sent a notice saying what we did and why, with a link to appeal within 30 days."}
             </DialogDescription>
           </DialogHeader>
 
@@ -438,33 +561,81 @@ function BanDialog({
             </div>
           </div>
 
-          <EmailSwitch
-            id={`${id}-email`}
-            checked={email}
-            onChange={setEmail}
-            disabled={pending || !ground}
-            label="Email this notice"
-            hint="With a link to appeal within 30 days."
-          />
-
-          {email && ground && notice ? (
-            <NoticeComposer
-              kind="suspension"
-              templates={suspensionTemplates(ground)}
-              value={notice}
-              onChange={setNotice}
-              disabled={pending}
+          {changing ? (
+            <EmailSwitch
+              id={`${id}-send`}
+              checked={withNotice}
+              onChange={setSendNew}
+              disabled={pending || !ground || groundChanged}
+              label="Send a new notice"
+              hint={
+                groundChanged
+                  ? "Needed for a new ground — it's what they're told."
+                  : "With a fresh link to appeal within 30 days."
+              }
             />
+          ) : null}
+
+          {withNotice && ground && notice ? (
+            <>
+              <NoAddressNote show={!hasEmail} />
+              <NoticeComposer
+                kind="suspension"
+                templates={suspensionTemplates(ground)}
+                value={notice}
+                onChange={setNotice}
+                disabled={pending}
+              />
+            </>
           ) : null}
 
           <SubmitRow
             pending={pending}
             disabled={problem !== null}
-            label={changing ? (email ? "Save and email" : "Save") : email ? "Ban and email notice" : "Ban account"}
+            label={changing ? (withNotice ? "Save and send notice" : "Save") : "Ban and send notice"}
             destructive={!changing}
             onCancel={() => onOpenChange(false)}
             problem={formProblem}
           />
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Confirm sending this suspension's notice again. */
+function ResendDialog({
+  open,
+  onOpenChange,
+  hasEmail,
+  pending,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  hasEmail: boolean;
+  pending: boolean;
+  onConfirm: () => Promise<void>;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
+      <DialogContent>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!pending) void onConfirm();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Send the suspension notice again?</DialogTitle>
+            <DialogDescription>
+              They get a copy of the latest notice about this suspension, with a fresh link to appeal within 30 days.
+              It&apos;s added to the notices on this page.
+            </DialogDescription>
+          </DialogHeader>
+          <NoAddressNote show={!hasEmail} />
+          <SubmitRow pending={pending} disabled={false} label="Send again" onCancel={() => onOpenChange(false)} problem={null} />
         </form>
       </DialogContent>
     </Dialog>
@@ -508,11 +679,13 @@ const RESTORE_MODES: { key: RestoreMode; label: string; hint: string }[] = [
 function UnbanDialog({
   open,
   onOpenChange,
+  hasEmail,
   pending,
   onSubmit,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  hasEmail: boolean;
   pending: boolean;
   onSubmit: (input: { notice: NoticeValue | null; warning: boolean }) => Promise<void>;
 }) {
@@ -568,20 +741,23 @@ function UnbanDialog({
           </div>
 
           {mode === "quiet" ? null : (
-            <NoticeComposer
-              key={mode}
-              kind={kind}
-              templates={restoreTemplates(mode === "warning")}
-              value={notice}
-              onChange={setNotice}
-              disabled={pending}
-            />
+            <>
+              <NoAddressNote show={!hasEmail} />
+              <NoticeComposer
+                key={mode}
+                kind={kind}
+                templates={restoreTemplates(mode === "warning")}
+                value={notice}
+                onChange={setNotice}
+                disabled={pending}
+              />
+            </>
           )}
 
           <SubmitRow
             pending={pending}
             disabled={problem !== null}
-            label={mode === "quiet" ? "Restore" : "Restore and email"}
+            label={mode === "quiet" ? "Restore" : "Restore and send"}
             onCancel={() => onOpenChange(false)}
             problem={null}
           />
@@ -594,11 +770,13 @@ function UnbanDialog({
 function WarnDialog({
   open,
   onOpenChange,
+  hasEmail,
   pending,
   onSubmit,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  hasEmail: boolean;
   pending: boolean;
   onSubmit: (input: { ground: BanGround; notice: NoticeValue }) => Promise<void>;
 }) {
@@ -643,13 +821,16 @@ function WarnDialog({
           </div>
 
           {ground && notice ? (
-            <NoticeComposer
-              kind="warning"
-              templates={warningTemplates(ground)}
-              value={notice}
-              onChange={setNotice}
-              disabled={pending}
-            />
+            <>
+              <NoAddressNote show={!hasEmail} />
+              <NoticeComposer
+                kind="warning"
+                templates={warningTemplates(ground)}
+                value={notice}
+                onChange={setNotice}
+                disabled={pending}
+              />
+            </>
           ) : null}
 
           <SubmitRow

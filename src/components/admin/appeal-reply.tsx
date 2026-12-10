@@ -54,12 +54,22 @@ export function AppealReply({ appealId, suspended }: { appealId: string; suspend
         toast.error(res.error);
         return;
       }
-      const mailed =
-        res.notice === "sent"
-          ? "Reply emailed."
-          : "The reply is saved but wasn't emailed (no address, mail isn't set up, or it failed).";
-      const lifted = res.firebase === "unchanged" ? "" : res.firebase === "failed" ? " Account restored, but Firebase didn't update — retry it on the user's page." : " Account restored.";
-      (res.notice === "sent" && res.firebase !== "failed" ? toast.success : toast.warning)(`${mailed}${lifted}`);
+      const mailed = {
+        sent: "Reply emailed.",
+        no_address: "The reply is recorded, but not emailed: the account has no email address.",
+        mail_off: "The reply is recorded, but not emailed: mail isn't set up on this server.",
+        failed: "The reply is recorded, but the email couldn't be sent.",
+      }[res.notice];
+      const lifted =
+        res.firebase === "unchanged"
+          ? ""
+          : res.concurrentChange
+            ? " Account restored — but another admin changed its ban at the same moment; check the user's page."
+            : res.firebase === "failed"
+              ? " Account restored, but Firebase didn't update — retry it on the user's page."
+              : " Account restored.";
+      const clean = res.notice === "sent" && res.firebase !== "failed" && !res.concurrentChange;
+      (clean ? toast.success : toast.warning)(`${mailed}${lifted}`);
       setConfirming(false);
       router.refresh();
     } catch {

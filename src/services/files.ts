@@ -906,7 +906,9 @@ export async function createFileShare(
  * "Active" is enforced here, not just implied: an expired row still exists (the
  * link is revoked by deleting it, and expiry is a timestamp) but its token no
  * longer resolves — `activeShareByToken` rejects it — so listing it would offer
- * a link that 404s on the share page.
+ * a link that 404s on the share page. The same goes for a link whose maker is
+ * banned (`users.banned_at`, the same left join as `activeShareByToken`): it's
+ * left out while the ban lasts and listed again once it's lifted.
  */
 export async function listFileShares(
   userId: string,
@@ -936,11 +938,18 @@ export async function listFileShares(
 
   const db = getDb();
   const rows = await db
-    .select()
+    .select({ share: fileShares })
     .from(fileShares)
-    .where(and(cond, or(isNull(fileShares.expiresAt), gt(fileShares.expiresAt, new Date()))))
+    .leftJoin(users, eq(users.id, fileShares.userId))
+    .where(
+      and(
+        cond,
+        or(isNull(fileShares.expiresAt), gt(fileShares.expiresAt, new Date())),
+        isNull(users.bannedAt),
+      ),
+    )
     .orderBy(desc(fileShares.createdAt));
-  return rows.map(serializeFileShare);
+  return rows.map((r) => serializeFileShare(r.share));
 }
 
 /** Revoke (delete) a link. False when it isn't reachable in this workspace. */

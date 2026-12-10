@@ -1,3 +1,4 @@
+import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
 import { z } from "zod";
 import { ApiError, isRateLimitRefusal, retryAfterHeaders, validationError } from "@/lib/errors";
 import { describeError, logger } from "@/lib/logger";
@@ -50,6 +51,22 @@ function zodDetails(err: z.ZodError): Record<string, string> {
 }
 
 /**
+ * The route being served, as Next names it — the pattern
+ * (`/api/v1/files/[id]`), never the request's path with its ids or tokens —
+ * or null outside a route. `handle()` isn't given the request, so this reads
+ * Next's work store (the same one `after()` uses; Next shares one instance
+ * across its bundles). Guarded: an internal that moves only costs the field.
+ */
+function currentRoute(): string | null {
+  try {
+    const route: unknown = workAsyncStorage.getStore()?.route;
+    return typeof route === "string" && route.startsWith("/") ? route : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Turn any thrown value into an error response. Route handlers funnel every
  * failure through here so the envelope and status codes stay consistent.
  */
@@ -78,9 +95,13 @@ export function handleApiError(err: unknown): Response {
   }
   // Unknown/unexpected: don't leak internals to the client. Non-Error throws
   // are stringified so raw objects never ship to the log vendor as-is.
-  logger.error(`API request failed: ${describeError(err)}`, {
+  // `path` is the route *pattern*: it says where without an id or a token, and
+  // it's what the ops alert de-duplicates every API 500 by (`opsIssueKey`).
+  const route = currentRoute();
+  logger.error(`API request failed${route ? ` in ${route}` : ""}: ${describeError(err)}`, {
     event: "api.error",
     status: 500,
+    path: route,
     error: err instanceof Error ? err : String(err),
   });
   return apiError(500, "internal_error", "Something went wrong");

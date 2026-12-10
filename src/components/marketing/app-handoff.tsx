@@ -80,6 +80,14 @@ const FADE_OUT_MS = 300;
  *
  * An IntersectionObserver on the hero, not a scroll listener: nothing runs per
  * scroll frame, only when the hero crosses that line.
+ *
+ * The card waits for the observer's first report before it paints at all (see
+ * `heroKnown`), so a page that opens already past the hero never shows it, not
+ * even for a frame. Measuring the hero in a layout effect instead would be a
+ * frame sooner but wrong after a client-side navigation: Next scrolls the new
+ * page (to the top, or to a `#hash`) in its own layout effect, which runs after
+ * ours, so ours would read the previous page's scroll position. The observer
+ * reports after that scroll has happened.
  */
 const HERO_CLEARANCE_PX = 72;
 
@@ -126,11 +134,12 @@ export function AppHandoff() {
   // Focus, on the other hand, is someone tabbing into the card. That's a real
   // interaction with a control, and it stops the timer for good.
   const [engaged, setEngaged] = useState(false);
-  // The hero, as last reported — see `HERO_CLEARANCE_PX`. `heroInView` is live;
-  // `leftHero` latches the first time it goes, for the rest of this page view;
-  // `arrivedPastHero` is a page that opened already scrolled past it (a reload
-  // mid-page, a back navigation, a `#faq` link), where the card shouldn't even
-  // flash on its way out.
+  // The hero, as last reported — see `HERO_CLEARANCE_PX`. `heroKnown` is false
+  // until the first report, and the card stays unpainted until then; `heroInView`
+  // is live; `leftHero` latches the first time it goes, for the rest of this page
+  // view; `arrivedPastHero` is a page that opened already scrolled past it (a
+  // reload mid-page, a back navigation, a `#faq` link), where the card never shows.
+  const [heroKnown, setHeroKnown] = useState(false);
   const [heroInView, setHeroInView] = useState(true);
   const [leftHero, setLeftHero] = useState(false);
   const [arrivedPastHero, setArrivedPastHero] = useState(false);
@@ -159,9 +168,14 @@ export function AppHandoff() {
   const watchHero = view === "card" && !timedOut && !goneForGood;
 
   useEffect(() => {
-    if (!watchHero || typeof IntersectionObserver === "undefined") return;
+    if (!watchHero) return;
     const hero = document.getElementById(LANDING_HERO_ID);
-    if (!hero) return;
+    // Nothing to watch: no hero to leave, so the card simply shows — on the next
+    // frame, like the observer's first report would have arrived.
+    if (!hero || typeof IntersectionObserver === "undefined") {
+      const frame = window.requestAnimationFrame(() => setHeroKnown(true));
+      return () => window.cancelAnimationFrame(frame);
+    }
     let first = true;
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -171,7 +185,10 @@ export function AppHandoff() {
         const past = !entry.isIntersecting && entry.boundingClientRect.top < 0;
         setHeroInView(!past);
         if (past) setLeftHero(true);
-        if (past && first) setArrivedPastHero(true);
+        if (first) {
+          if (past) setArrivedPastHero(true);
+          setHeroKnown(true);
+        }
         first = false;
       },
       { rootMargin: `-${HERO_CLEARANCE_PX}px 0px 0px 0px` },
@@ -256,7 +273,9 @@ export function AppHandoff() {
     );
   }
 
-  if (view === "hidden" || timedOut || (arrivedPastHero && !holdsWayOut)) return null;
+  if (view === "hidden" || timedOut || !heroKnown || (arrivedPastHero && !holdsWayOut)) {
+    return null;
+  }
 
   // Out of the way: timing out, or the hero scrolled away — for good, or (for
   // the cards that hold the way out) until it's back.

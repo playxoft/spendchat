@@ -106,6 +106,9 @@ export type UserAgentDataLike = {
  * more: the browser's name and major version, the OS's name (no version), and
  * the window's size in CSS pixels. Never the raw user-agent string, which
  * carries build numbers and device models that only help fingerprinting.
+ * Names come from fixed lists (`CLIENT_BROWSERS` / `CLIENT_OSES`); anything
+ * else is "Other browser" / "Other OS", so the summary never carries text the
+ * browser made up — the server accepts nothing else (`safeClientSummary`).
  *
  * Chromium's `userAgentData` is preferred where it exists (its brands name
  * Edge, Opera, Brave … directly); everything else is read from the UA string.
@@ -122,6 +125,10 @@ export function clientSummary(input: {
   const size = windowSize(input.width, input.height);
   return [browser, os, size].filter(Boolean).join(" · ");
 }
+
+/** What a brand or platform outside the lists below is called — never its own (made-up) name. */
+const OTHER_BROWSER = "Other browser";
+const OTHER_OS = "Other OS";
 
 /** Chromium's GREASE entries: "Not A(Brand", "Not/A)Brand", "Not_A Brand", … */
 const GREASE_BRAND = /not.?a.?brand/i;
@@ -143,19 +150,13 @@ function majorVersion(version: string | undefined): string | null {
   return match ? match[1]! : null;
 }
 
-/** A brand we don't know, kept to plain characters and a sane length. */
-function cleanName(name: string): string {
-  return name.replace(/[^\w .-]/g, "").replace(/\s+/g, " ").trim().slice(0, 24);
-}
-
 function browserFromBrands(brands: UserAgentDataLike["brands"]): string | null {
   if (!brands || brands.length === 0) return null;
   const real = brands.filter((b) => b && typeof b.brand === "string" && !GREASE_BRAND.test(b.brand));
   // The product over the engine: "Microsoft Edge" over "Chromium".
   const pick = real.find((b) => b.brand.toLowerCase() !== "chromium") ?? real[0];
   if (!pick) return null;
-  const name = BRAND_NAMES[pick.brand.toLowerCase()] ?? cleanName(pick.brand);
-  if (!name) return null;
+  const name = BRAND_NAMES[pick.brand.toLowerCase()] ?? OTHER_BROWSER;
   const major = majorVersion(pick.version);
   return major ? `${name} ${major}` : name;
 }
@@ -172,13 +173,15 @@ const UA_BROWSERS: ReadonlyArray<[RegExp, string]> = [
 ];
 
 function browserFromUserAgent(ua: string): string {
+  // A version past four digits isn't a real one; the name stands alone.
+  const named = (name: string, version: string | undefined) =>
+    version && version.length <= 4 ? `${name} ${version}` : name;
   for (const [pattern, name] of UA_BROWSERS) {
     const match = pattern.exec(ua);
-    if (match) return `${name} ${match[1]}`;
+    if (match) return named(name, match[1]);
   }
   if (/\bSafari\//.test(ua)) {
-    const version = /\bVersion\/(\d+)/.exec(ua);
-    return version ? `Safari ${version[1]}` : "Safari";
+    return named("Safari", /\bVersion\/(\d+)/.exec(ua)?.[1]);
   }
   return "Unknown browser";
 }
@@ -202,7 +205,7 @@ function osFromPlatform(platform: string | null | undefined): string | null {
     case "chromium os":
       return "ChromeOS";
     default:
-      return cleanName(value) || null;
+      return OTHER_OS;
   }
 }
 
@@ -219,5 +222,74 @@ function osFromUserAgent(ua: string): string {
 
 function windowSize(width: number, height: number): string | null {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
-  return `${Math.round(width)}×${Math.round(height)}`;
+  const w = Math.round(width);
+  const h = Math.round(height);
+  // Five digits is past any real window; a made-up one is left out.
+  return w < 100_000 && h < 100_000 ? `${w}×${h}` : null;
+}
+
+/* ------------------------------------------------------------------------- */
+/* What the server accepts                                                    */
+/* ------------------------------------------------------------------------- */
+
+/** Every browser name `clientSummary` can write. */
+export const CLIENT_BROWSERS: readonly string[] = [
+  ...new Set([
+    ...Object.values(BRAND_NAMES),
+    ...UA_BROWSERS.map(([, name]) => name),
+    "Safari",
+    "Unknown browser",
+    OTHER_BROWSER,
+  ]),
+];
+
+/** Every OS name `clientSummary` can write. */
+export const CLIENT_OSES: readonly string[] = [
+  "macOS",
+  "Windows",
+  "Linux",
+  "Android",
+  "iOS",
+  "iPadOS",
+  "ChromeOS",
+  "Unknown OS",
+  OTHER_OS,
+];
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const alternatives = (names: readonly string[]) =>
+  [...names].sort((a, b) => b.length - a.length).map(escapeRe).join("|");
+
+/** "<browser>[ <major>] · <OS>[ · <W>×<H>]" — and nothing else. */
+const CLIENT_SUMMARY_RE = new RegExp(
+  `^(?:${alternatives(CLIENT_BROWSERS)})(?: \\d{1,4})? · (?:${alternatives(CLIENT_OSES)})(?: · \\d{1,5}×\\d{1,5})?$`,
+);
+
+/**
+ * The browser-sent `client`, if it is exactly what `clientSummary` writes —
+ * names from the fixed lists, a numeric version and window size — else null.
+ * It reaches the admin console and the ops chat, so anything a browser (or a
+ * script posting to the route) made up is dropped, not shown.
+ */
+export function safeClientSummary(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const value = raw.trim();
+  return value.length <= 80 && CLIENT_SUMMARY_RE.test(value) ? value : null;
+}
+
+/** Longest `pagePath` kept. */
+export const FEEDBACK_PAGE_PATH_MAX = 300;
+
+/**
+ * The page feedback was sent from: `location.pathname` up to its `?` or `#`
+ * (a query can carry tokens or ids), kept only if it's a plain path — a
+ * slash, then letters, digits and `/ _ . -` — of at most
+ * `FEEDBACK_PAGE_PATH_MAX` characters. Anything else (spaces, percent-escapes,
+ * text a script made up) is null: it's context, never worth showing raw.
+ */
+export function safePagePath(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const cut = raw.search(/[?#]/);
+  const path = (cut === -1 ? raw : raw.slice(0, cut)).trim();
+  return path.length <= FEEDBACK_PAGE_PATH_MAX && /^\/[A-Za-z0-9/_.-]*$/.test(path) ? path : null;
 }

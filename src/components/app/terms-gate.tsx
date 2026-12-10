@@ -81,7 +81,7 @@ export function TermsGate({ updated }: { updated: boolean }) {
       description={
         <>
           {updated
-            ? `Our privacy policy changed on ${LEGAL_UPDATED}. It now covers the feedback you can send us (with an optional screenshot), the contact form, and the short alerts our team gets about sign-ups, payments and errors. Those alerts never include your name, your full email or anything you record. Have a quick read, then tick the box to keep going.`
+            ? `Our terms and privacy policy changed on ${LEGAL_UPDATED}. The biggest change: our team's admin console shows your name and email address, and signs of duplicate accounts, so we can help you and stop fraud — never your amounts or anything you record. They also now cover feedback (with an optional screenshot), the contact form, account notices and appeals, and our team's alerts, which only ever show a masked email. Have a quick read, then tick the box to keep going.`
             : "Here's the short, friendly version of our terms. Have a quick read, then tick the box to start."}{" "}
           Don&apos;t agree? You can{" "}
           <Link href="/app/settings/account" className="underline underline-offset-4">

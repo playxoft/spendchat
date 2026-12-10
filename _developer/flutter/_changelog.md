@@ -31,6 +31,10 @@ The **Flutter impact** line tells the app team what, if anything, to change.
   next sign-in or token refresh fails with `user-disabled`.
 - New `account_suspended` value in `Error.code`; documented on the shared
   `Forbidden` response.
+- Share links made by a suspended account stop resolving (404 on the share
+  page and its files/PDF, like an unknown token) and are left out of
+  `GET /file-shares` and `GET /invoices/{id}/shares`; they work again once the
+  account is restored. No shape change.
 
 **Flutter impact:** required to handle well — on a `403 account_suspended`
 from any endpoint, and on Firebase's `user-disabled`, sign the person out

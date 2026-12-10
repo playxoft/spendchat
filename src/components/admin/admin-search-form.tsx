@@ -7,10 +7,11 @@ import { Input } from "@/components/ui/input";
 
 /**
  * The console's search box. It posts to the `adminSearch` server action, not
- * `GET ?q=`, so a whole email address goes in the request body and comes back
- * as the account's id — never sitting in the URL, the history or a log. Part
- * of an email or a name comes back as typed, in `?q=`. `keep` (filter, sort,
- * plan) rides along in hidden fields.
+ * `GET ?q=`, so anything with an "@" — a whole email address or part of one —
+ * goes in the request body and comes back as an account's id, an "@"-free part
+ * of it, or no match — never sitting in the URL, the history or a log. Part
+ * of an email or a name with no "@" comes back as typed, in `?q=`. `keep`
+ * (filter, sort, plan) rides along in hidden fields.
  */
 export function AdminSearchForm({
   path,

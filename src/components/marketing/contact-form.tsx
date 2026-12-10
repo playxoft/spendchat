@@ -28,10 +28,14 @@ import { cn } from "@/lib/utils";
  * The public contact form (`/contact`). Inline checks run on the same Zod
  * schema the server validates with (`lib/contact.ts`), so what the form
  * accepts the server accepts. Anti-spam needs nothing from the person: a
- * signed form token fetched on mount (sent back with the message — the
- * browser waits out the 3-second floor itself, so a fast paste never fails)
- * and a honeypot field nobody can see. No cookies, no third-party script.
- * `?reason=enterprise` (any topic key) preselects the topic.
+ * signed form token fetched on mount (good for one message; sent back with
+ * it — the browser waits out the 3-second floor itself, so a fast paste never
+ * fails, and swaps an expired or used token for a fresh one by itself) and a
+ * honeypot field nobody can see. The form itself sets no cookie and loads no
+ * third-party script; the marketing layout may load analytics once the
+ * visitor consents (Clarity), so the whole form is masked from session
+ * recording (`data-clarity-mask`). `?reason=enterprise` (any topic key)
+ * preselects the topic.
  */
 
 type Values = {
@@ -191,7 +195,7 @@ export function ContactForm() {
       let sent = await post();
       const code = (r: Sent | null) => (r?.body && typeof r.body === "object" ? (r.body as { code?: unknown }).code : null);
       if (sent && sent.status === 400 && code(sent) === "form_expired") {
-        // Left open for days, or the server's key changed: take a fresh token and send once more.
+        // Left open for hours, already used, or the server's key changed: take a fresh token and send once more.
         token.current = null;
         sent = await post();
       }
@@ -223,7 +227,7 @@ export function ContactForm() {
     setServerErrors({});
     setFormError(null);
     setSentTo(null);
-    // A token is reusable, but a fresh one keeps the 3-second floor honest for the next message.
+    // A token is good for one message; the next one needs its own.
     token.current = null;
     void fetchToken();
   }
@@ -252,7 +256,15 @@ export function ContactForm() {
   const hint = REASON_HINTS[reason];
 
   return (
-    <form ref={formRef} noValidate onSubmit={onSubmit} aria-busy={sending || undefined} className="space-y-5">
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={onSubmit}
+      aria-busy={sending || undefined}
+      // What people type here never goes into a session recording, if analytics is on.
+      data-clarity-mask="true"
+      className="space-y-5"
+    >
       <div className="grid gap-5 sm:grid-cols-2">
         <Field id={id("name")} label="Your name" error={errorFor("name")}>
           <Input
@@ -379,9 +391,10 @@ export function ContactForm() {
         />
       </Field>
 
-      {/* Honeypot: invisible to people and screen readers, out of the tab order; bots fill it. */}
+      {/* Honeypot: invisible to people and screen readers, out of the tab order; bots fill it.
+          Its name and label mean nothing, so no autofill mistakes it for a field it knows. */}
       <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden">
-        <label htmlFor={id(CONTACT_HONEYPOT_FIELD)}>Website</label>
+        <label htmlFor={id(CONTACT_HONEYPOT_FIELD)}>Leave this empty</label>
         <input
           ref={honeypotRef}
           id={id(CONTACT_HONEYPOT_FIELD)}

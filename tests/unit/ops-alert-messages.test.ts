@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   alertSafeMessage,
   contactAlert,
+  contactBurstAlert,
   countryName,
   escapeTelegramHtml,
   feedbackAlert,
@@ -10,6 +11,7 @@ import {
   logsLink,
   paymentAlert,
   planLabel,
+  routeKey,
   scrubTokens,
   signupAlert,
   trialAlert,
@@ -173,6 +175,45 @@ describe("feedback and contact", () => {
     expect(text).toContain(`Open: ${ORIGIN}/admin/feedback?id=fb-1`);
   });
 
+  it("shows a feedback page and client only in the shapes the app writes", () => {
+    const base = {
+      ...prod,
+      id: "fb-2",
+      kind: "idea",
+      screenshot: false,
+      appVersion: null,
+      senderEmail: "sam@outlook.com",
+      senderUserId: UID,
+    };
+    const forged = feedbackAlert({
+      ...base,
+      pagePath: "/app/settings call Priya on 98400 12345",
+      client: "Priya Raman · macOS · 1440×900",
+    });
+    expect(forged).toContain("Page: —");
+    expect(forged).toContain("Client: —");
+    expect(forged).not.toContain("Priya");
+    expect(forged).not.toContain("98400");
+    // A stored row from before the check came in is re-checked too.
+    const old = feedbackAlert({ ...base, pagePath: "/app/files?token=abc", client: "Firefox 133 · Linux" });
+    expect(old).toContain("Page: /app/files");
+    expect(old).not.toContain("token=abc");
+    expect(old).toContain("Client: Firefox 133 · Linux");
+  });
+
+  it("sums up a busy hour of contact messages in one alert — a count and the inbox", () => {
+    expect(contactBurstAlert({ ...prod, lastHour: 37, suppressed: 25 })).toBe(
+      [
+        "<b>📨 Many Contact Messages</b>",
+        "",
+        "Last hour: 37 messages",
+        "Not alerted: 25 more since the last summary",
+        `Open: ${ORIGIN}/admin/contact`,
+      ].join("\n"),
+    );
+    expect(contactBurstAlert({ ...prod, environment: "beta", lastHour: 11, suppressed: 0 })).not.toContain("Not alerted");
+  });
+
   it("carries a contact message's reason, subject, masked sender and sign-in state", () => {
     const text = contactAlert({ ...prod, id: "c-1", reason: "billing", subject: "Refund please", senderEmail: "kim@corp.io", signedIn: false });
     expect(text).toBe(
@@ -295,6 +336,17 @@ describe("privacy", () => {
     expect(text).toContain("Where: GET /share/invoice/&lt;token&gt;/pdf");
     expect(scrubTokens("Action createTransactionWithAttachmentsFromVoice failed")).toBe(
       "Action createTransactionWithAttachmentsFromVoice failed",
+    );
+  });
+
+  it("names a route stably: ids as :id, tokens as <token>, no query — patterns unchanged", () => {
+    const token = "q3Zx9_LkP0vT7mWb2NcY8rJdH4sFa6Ge1UoIiKl5Q-E";
+    expect(routeKey(`/api/v1/files/${WID}/download?inline=1`)).toBe("/api/v1/files/:id/download");
+    expect(routeKey(`/api/v1/files/${UID}/download`)).toBe(routeKey(`/api/v1/files/${WID}/download`));
+    expect(routeKey("/api/v1/invoices/42")).toBe("/api/v1/invoices/:id");
+    expect(routeKey(`/share/invoice/${token}/pdf#top`)).toBe("/share/invoice/<token>/pdf");
+    expect(routeKey("/api/v1/split/groups/[id]/expenses/[expenseId]")).toBe(
+      "/api/v1/split/groups/[id]/expenses/[expenseId]",
     );
   });
 });

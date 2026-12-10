@@ -29,7 +29,9 @@ import {
 import { assertAdmin, isAdminEmail } from "@/lib/admin";
 import {
   acquisitionChannel,
+  addressFragment,
   clampPage,
+  isAddressSearch,
   isUuid,
   lastUtcDays,
   likePattern,
@@ -43,6 +45,7 @@ import {
 import {
   LIVE_STATUSES,
   TRIALS_PER_PERSON,
+  entitlesPlan,
   TRIAL_WINDOW_DAYS,
   grantedPlan,
   higherPlan,
@@ -79,9 +82,10 @@ import { trialLedgerKey } from "@/services/billing";
  *   SQL twin of `emailKey`), a throwaway-domain check (`lib/disposable-email.ts`)
  *   and the trial ledger's count by `trialLedgerKey`.
  * - Search takes an id, a whole email (matched on `lower(email)`), or part of
- *   an email or a name (≥ 2 characters, `ILIKE` with `%`/`_` escaped). A whole
- *   address is turned into the account's id first (`resolveAdminSearch`), so
- *   it never sits in a console URL; a part may.
+ *   an email or a name (≥ 2 characters, `ILIKE` with `%`/`_` escaped). Any
+ *   text with an "@" — a whole address or part of one — is resolved on the
+ *   server first (`resolveAdminSearch`), so it never sits in a console URL; a
+ *   part without an "@" may.
  * - This is the console only. Telegram ops alerts stay masked (`maskEmail`,
  *   `lib/ops-alert-messages.ts` — a third party carries them), and logs keep
  *   raw emails out of their messages.
@@ -90,26 +94,40 @@ import { trialLedgerKey } from "@/services/billing";
 type Admin = { id: string; email: string | null };
 
 /**
- * What a search box's text leads to (`adminSearchHref` builds the URL): an id
- * stays that id; a whole email becomes the id of the account it belongs to, or
- * no match — so the address itself never reaches a URL; part of an email or a
- * name stays as typed; anything too short or too long matches nothing. Every
- * search page takes a user id in `?q=` with the meaning the email had (Users:
- * the account; Workspaces and Plans: the workspaces they own / belong to).
+ * What a search box's text leads to (`adminSearchHref` builds the URL), after
+ * `normalizeAdminQuery` unwraps it: an id stays that id; part of an email or a
+ * name with no "@" stays as typed; anything too short or too long matches
+ * nothing. Text with an "@" — a whole address or part of one — is searched
+ * here, so it never reaches a URL: a whole address that is an account's
+ * becomes that account's id; otherwise the same partial match the lists run
+ * (`personMatches`) decides — one account → its id, none → no match, several →
+ * the part before the "@" (or after it, for `@example.com`) as the search,
+ * which has no "@" (`addressFragment`). Every search page takes a user id in
+ * `?q=` with the meaning the email had (Users: the account; Workspaces and
+ * Plans: the workspaces they own / belong to).
  */
 export async function resolveAdminSearch(admin: Admin, q: string | null | undefined): Promise<AdminSearchTarget> {
   assertAdmin(admin);
   const query = parseAdminQuery(q);
   if (query.kind === "all") return { kind: "all" };
   if (query.kind === "id") return { kind: "id", id: query.id };
-  if (query.kind === "term") return { kind: "term", term: query.term };
   if (query.kind === "none") return { kind: "nomatch" };
-  const [row] = await getDb()
-    .select({ id: users.id })
-    .from(users)
-    .where(sql`lower(${users.email}) = ${query.email}`)
-    .limit(1);
-  return row ? { kind: "id", id: row.id } : { kind: "nomatch" };
+  if (query.kind === "term" && !isAddressSearch(query.term)) return { kind: "term", term: query.term };
+  const db = getDb();
+  if (query.kind === "email") {
+    const [row] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(sql`lower(${users.email}) = ${query.email}`)
+      .limit(1);
+    if (row) return { kind: "id", id: row.id };
+  }
+  const text = query.kind === "email" ? query.email : query.term;
+  const found = await db.select({ id: users.id }).from(users).where(personMatches(text)).limit(2);
+  if (found.length === 0) return { kind: "nomatch" };
+  if (found.length === 1) return { kind: "id", id: found[0]!.id };
+  const fragment = addressFragment(text);
+  return fragment ? { kind: "term", term: fragment } : { kind: "nomatch" };
 }
 
 export const ADMIN_PAGE_SIZE = 50;
@@ -132,7 +150,7 @@ export type AdminOverview = {
   workspaces: {
     total: number;
     byPlan: Record<PersonalPlan, number>;
-    /** With a live provider subscription. */
+    /** With a live provider subscription that gives the plan (`entitlesPlan`: not pending or paused). */
     subscribed: number;
     /** With an active admin/promo `plan_grants` row. */
     granted: number;
@@ -395,6 +413,14 @@ function liveSubscription(): SQL {
   return and(inArray(workspaceSubscriptions.status, [...LIVE_STATUSES]), isNull(workspaceSubscriptions.supersededAt))!;
 }
 
+/** The live statuses that give the plan (`entitlesPlan`) — not `pending` (unpaid yet) or `paused`. */
+const PAYING_STATUSES = LIVE_STATUSES.filter(entitlesPlan);
+
+/** A live subscription that pays for the plan now — what the overview's "Subscribed" counts. */
+function payingSubscription(): SQL {
+  return and(inArray(workspaceSubscriptions.status, PAYING_STATUSES), isNull(workspaceSubscriptions.supersededAt))!;
+}
+
 /** `grantIsActive` (`lib/billing-rules.ts`) in SQL: not revoked, and no end or an end still ahead. */
 function activeGrant(now: Date): SQL {
   return and(isNull(planGrants.revokedAt), or(isNull(planGrants.endsAt), gt(planGrants.endsAt, now)))!;
@@ -548,7 +574,7 @@ export async function getOverview(admin: Admin): Promise<AdminOverview> {
       .select({ n: sql<number>`count(distinct ${workspaceSubscriptions.workspaceId})`.mapWith(Number) })
       .from(workspaceSubscriptions)
       .innerJoin(workspaces, eq(workspaces.id, workspaceSubscriptions.workspaceId))
-      .where(liveSubscription()),
+      .where(payingSubscription()),
     db
       .select({ n: sql<number>`count(distinct ${planGrants.workspaceId})`.mapWith(Number) })
       .from(planGrants)

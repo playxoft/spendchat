@@ -141,6 +141,23 @@ export function adminHref(path: string, base: Params, params: Params = {}): stri
   return s ? `${path}?${s}` : path;
 }
 
+/**
+ * What the pagination line says for `page`: the 1-based range shown, or —
+ * for a page past the last (an old link, a hand-typed `?page=`) — that it's
+ * past the end and which page is the last, so the range never reads
+ * "451–120 of 120".
+ */
+export function pageRange(
+  page: number,
+  pageSize: number,
+  total: number,
+): { last: number; past: boolean; from: number; to: number } {
+  const last = Math.max(1, Math.ceil(total / pageSize));
+  const past = page > last;
+  if (past || total === 0) return { last, past, from: 0, to: 0 };
+  return { last, past, from: (page - 1) * pageSize + 1, to: Math.min(total, page * pageSize) };
+}
+
 /** Prev / next links that keep every other search param. */
 export function AdminPagination({
   path,
@@ -155,20 +172,22 @@ export function AdminPagination({
   pageSize: number;
   total: number;
 }) {
-  const pages = Math.max(1, Math.ceil(total / pageSize));
-  if (pages <= 1) return null;
-  const from = (page - 1) * pageSize + 1;
-  const to = Math.min(total, page * pageSize);
+  const { last, past, from, to } = pageRange(page, pageSize, total);
+  if (last <= 1 && !past) return null;
+  // Past the end, "Prev" leads back to the last page there is.
+  const prev = past ? last : page - 1;
   const link = "inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-sm transition-colors hover:bg-accent";
   const off = "pointer-events-none opacity-40";
   return (
     <nav aria-label="Pages" className="flex items-center justify-between gap-2 text-sm">
       <span className="text-muted-foreground tabular-nums">
-        {formatCount(from)}–{formatCount(to)} of {formatCount(total)}
+        {past
+          ? `Page ${formatCount(page)} is past the end — ${formatCount(total)} in all`
+          : `${formatCount(from)}–${formatCount(to)} of ${formatCount(total)}`}
       </span>
       <div className="flex gap-1.5">
         <Link
-          href={adminHref(path, params, { page: page > 2 ? String(page - 1) : undefined })}
+          href={adminHref(path, params, { page: prev > 1 ? String(prev) : undefined })}
           aria-disabled={page <= 1}
           className={cn(link, page <= 1 && off)}
         >
@@ -176,8 +195,8 @@ export function AdminPagination({
         </Link>
         <Link
           href={adminHref(path, params, { page: String(page + 1) })}
-          aria-disabled={page >= pages}
-          className={cn(link, page >= pages && off)}
+          aria-disabled={page >= last}
+          className={cn(link, page >= last && off)}
         >
           Next <ChevronRight className="size-4" />
         </Link>

@@ -43,7 +43,7 @@ import { ApiError, badRequest, conflict, forbidden, notFound, rateLimited } from
 import { describeError, logger } from "@/lib/logger";
 import { billingCountryFor, createCheckoutSession, returnOrigin, type CheckoutOrder } from "@/lib/payments";
 import { checkoutRefusalMessage, pricingCurrencyFor } from "@/lib/plan-copy";
-import type { PersonalPlan } from "@/lib/plans";
+import { planAtLeast, type PersonalPlan } from "@/lib/plans";
 import { isCurrency, quote, type PaidPersonalPlan, type Period } from "@/lib/pricing";
 import { changePlanSchema, startCheckoutSchema } from "@/lib/validation";
 import { readOnlyWorkspaceSql, requireWorkspaceRole } from "@/lib/workspaces";
@@ -151,6 +151,21 @@ export function isStalePending(sub: Pick<WorkspaceSubscription, "status" | "crea
   return sub.status === "pending" && now.getTime() - sub.createdAt.getTime() > STALE_PENDING_HOURS * HOUR_MS;
 }
 
+/**
+ * The plan the trial rule (B1) judges a checkout for this workspace by
+ * (`trialBasisPlan`): its plan, except that one it only has because it was
+ * given away counts as Free. The checkout page, the plans page, `startCheckout`
+ * and `buildCheckoutOrder` all ask this, so the trial shown is the trial charged.
+ */
+export async function trialBasisFor(
+  workspaceId: string,
+  workspacePlan: PersonalPlan,
+  now: Date = new Date(),
+  db: Reader = getDb(),
+): Promise<PersonalPlan> {
+  return trialBasisPlan(workspacePlan, await activeGrantPlan(db, workspaceId, now));
+}
+
 /** The trial ledger's key for an email — `recipientHash` (see `billing_trial_ledger`). */
 export function trialLedgerKey(email: string): Promise<string> {
   return recipientHash(email);
@@ -164,17 +179,18 @@ export function trialLedgerKey(email: string): Promise<string> {
  * subscriptions, and from trial checkouts still open (under a day old, not
  * completed) by them or by any account with the same inbox (`email_key` —
  * `zoe+a@` and `zoe+b@` are one person), so opening several at once doesn't
- * get round it. `startCheckout`
- * decides it again under the buyer's lock.
+ * get round it. `trialBasis` is the workspace's plan as B1 sees it —
+ * `trialBasisFor`, never the raw plan. `startCheckout` decides it again under
+ * the buyer's lock.
  */
 export async function trialDaysForPurchase(
   userId: string,
   workspaceId: string,
-  currentPlan: PersonalPlan,
+  trialBasis: PersonalPlan,
   now: Date = new Date(),
   db: Reader = getDb(),
 ): Promise<number> {
-  if (currentPlan !== "free") return 0;
+  if (trialBasis !== "free") return 0;
   const [buyer] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
   const key = buyer?.email ? await trialLedgerKey(buyer.email) : null;
   const since = new Date(now.getTime() - TRIAL_WINDOW_DAYS * DAY_MS);
@@ -392,7 +408,7 @@ export async function startCheckout(
         replaced = live.subscriptionId;
       }
       const [ws] = await tx.select({ plan: workspaces.plan }).from(workspaces).where(eq(workspaces.id, order.workspace.id));
-      const basis = trialBasisPlan(ws?.plan ?? "free", await activeGrantPlan(tx, order.workspace.id, now));
+      const basis = await trialBasisFor(order.workspace.id, ws?.plan ?? "free", now, tx);
       order.line.trialDays = await trialDaysForPurchase(userId, order.workspace.id, basis, now, tx);
     }
     const created = await createCheckoutSession(order);
@@ -489,7 +505,7 @@ export async function buildCheckoutOrder(
       kind: "plan",
       plan: item.plan,
       period: item.period,
-      trialDays: await trialDaysForPurchase(userId, id, trialBasisPlan(ws.plan, await activeGrantPlan(getDb(), id))),
+      trialDays: await trialDaysForPurchase(userId, id, await trialBasisFor(id, ws.plan)),
     },
     amountMinor: q.amountMinor,
   };
@@ -1085,6 +1101,11 @@ const FAILED_PAYMENT = ["failed", "cancelled"];
  * failed, or an upgrade whose charge failed (it keeps the old plan). `expect`
  * is a plan change (no checkout session): done once the workspace's
  * subscription is on that plan and period.
+ *
+ * "Done" is judged by the subscription, and the workspace's plan need only be
+ * *at least* what it pays for: the webhook writes the subscription and settles
+ * the plan in one transaction, and a grant (an admin's, a promo code's) above
+ * the subscription keeps the plan higher — an exact match would never come.
  */
 export async function checkoutReturnStatus(
   userId: string,
@@ -1103,7 +1124,7 @@ export async function checkoutReturnStatus(
     const live = await getLiveSubscription(id);
     const done =
       live && entitlesPlan(live.status) && live.plan === target.data.plan && live.period === target.data.period;
-    if (done && ws.plan === target.data.plan) return { state: "done", item: "plan", plan: ws.plan, trialEndsAt: null };
+    if (done && planAtLeast(ws.plan, target.data.plan)) return { state: "done", item: "plan", plan: ws.plan, trialEndsAt: null };
     if (live?.changeRequestedAt) {
       const [failed] = await db
         .select({ id: billingPayments.id })
@@ -1167,7 +1188,7 @@ export async function checkoutReturnStatus(
   // Charged twice (two checkout tabs): this one is cancelled and refunded by hand.
   if (sub?.voidReason === "duplicate") return { state: "duplicate" };
   if (sub && (sub.status === "failed" || sub.supersededAt)) return { state: "failed", reason: "payment" };
-  if (sub && entitlesPlan(sub.status) && ws.plan === sub.plan) {
+  if (sub && entitlesPlan(sub.status) && planAtLeast(ws.plan, sub.plan)) {
     return { state: "done", item: "plan", plan: ws.plan, trialEndsAt: sub.trialEndsAt?.toISOString() ?? null };
   }
   if (paymentFailed) return { state: "failed", reason: "payment" };

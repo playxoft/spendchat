@@ -1,6 +1,9 @@
 import type { NextRequest } from "next/server";
+import { senderIp, senderKey } from "@/lib/contact-guard";
 import { ApiError } from "@/lib/errors";
+import { createIpThrottle } from "@/lib/ip-throttle";
 import { describeError, logger } from "@/lib/logger";
+import { readBodyCapped } from "@/lib/read-body";
 import { withRequestContext } from "@/lib/request-context";
 import { submitAppeal } from "@/services/appeals";
 
@@ -9,12 +12,21 @@ export const dynamic = "force-dynamic";
 /** Far above a full appeal (5,000 characters plus the token) in JSON. */
 const MAX_BODY_BYTES = 32 * 1024;
 
+/**
+ * Posts per sender (an IPv4 address, an IPv6 /48) per isolate per window,
+ * before the body is read. A person appealing sends one or two; the service's
+ * per-account caps (one open appeal, three a day) are the real limit.
+ */
+const APPEALS_PER_WINDOW = 10;
+const APPEAL_WINDOW_MS = 10 * 60_000;
+const throttle = createIpThrottle({ limit: APPEALS_PER_WINDOW, windowMs: APPEAL_WINDOW_MS });
+
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 type Body = { ok: true } | { error: string; code?: string };
 
-function json(body: Body, status = 200): Response {
-  return Response.json(body, { status, headers: NO_STORE });
+function json(body: Body, status = 200, headers?: Record<string, string>): Response {
+  return Response.json(body, { status, headers: { ...NO_STORE, ...headers } });
 }
 
 /** Same CSRF guard as the contact route: only the appeal page itself posts here. */
@@ -40,20 +52,31 @@ function isCrossSite(request: NextRequest): boolean {
  * `{ error, code }` with a sentence the page shows as it is: 400 a message out
  * of bounds (`validation_error`) or an unreadable body, 403 cross-site, 404 a
  * link that isn't ours (`appeal_link_invalid`), 409 nothing to appeal or an
- * appeal already waiting/answered, 410 an expired link, 413 too large, 429
- * past the daily cap (`rate_limited`).
+ * appeal already waiting/answered, 410 an expired link, 413 too large (the
+ * body is read with a hard cap, whatever `Content-Length` says), 429 past the
+ * daily cap or too many posts from one address (`rate_limited`, with
+ * `Retry-After`).
  */
 export async function POST(request: NextRequest): Promise<Response> {
   return withRequestContext("web", async () => {
     if (isCrossSite(request)) return json({ error: "Cross-site request rejected", code: "forbidden" }, 403);
 
-    const declared = Number(request.headers.get("content-length") ?? "0");
-    if (declared > MAX_BODY_BYTES) return tooLarge();
+    const wait = throttle.hit(senderKey(senderIp(request.headers)));
+    if (wait !== null) {
+      logger.debug("An appeal post was refused by the per-address throttle", { event: "appeal.throttled" });
+      return json(
+        { error: "Too many attempts from this connection. Please wait a few minutes and try again.", code: "rate_limited" },
+        429,
+        { "Retry-After": String(wait) },
+      );
+    }
+
+    const body = await readBodyCapped(request, MAX_BODY_BYTES);
+    if (!body.ok && body.reason === "too_large") return tooLarge();
     let input: unknown;
     try {
-      const text = await request.text();
-      if (text.length > MAX_BODY_BYTES) return tooLarge();
-      input = JSON.parse(text);
+      if (!body.ok) throw new Error("unreadable");
+      input = JSON.parse(body.text);
     } catch {
       return json({ error: "That request couldn't be read.", code: "bad_request" }, 400);
     }

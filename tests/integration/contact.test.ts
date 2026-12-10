@@ -12,7 +12,8 @@ vi.mock("@/lib/r2", async (importOriginal) => {
   };
 });
 
-import { adminAuditLog, contactMessages, feedback } from "@/db/schema";
+import { like } from "drizzle-orm";
+import { adminAuditLog, contactMessages, feedback, opsAlertLog } from "@/db/schema";
 import { adminDeleteContactMessage, adminSetContactStatus } from "@/actions/contact";
 import { GET as getContact, POST as postContact } from "@/app/api/contact/route";
 import {
@@ -20,7 +21,8 @@ import {
   GET as cronGet,
   POST as cronPost,
 } from "@/app/api/internal/cron/message-retention/route";
-import { hashSender, senderKey, utcDay } from "@/lib/contact-guard";
+import { CONTACT_HONEYPOT_FIELD } from "@/lib/contact";
+import { FORM_TOKEN_TTL_MS, formTokenId, hashSender, senderKey, utcDay } from "@/lib/contact-guard";
 import { CRON_TOKEN_HEADER, issueCronToken, revokeCronToken } from "@/lib/cron-token";
 import { ApiError } from "@/lib/errors";
 import { deleteObjects } from "@/lib/r2";
@@ -29,6 +31,7 @@ import {
   CONTACT_GLOBAL_PER_HOUR,
   CONTACT_PER_DAY,
   CONTACT_PER_HOUR,
+  CONTACT_SPAM_PER_HOUR,
   deleteContactMessage,
   getContactMessage,
   issueContactFormToken,
@@ -47,8 +50,9 @@ import { getTestDb } from "./helpers/test-db";
 
 /**
  * The contact form and the admin's contact inbox: what's stored (cleaned), the
- * spam guards (honeypot, signed form token and its 3-second floor, per-sender
- * and site-wide caps on a keyed daily hash), the account link when signed in,
+ * spam guards (honeypot filing as spam, a signed single-use form token and its
+ * 3-second floor, per-sender caps on a keyed daily hash with IPv6 by /48, the
+ * site-wide ceiling), the account link when signed in,
  * the Telegram summary, the admin gate (a 404 for anyone else), the inbox's
  * list/status/delete, the daily retention sweep (contact + feedback with its
  * screenshots) and account deletion unlinking the sender.
@@ -78,7 +82,7 @@ async function form(over: Record<string, unknown> = {}, at: Date = NOW) {
     reason: "enterprise",
     subject: "Team billing\nfor 40 people",
     message: "  We'd like one invoice for every workspace in our company.\r\nThanks!  ",
-    website: "",
+    [CONTACT_HONEYPOT_FIELD]: "",
     formToken: await issueContactFormToken(at.getTime() - 10_000),
     ...over,
   };
@@ -178,23 +182,78 @@ describe("submitContactMessage", () => {
     expect(notifyContactMessage).not.toHaveBeenCalled();
   });
 
-  it("drops a filled honeypot without a word — answered like a stored message", async () => {
-    expect(await submit(await form({ website: "https://spam.example" }))).toEqual({ status: "dropped", reason: "honeypot" });
-    expect(await submit(await form({ website: 1 }))).toMatchObject({ status: "dropped" });
+  it("files a filled honeypot with a good token as spam — stored, never alerted", async () => {
+    const res = await submit(await form({ [CONTACT_HONEYPOT_FIELD]: "https://spam.example" }));
+    expect(res).toMatchObject({ status: "spam" });
+    expect(await submit(await form({ [CONTACT_HONEYPOT_FIELD]: 1 }))).toMatchObject({ status: "spam" });
     // Whitespace is what an autofill blip leaves; that's still a person.
-    expect(await submit(await form({ website: "  " }))).toMatchObject({ status: "stored" });
-    expect(await rows()).toHaveLength(1);
+    expect(await submit(await form({ [CONTACT_HONEYPOT_FIELD]: "  " }))).toMatchObject({ status: "stored" });
+    expect((await rows()).map((r) => r.status).sort()).toEqual(["new", "spam", "spam"]);
+    // The spam is in the inbox under "spam", with what was sent, so a false positive can be found.
+    const spam = await listContactMessages(BOSS, { status: "spam" });
+    expect(spam.rows.map((r) => r.name)).toEqual(["Asha Rao", "Asha Rao"]);
     expect(notifyContactMessage).toHaveBeenCalledTimes(1);
+    // The old honeypot name is just an unknown key now.
+    expect(await submit(await form({ website: "https://spam.example" }))).toMatchObject({ status: "stored" });
   });
 
-  it("drops a form sent within 3 s of its token, and refuses a missing, forged or week-old one", async () => {
+  it("drops a filled honeypot, without a word, when the rest isn't a message a person sent", async () => {
+    const trap = { [CONTACT_HONEYPOT_FIELD]: "x" };
+    expect(await submit(await form({ ...trap, formToken: undefined }))).toEqual({ status: "dropped", reason: "honeypot" });
+    expect(await submit(await form({ ...trap, formToken: "v2.forged" }))).toEqual({ status: "dropped", reason: "honeypot" });
+    expect(await submit(await form({ ...trap, email: "nope" }))).toEqual({ status: "dropped", reason: "honeypot" });
+    expect(await submit(await form({ ...trap, formToken: await issueContactFormToken(NOW.getTime() - 1000) }))).toEqual({
+      status: "dropped",
+      reason: "too_fast",
+    });
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it("keeps spam out of the site-wide ceiling, under a ceiling of its own", async () => {
+    // A full hour of spam doesn't stop a real message…
+    await seed(CONTACT_SPAM_PER_HOUR, { ipHash: "bots", status: "spam", createdAt: new Date(NOW.getTime() - 10 * 60_000) });
+    expect(await submit(await form())).toMatchObject({ status: "stored" });
+    // …and past its ceiling more spam is dropped, not stored.
+    expect(await submit(await form({ [CONTACT_HONEYPOT_FIELD]: "x" }), { ip: "198.51.100.30" })).toEqual({
+      status: "dropped",
+      reason: "honeypot",
+    });
+    expect((await rows()).filter((r) => r.status === "spam")).toHaveLength(CONTACT_SPAM_PER_HOUR);
+  });
+
+  it("takes each form token once: a second send of it is form_expired, a fresh token goes", async () => {
+    const once = await form();
+    expect(await submit(once)).toMatchObject({ status: "stored" });
+    expect(await codeOf(submit(once))).toBe("form_expired");
+    // Not even from another address, or as spam.
+    expect(await codeOf(submit(once, { ip: "198.51.100.40" }))).toBe("form_expired");
+    expect(await submit({ ...once, [CONTACT_HONEYPOT_FIELD]: "x" })).toEqual({ status: "dropped", reason: "honeypot" });
+    expect(await submit(await form())).toMatchObject({ status: "stored" });
+    expect(await rows()).toHaveLength(2);
+    expect(notifyContactMessage).toHaveBeenCalledTimes(2);
+    // Two posts of one token at once: exactly one is stored.
+    const raced = await form();
+    const results = await Promise.allSettled([submit(raced, { ip: "198.51.100.41" }), submit(raced, { ip: "198.51.100.42" })]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await rows()).toHaveLength(3);
+  });
+
+  it("leaves a token unspent when the message is refused, so a retry can use it", async () => {
+    await seed(CONTACT_PER_HOUR, { ipHash: await hashOf(IP, NOW) });
+    const blocked = await form();
+    expect(await codeOf(submit(blocked))).toBe("rate_limited");
+    expect(await codeOf(submit(await form({ email: "nope" })))).toBe("validation_error");
+    expect(await submit(blocked, { ip: "198.51.100.50" })).toMatchObject({ status: "stored" });
+  });
+
+  it("drops a form sent within 3 s of its token, and refuses a missing, forged or two-hour-old one", async () => {
     const fresh = await issueContactFormToken(NOW.getTime() - 1000);
     expect(await submit(await form({ formToken: fresh }))).toEqual({ status: "dropped", reason: "too_fast" });
 
     expect(await codeOf(submit(await form({ formToken: undefined })))).toBe("form_expired");
     const real = await issueContactFormToken(NOW.getTime() - 10_000);
     expect(await codeOf(submit(await form({ formToken: `${real.slice(0, -2)}xx` })))).toBe("form_expired");
-    const old = await issueContactFormToken(NOW.getTime() - 8 * DAY);
+    const old = await issueContactFormToken(NOW.getTime() - FORM_TOKEN_TTL_MS - 1);
     expect(await codeOf(submit(await form({ formToken: old })))).toBe("form_expired");
     // A token signed with another secret (the key was rotated) is refused too.
     vi.stubEnv("CONTACT_FORM_SECRET", "a-different-secret-0123456789");
@@ -202,15 +261,16 @@ describe("submitContactMessage", () => {
     expect(await rows()).toHaveLength(0);
   });
 
-  it(`takes ${CONTACT_PER_HOUR} an hour per sender; another sender isn't affected; an IPv6 sender is its /64`, async () => {
+  it(`takes ${CONTACT_PER_HOUR} an hour per sender; another sender isn't affected; an IPv6 sender is its /48`, async () => {
     for (let i = 0; i < CONTACT_PER_HOUR; i++) await submit(await form());
     const refused = submit(await form());
     await expect(refused).rejects.toMatchObject({ status: 429, code: "rate_limited" });
     expect(await submit(await form(), { ip: "198.51.100.20" })).toMatchObject({ status: "stored" });
 
-    for (let i = 0; i < CONTACT_PER_HOUR; i++) await submit(await form(), { ip: `2001:db8:1:2::${i + 1}` });
-    expect(await codeOf(submit(await form(), { ip: "2001:db8:1:2:ffff:ffff:ffff:ffff" }))).toBe("rate_limited");
-    expect(await submit(await form(), { ip: "2001:db8:1:3::1" })).toMatchObject({ status: "stored" });
+    // Rotating through /64s inside one /48 is still one sender.
+    for (let i = 0; i < CONTACT_PER_HOUR; i++) await submit(await form(), { ip: `2001:db8:1:${i + 1}::1` });
+    expect(await codeOf(submit(await form(), { ip: "2001:db8:1:ffff:ffff:ffff:ffff:ffff" }))).toBe("rate_limited");
+    expect(await submit(await form(), { ip: "2001:db8:2::1" })).toMatchObject({ status: "stored" });
     expect(await rows()).toHaveLength(2 * CONTACT_PER_HOUR + 2);
     expect(notifyContactMessage).toHaveBeenCalledTimes(2 * CONTACT_PER_HOUR + 2);
   });
@@ -263,7 +323,7 @@ describe("/api/contact", () => {
     const res = await getContact();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(((await res.json()) as { token: string }).token).toMatch(/^v1\.\d+\./);
+    expect(((await res.json()) as { token: string }).token).toMatch(/^v2\.\d+\./);
   });
 
   it("stores a message and answers { ok: true }; signed out means no account", async () => {
@@ -282,14 +342,46 @@ describe("/api/contact", () => {
     expect(vi.mocked(notifyContactMessage).mock.calls[0]![0]).toMatchObject({ signedIn: true });
   });
 
-  it("answers a honeypot or a too-fast form exactly like a stored one, and stores neither", async () => {
-    const trap = await post(await live({ website: "http://spam.example" }));
+  it("answers a honeypot or a too-fast form exactly like a stored one; only the honeypot's is kept, as spam", async () => {
+    const trap = await post(await live({ [CONTACT_HONEYPOT_FIELD]: "http://spam.example" }));
     expect(trap.status).toBe(200);
     expect(await trap.json()).toEqual({ ok: true });
     const fast = await post(await live({ formToken: await issueContactFormToken() }));
     expect(await fast.json()).toEqual({ ok: true });
-    expect(await rows()).toHaveLength(0);
+    expect((await rows()).map((r) => r.status)).toEqual(["spam"]);
     expect(notifyContactMessage).not.toHaveBeenCalled();
+  });
+
+  it("answers a reused token form_expired, which the page answers with a fresh token", async () => {
+    const body = await live();
+    expect((await post(body)).status).toBe(200);
+    const again = await post(body);
+    expect(again.status).toBe(400);
+    expect(await again.json()).toMatchObject({ code: "form_expired" });
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("reads at most the cap of a chunked body that declares no length", async () => {
+    const chunk = new TextEncoder().encode("x".repeat(16 * 1024));
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        if (pulled > 64) controller.close(); // a megabyte, if it read it all
+        else controller.enqueue(chunk);
+      },
+    });
+    const res = await postContact(
+      new Request("http://localhost/api/contact", {
+        method: "POST",
+        headers,
+        body: stream,
+        duplex: "half",
+      } as RequestInit) as NextRequest,
+    );
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ code: "payload_too_large" });
+    expect(pulled).toBeLessThan(10);
   });
 
   it("refuses cross-site, unreadable, oversized, invalid and tokenless posts with { error, code }", async () => {
@@ -414,6 +506,21 @@ describe("the admin's contact inbox", () => {
 });
 
 describe("retention", () => {
+  it("forgets spent form-token ids once their tokens have expired", async () => {
+    const used = await form();
+    await submit(used);
+    const spent = () => db().select().from(opsAlertLog).where(like(opsAlertLog.key, "contact-form:%"));
+    expect((await spent()).map((r) => r.key)).toEqual([`contact-form:${formTokenId(used.formToken)}`]);
+    // Still needed while the token could be sent again…
+    await purgeOldContactMessages(new Date(NOW.getTime() + FORM_TOKEN_TTL_MS - 60_000));
+    expect(await spent()).toHaveLength(1);
+    // …and gone once it couldn't. Alert keys are never touched.
+    await db().insert(opsAlertLog).values({ key: "error:test.kept", lastSentAt: new Date(NOW.getTime() - 30 * DAY) });
+    await purgeOldContactMessages(new Date(NOW.getTime() + FORM_TOKEN_TTL_MS + 2 * 60_000));
+    expect(await spent()).toHaveLength(0);
+    expect((await db().select().from(opsAlertLog)).map((r) => r.key)).toEqual(["error:test.kept"]);
+  });
+
   it("deletes contact messages after 730 days and clears sender hashes after 2", async () => {
     const ago = (days: number) => new Date(NOW.getTime() - days * DAY);
     await seed(1, { subject: "ancient", ipHash: "h1", createdAt: ago(731) });

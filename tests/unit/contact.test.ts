@@ -18,6 +18,7 @@ import {
 import {
   FORM_TOKEN_TTL_MS,
   checkFormToken,
+  formTokenId,
   hashSender,
   senderIp,
   senderKey,
@@ -169,24 +170,39 @@ describe("form token", () => {
   const key = "unit-test-secret-0123456789";
   const t0 = Date.UTC(2026, 10, 29, 12, 0, 0);
 
-  it("is ok from 3 seconds to a week after it was handed out", async () => {
+  it("is ok from 3 seconds to two hours after it was handed out", async () => {
     const token = await signFormToken(key, t0);
-    expect(token).toMatch(/^v1\.\d+\.[A-Za-z0-9_-]{43}$/);
+    expect(token).toMatch(/^v2\.\d+\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/);
+    expect(FORM_TOKEN_TTL_MS).toBe(2 * 3_600_000);
     expect(await checkFormToken(key, token, t0 + 2999)).toBe("too_fast");
     expect(await checkFormToken(key, token, t0 + 3000)).toBe("ok");
     expect(await checkFormToken(key, token, t0 + FORM_TOKEN_TTL_MS)).toBe("ok");
     expect(await checkFormToken(key, token, t0 + FORM_TOKEN_TTL_MS + 1)).toBe("expired");
   });
 
-  it("is invalid when forged, re-timed, signed with another key, from the future or not a token", async () => {
+  it("carries a signed single-use id: two tokens from the same moment differ", async () => {
+    const a = await signFormToken(key, t0);
+    const b = await signFormToken(key, t0);
+    expect(a).not.toBe(b);
+    expect(formTokenId(a)).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(formTokenId(a)).not.toBe(formTokenId(b));
+    expect(formTokenId(a)).toBe(a.split(".")[2]);
+    for (const bad of [undefined, 42, "", "v1.1795953600000.x", `v2.${t0}`]) expect(formTokenId(bad)).toBeNull();
+  });
+
+  it("is invalid when forged, re-timed, re-id'd, signed with another key, from the future or not a token", async () => {
     const token = await signFormToken(key, t0);
-    const [, at, sig] = token.split(".");
+    const [, at, id, sig] = token.split(".");
     const later = t0 + 10_000;
-    expect(await checkFormToken(key, `v1.${Number(at) - 60_000}.${sig}`, later)).toBe("invalid");
+    expect(await checkFormToken(key, `v2.${Number(at) - 60_000}.${id}.${sig}`, later)).toBe("invalid");
+    // The id is under the signature: a token can't be made "unused" by swapping it.
+    const otherId = formTokenId(await signFormToken(key, t0))!;
+    expect(await checkFormToken(key, `v2.${at}.${otherId}.${sig}`, later)).toBe("invalid");
     expect(await checkFormToken("another-secret-0123456789", token, later)).toBe("invalid");
     expect(await checkFormToken(key, `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`, later)).toBe("invalid");
     expect(await checkFormToken(key, await signFormToken(key, t0 + 120_000), t0)).toBe("invalid");
-    for (const bad of [undefined, null, 42, "", "v2.1.x", `v1.${at}`]) {
+    // The old format (no id) isn't accepted any more; the browser fetches a new one.
+    for (const bad of [undefined, null, 42, "", "v2.1.x", `v2.${at}`, `v1.${at}.${sig}`]) {
       expect(await checkFormToken(key, bad, later)).toBe("invalid");
     }
   });
@@ -199,14 +215,17 @@ describe("sender key and hash", () => {
     expect(senderIp(new Headers())).toBeNull();
   });
 
-  it("counts IPv4 by address and IPv6 by /64", () => {
+  it("counts IPv4 by address and IPv6 by /48", () => {
     expect(senderKey("203.0.113.9")).toBe("203.0.113.9");
     expect(senderKey("::ffff:203.0.113.9")).toBe("203.0.113.9");
-    expect(senderKey("2001:db8:abcd:12:1::5")).toBe("2001:db8:abcd:12::/64");
-    expect(senderKey("2001:0DB8:ABCD:0012:ffff:ffff:ffff:ffff")).toBe("2001:db8:abcd:12::/64");
-    expect(senderKey("[2001:db8::1]")).toBe("2001:db8:0:0::/64");
-    expect(senderKey("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
-    expect(senderKey("2001:db8::1:2:3.4.5.6")).toBe("2001:db8:0:0::/64");
+    expect(senderKey("2001:db8:abcd:12:1::5")).toBe("2001:db8:abcd::/48");
+    expect(senderKey("2001:0DB8:ABCD:0012:ffff:ffff:ffff:ffff")).toBe("2001:db8:abcd::/48");
+    // Every /64 inside one /48 is one sender.
+    expect(senderKey("2001:db8:abcd:ffff::1")).toBe(senderKey("2001:db8:abcd:1::1"));
+    expect(senderKey("2001:db8:abce::1")).not.toBe(senderKey("2001:db8:abcd::1"));
+    expect(senderKey("[2001:db8::1]")).toBe("2001:db8:0::/48");
+    expect(senderKey("fe80::1%eth0")).toBe("fe80:0:0::/48");
+    expect(senderKey("2001:db8::1:2:3.4.5.6")).toBe("2001:db8:0::/48");
     expect(senderKey(null)).toBe("unknown");
     expect(senderKey("not an ip")).toBe("not an ip");
   });

@@ -24,7 +24,7 @@ import { requireWorkspaceRole } from "@/lib/workspaces";
 import { notTrashed } from "@/lib/trash-scope";
 import { findUserById } from "@/lib/directory";
 import { sendEmail } from "@/lib/email";
-import { deleteObjects, keyFromPublicUrl } from "@/lib/r2";
+import { deleteObjects, deleteObjectsUnderPrefix, keyFromPublicUrl } from "@/lib/r2";
 import { collectProfileObjectKeys } from "./storage-keys";
 import { collectFeedbackObjectKeys } from "./feedback";
 import { forgetContactSender } from "./contact";
@@ -369,6 +369,11 @@ export async function deleteAccount(userId: string, confirm: string): Promise<vo
   // would otherwise have already announced a deletion that did not happen.
   const objects = doomedKeys.keys.filter((k): k is string => Boolean(k));
   await deleteObjects(objects);
+  // Then whatever is still under the person's feedback folder: a screenshot
+  // whose row was never written (the upload landed, the insert didn't, and the
+  // clean-up delete failed) has no key above to find it by. Listed after the
+  // sweep, so it's only what that left behind.
+  const orphans = await deleteObjectsUnderPrefix(`feedback/${userId}/`);
   // Plans that weren't running are cancelled now that the account is gone.
   finishBillingAfterAccountDeletion(stopping);
   // `objects`, not the raw array: every row contributes a thumbnail slot whether
@@ -379,12 +384,12 @@ export async function deleteAccount(userId: string, confirm: string): Promise<vo
   // successful sweep off a failed one is exactly the mistake to prevent; the
   // `r2.delete_stranded` warning is what reports the failures.
   logger.info(
-    `Account deleted, removing ${doomedKeys.workspaces} owned workspace(s) and submitting ${objects.length} stored object(s) for deletion`,
+    `Account deleted, removing ${doomedKeys.workspaces} owned workspace(s) and submitting ${objects.length + orphans} stored object(s) for deletion`,
     {
       event: "account.deleted",
       userId,
       workspaces: doomedKeys.workspaces,
-      objects: objects.length,
+      objects: objects.length + orphans,
     },
   );
 }

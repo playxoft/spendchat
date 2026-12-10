@@ -13,7 +13,7 @@ import {
   type PlanGrantSource,
 } from "@/db/schema";
 import { assertAdmin } from "@/lib/admin";
-import { likePattern, parseAdminQuery, publicAuditDetails } from "@/lib/admin-monitor-rules";
+import { isUuid, likePattern, parseAdminQuery, publicAuditDetails } from "@/lib/admin-monitor-rules";
 import { parseOrThrow } from "@/lib/api-response";
 import { LIVE_STATUSES, grantIsActive } from "@/lib/billing-rules";
 import { requireBillingConfig } from "@/lib/billing-config";
@@ -237,10 +237,15 @@ export async function searchAccounts(admin: Admin, query: string): Promise<Admin
   }));
 }
 
-/** One workspace's grants, newest first — for its page in `/admin/workspaces`. */
+/**
+ * One workspace's grants, newest first — for its page in `/admin/workspaces`.
+ * An id is checked the way that page and `getWorkspaceDetail` check it
+ * (`isUuid`), and one that isn't an id is a 404, as an unknown workspace is.
+ */
 export async function listWorkspaceGrants(admin: Admin, workspaceId: string): Promise<AdminGrant[]> {
   assertAdmin(admin);
-  const id = parseOrThrow(uuidSchema, workspaceId);
+  if (typeof workspaceId !== "string" || !isUuid(workspaceId)) throw notFound("Workspace not found");
+  const id = workspaceId.toLowerCase();
   const rows = await getDb()
     .select()
     .from(planGrants)

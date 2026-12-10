@@ -19,7 +19,7 @@ import { checkAppealToken, isAppealTokenShape, type AppealTokenClaims } from "@/
 import { ApiError, conflict, notFound } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { audit } from "@/services/admin";
-import { applyToFirebase, clearBan, type FirebaseBanState } from "@/services/admin-bans";
+import { clearBan, settleFirebase, type FirebaseBanState } from "@/services/admin-bans";
 import {
   appealSecret,
   assertNoticeFits,
@@ -27,7 +27,7 @@ import {
   emailsOf,
   noticeInputSchema,
   recordNotice,
-  type NoticeEmailStatus,
+  type NoticeDelivery,
 } from "@/services/account-notices";
 import { notifyAppealReceived } from "@/services/ops-alerts";
 
@@ -48,8 +48,11 @@ import { notifyAppealReceived } from "@/services/ops-alerts";
  * the suspension, restore the account, or restore it with a warning (the
  * reply carries the warning). Restoring goes through `clearBan`, the same
  * path as an unban from the user page, in the same transaction as the reply;
- * Firebase is re-enabled after commit. All audited (`appeal.reply`, and
- * `user.unban` for a restore).
+ * Firebase is re-enabled after commit (`settleFirebase`, which follows any
+ * change another admin made meanwhile). All audited (`appeal.reply`, and
+ * `user.unban` for a restore). Lock order is the account row, then the
+ * appeal — the same as an unban (`clearBan` closes the account's appeals
+ * under the account's lock) — so the two can't deadlock.
  *
  * What the admin sees follows the console's privacy contract
  * (`admin-monitor.ts`): the account by id, email and name. The appeal text
@@ -441,9 +444,11 @@ export type ReplyToAppealInput = {
 export type AppealReplyResult = {
   resolution: AppealResolution;
   /** How the reply's email went. */
-  notice: NoticeEmailStatus;
+  notice: NoticeDelivery;
   /** Firebase after a restore; `unchanged` when nothing was lifted. */
   firebase: FirebaseBanState | "unchanged";
+  /** Another admin changed the ban while the restore reached Firebase (see `settleFirebase`). */
+  concurrentChange: boolean;
 };
 
 const replySchema = z.object({
@@ -462,23 +467,33 @@ export async function replyToAppeal(admin: Admin, input: unknown): Promise<Appea
   const { appealId, resolution, notice } = parseOrThrow(replySchema, input);
   assertNoticeFits(notice, "appeal_reply", (t) => t.outcome === resolution);
 
+  // Whose appeal it is, read without a lock: the account row is locked first, below.
+  const [owner] = await getDb()
+    .select({ userId: accountAppeals.userId })
+    .from(accountAppeals)
+    .where(eq(accountAppeals.id, appealId))
+    .limit(1);
+  if (!owner) throw notFound("No appeal with that id");
+
   const done = await getDb().transaction(async (tx) => {
+    // The account first, then the appeal — `unbanUser` → `clearBan` locks in the same order.
+    const [account] = await tx
+      .select({ firebaseUid: users.firebaseUid, bannedAt: users.bannedAt, banGround: users.banGround })
+      .from(users)
+      .where(eq(users.id, owner.userId))
+      .limit(1)
+      .for("update");
+    if (!account) throw notFound("No appeal with that id");
+
+    // Re-checked under its lock: it may have been answered, or closed by an unban, meanwhile.
     const [appeal] = await tx
       .select({ userId: accountAppeals.userId, status: accountAppeals.status })
       .from(accountAppeals)
       .where(eq(accountAppeals.id, appealId))
       .limit(1)
       .for("update");
-    if (!appeal) throw notFound("No appeal with that id");
+    if (!appeal || appeal.userId !== owner.userId) throw notFound("No appeal with that id");
     if (appeal.status !== "open") throw conflict("This appeal has already been answered.");
-
-    const [account] = await tx
-      .select({ firebaseUid: users.firebaseUid, bannedAt: users.bannedAt, banGround: users.banGround })
-      .from(users)
-      .where(eq(users.id, appeal.userId))
-      .limit(1)
-      .for("update");
-    if (!account) throw notFound("No appeal with that id");
     if (resolution === "upheld" && !account.bannedAt) {
       throw conflict("This account isn't suspended any more, so there's no suspension to keep.");
     }
@@ -510,7 +525,12 @@ export async function replyToAppeal(admin: Admin, input: unknown): Promise<Appea
     return { userId: appeal.userId, firebaseUid: account.firebaseUid, noticeId, lift };
   });
 
-  const firebase = done.lift ? await applyToFirebase(done.userId, done.firebaseUid, false) : "unchanged";
+  const settled = done.lift ? await settleFirebase(admin, done.userId, done.firebaseUid, false) : null;
   const sent = await deliverNotice(done.noticeId);
-  return { resolution, notice: sent, firebase };
+  return {
+    resolution,
+    notice: sent,
+    firebase: settled?.state ?? "unchanged",
+    concurrentChange: settled?.concurrentChange ?? false,
+  };
 }

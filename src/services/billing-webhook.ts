@@ -27,7 +27,6 @@ import {
   failedPaymentHold,
   isFailingStatus,
   isLiveStatus,
-  workspacePlanFor,
   type CancelWanted,
 } from "@/lib/billing-rules";
 import {
@@ -47,7 +46,7 @@ import { TOPUP } from "@/lib/plans";
 import { verifyStandardWebhook } from "@/lib/webhook-signature";
 import { cancelLater, trialLedgerKey } from "@/services/billing";
 import { notifyPaymentReceived, notifyTrialStarted } from "@/services/ops-alerts";
-import { lockWorkspaceBilling, planWithGrants, settleWorkspacePlan } from "@/services/workspace-plan";
+import { lockWorkspaceBilling, settleWorkspacePlan } from "@/services/workspace-plan";
 
 /**
  * The payment provider's webhooks — **the only place a workspace's plan
@@ -701,17 +700,19 @@ async function recordTrial(tx: Tx, row: WorkspaceSubscription): Promise<void> {
 }
 
 /**
- * Bring the workspace row in line with its live subscription: the plan (Free
- * without an entitled one — limits gate adding only, nothing is deleted), and
- * the payment hold of B3 — set when the renewal finally fails (`on_hold`),
- * lifted once it's paid or the plan has ended. A dispute hold is left alone:
- * only the dispute's outcome lifts it.
+ * Bring the workspace row in line with its live subscription: the plan —
+ * through `settleWorkspacePlan`, the one writer of `workspaces.plan` (what it
+ * pays for lifted by anything it was given; Free with neither — limits gate
+ * adding only, nothing is deleted) — and the payment hold of B3: set when the
+ * renewal finally fails (`on_hold`), lifted once it's paid or the plan has
+ * ended. A dispute hold is left alone: only the dispute's outcome lifts it.
+ * Every caller holds the workspace's billing lock, as `settleWorkspacePlan`
+ * requires.
  */
 async function settleWorkspace(ctx: Ctx, workspaceId: string): Promise<void> {
   const { tx, eventAt } = ctx;
   const [ws] = await tx
     .select({
-      plan: workspaces.plan,
       billingHold: workspaces.billingHold,
       paymentGraceUsedAt: workspaces.paymentGraceUsedAt,
     })
@@ -725,8 +726,11 @@ async function settleWorkspace(ctx: Ctx, workspaceId: string): Promise<void> {
     });
     return;
   }
+  // Logs the change itself (`plan.settled`).
+  await settleWorkspacePlan(tx, workspaceId);
+
   const [live] = await tx
-    .select({ status: workspaceSubscriptions.status, plan: workspaceSubscriptions.plan })
+    .select({ status: workspaceSubscriptions.status })
     .from(workspaceSubscriptions)
     .where(
       and(
@@ -736,11 +740,8 @@ async function settleWorkspace(ctx: Ctx, workspaceId: string): Promise<void> {
       ),
     )
     .limit(1);
-  // What it pays for, lifted by anything it was given (an admin grant, a promo code).
-  const plan = await planWithGrants(tx, workspaceId, workspacePlanFor(live ?? null));
 
-  const patch: Partial<typeof workspaces.$inferInsert> = {};
-  if (plan !== ws.plan) patch.plan = plan;
+  const patch: Partial<Pick<typeof workspaces.$inferInsert, "billingHold" | "billingHoldFrom" | "paymentGraceUsedAt">> = {};
   if (live?.status === "on_hold") {
     if (!ws.billingHold) {
       const { holdFrom, graceGranted } = failedPaymentHold(eventAt, ws.paymentGraceUsedAt);
@@ -764,14 +765,6 @@ async function settleWorkspace(ctx: Ctx, workspaceId: string): Promise<void> {
     .update(workspaces)
     .set({ ...patch, updatedAt: new Date() })
     .where(eq(workspaces.id, workspaceId));
-  if (patch.plan) {
-    logger.info(`Workspace plan changed from ${ws.plan} to ${patch.plan}`, {
-      event: "billing.plan_changed",
-      eventId: ctx.eventId,
-      from: ws.plan,
-      to: patch.plan,
-    });
-  }
 }
 
 // ── Payments ───────────────────────────────────────────────────────────────

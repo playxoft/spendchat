@@ -1,11 +1,19 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { opsAlertLog, users } from "@/db/schema";
+import { contactMessages, opsAlertLog, users } from "@/db/schema";
 import { settleDeferred } from "@/lib/defer";
 import { logger } from "@/lib/logger";
 import * as billing from "@/services/billing";
 import { submitFeedback } from "@/services/feedback";
-import { ISSUE_WINDOW_SECONDS, LOCAL_HOLD_MS, claimOpsAlert, resetOpsAlertHolds } from "@/services/ops-alerts";
+import {
+  CONTACT_ALERTS_PER_HOUR,
+  ISSUE_WINDOW_SECONDS,
+  LOCAL_HOLD_MS,
+  claimOpsAlert,
+  notifyContactMessage,
+  opsIssueKey,
+  resetOpsAlertHolds,
+} from "@/services/ops-alerts";
 import { confirmOnboardingCurrency } from "@/services/settings";
 import { PRODUCTS, configureBilling, deliver, latestSession, paymentData, subscriptionData, unconfigureBilling } from "./helpers/billing";
 import { bootstrapUser, registerUser, workspaceIdOf } from "./helpers/seed";
@@ -63,6 +71,8 @@ beforeEach(async () => {
   vi.stubEnv("APP_ORIGIN", "https://spendchat.app");
   vi.stubEnv("APP_ENV", "");
   await db().delete(opsAlertLog);
+  // `contact_messages` has no FK, so the shared reset doesn't reach it.
+  await db().delete(contactMessages);
   resetOpsAlertHolds();
 });
 
@@ -168,6 +178,32 @@ describe("the logger feeds errors and issues in", () => {
     expect((await db().select().from(opsAlertLog)).map((r) => r.key)).toEqual(["error:test.first"]);
   });
 
+  it("keys every API 500 and unhandled route error by its route, so one route can't hide another", async () => {
+    const token = "q3Zx9_LkP0vT7mWb2NcY8rJdH4sFa6Ge1UoIiKl5Q-E";
+    const id = "0195f3a2-2222-7000-8000-000000000002";
+    expect(opsIssueKey({ severity: "error", event: "api.error", path: "/api/v1/files/[id]" })).toBe(
+      "error:api.error:/api/v1/files/[id]",
+    );
+    expect(opsIssueKey({ severity: "error", event: "request.error", method: "get", path: `/share/${token}?x=1` })).toBe(
+      "error:request.error:GET /share/<token>",
+    );
+    // A real path's ids don't split one route into many keys.
+    expect(opsIssueKey({ severity: "error", event: "request.error", method: "GET", path: `/app/files/${id}` })).toBe(
+      "error:request.error:GET /app/files/:id",
+    );
+    // Other events keep their plain key; an action still wins.
+    expect(opsIssueKey({ severity: "error", event: "db.failed", path: "/x" })).toBe("error:db.failed");
+    expect(opsIssueKey({ severity: "error", event: "request.error", action: "createTransaction", path: "/x" })).toBe(
+      "error:request.error:createTransaction",
+    );
+
+    logger.error("API request failed in /api/v1/files/[id]: boom", { event: "api.error", path: "/api/v1/files/[id]" });
+    logger.error("API request failed in /api/v1/budgets: boom", { event: "api.error", path: "/api/v1/budgets" });
+    await settleUntil(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(sent().some((t) => t.includes("Where: /api/v1/files/[id]"))).toBe(true);
+    expect(sent().some((t) => t.includes("Where: /api/v1/budgets"))).toBe(true);
+  });
+
   it("does nothing at all without Telegram configured", async () => {
     vi.stubEnv("TELEGRAM_BOT_TOKEN", "");
     boom();
@@ -232,6 +268,59 @@ describe("wire-ins", () => {
     expect(text).toContain("From: p•••@e•••.com");
     expect(text).toContain(`Open: https://spendchat.app/admin/feedback?id=${id}`);
     for (const secret of ["priya@example.com", "Priya Raman", "salary", "token=abc"]) expect(text).not.toContain(secret);
+  });
+
+  describe("contact messages", () => {
+    const seedMessages = (n: number, status: "new" | "spam" = "new") =>
+      n === 0
+        ? Promise.resolve()
+        : db()
+            .insert(contactMessages)
+            .values(
+              Array.from({ length: n }, (_, i) => ({
+                name: "Sender",
+                email: `s${i}@example.com`,
+                subject: `Subject ${i}`,
+                message: "Long enough to be a message.",
+                status,
+                createdAt: new Date(Date.now() - 5 * 60_000),
+              })),
+            );
+    const alert = (id: string) =>
+      notifyContactMessage({ id, reason: "support", subject: "Help please", email: "kim@corp.io", signedIn: false });
+
+    it(`alerts the first ${CONTACT_ALERTS_PER_HOUR} of an hour one by one, then one summary an hour`, async () => {
+      // Spam-filed messages never count toward the budget.
+      await seedMessages(25, "spam");
+      await seedMessages(CONTACT_ALERTS_PER_HOUR);
+      alert("c-10");
+      await settleDeferred();
+      expect(sent()).toHaveLength(1);
+      expect(sent()[0]).toContain("📨 New Contact");
+
+      for (const id of ["c-11", "c-12", "c-13"]) {
+        await seedMessages(1);
+        alert(id);
+        await settleDeferred();
+      }
+      expect(sent()).toHaveLength(2);
+      expect(sent()[1]).toContain("📨 Many Contact Messages");
+      expect(sent()[1]).toContain(`Last hour: ${CONTACT_ALERTS_PER_HOUR + 1} messages`);
+      expect(sent()[1]).toContain("Open: https://spendchat.app/admin/contact");
+      expect(sent()[1]).not.toContain("Help please");
+      expect((await rowOf("contact:burst"))!.suppressed).toBe(2);
+
+      // An hour on, the next one is a summary again, with what it stood in for.
+      await db()
+        .update(opsAlertLog)
+        .set({ lastSentAt: new Date(Date.now() - 61 * 60_000) })
+        .where(eq(opsAlertLog.key, "contact:burst"));
+      await seedMessages(1);
+      alert("c-14");
+      await settleDeferred();
+      expect(sent()).toHaveLength(3);
+      expect(sent()[2]).toContain("Not alerted: 2 more since the last summary");
+    });
   });
 
   describe("billing webhook", () => {

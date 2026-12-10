@@ -9,10 +9,11 @@ import {
   hasVerifiedEmail,
   refreshFirebaseIdToken,
   verifyFirebaseIdToken,
+  type FirebaseTokenClaims,
 } from "@/lib/firebase-verify";
 import { resolveUser } from "@/lib/identity";
-import { isAccountSuspended } from "@/lib/errors";
-import { SUSPENDED_PATH } from "@/lib/auth-errors";
+import { ApiError, isAccountSuspended } from "@/lib/errors";
+import { FIREBASE_USER_DISABLED_CODE, SUSPENDED_PATH } from "@/lib/auth-errors";
 import { logger } from "@/lib/logger";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/session-cookie";
 import { detectSettingsDefaults } from "./geo.server";
@@ -40,18 +41,29 @@ export type SessionUser = {
 
 /**
  * What the browser's session cookies amount to: a signed-in user, an account a
- * site admin has suspended (`users.banned_at` — `resolveUser` refuses it), or
- * no session at all. `getCurrentUser` folds the middle case into null;
- * `requireUser` tells it apart, so a suspended person lands on `/suspended`
- * instead of a sign-in form that can't let them in.
+ * site admin has suspended (`users.banned_at` — `resolveUser` refuses it — or
+ * a Firebase login the ban disabled), or no session at all. `getCurrentUser`
+ * folds the middle case into null; `requireUser` tells it apart, so a
+ * suspended person lands on `/suspended` instead of a sign-in form that can't
+ * let them in.
  */
 export type SessionState =
   | { status: "active"; user: SessionUser }
-  | { status: "suspended" }
+  | {
+      status: "suspended";
+      /**
+       * Whose session it was (a verified token's uid and verified email), so
+       * `/suspended` can show them their own ground — null when the server
+       * couldn't tell. Nothing to authorise with.
+       */
+      account: { firebaseUid: string; email: string | null } | null;
+    }
   | { status: "none" };
 
 const NO_SESSION: SessionState = { status: "none" };
-const SUSPENDED: SessionState = { status: "suspended" };
+
+/** The session cookie lives 30 days; an expired token in it is read (for `/suspended` only) up to that age. */
+const EXPIRED_SESSION_GRACE_SECONDS = 31 * 86_400;
 
 /**
  * The session state, deduped per request with React `cache()` so the (app)
@@ -71,34 +83,43 @@ const SUSPENDED: SessionState = { status: "suspended" };
  *
  * A suspended account stops here: it never falls through to the refresh
  * token, which would only resolve the same banned account again (and spend a
- * call to Google doing it).
+ * call to Google doing it). And when the refresh is refused because the ban
+ * disabled the Firebase login (`USER_DISABLED`), that's suspended too, not
+ * signed out — whose session it was is then read from the expired token
+ * still in the cookie.
  */
 export const getSessionState = cache(async (): Promise<SessionState> => {
   const store = await cookies();
 
   const token = store.get(SESSION_COOKIE)?.value;
   if (token) {
+    let claims: FirebaseTokenClaims | null = null;
     try {
-      const claims = await verifyFirebaseIdToken(token);
+      claims = await verifyFirebaseIdToken(token);
       // Same verified-email gate as the session route / API — a cookie minted
       // before verification (or with the claim missing) must not grant access.
       if (!hasVerifiedEmail(claims)) return NO_SESSION;
       return { status: "active", user: await resolveUser(claims) };
     } catch (err) {
-      if (isAccountSuspended(err)) return suspended();
+      if (isAccountSuspended(err)) return suspended(claims);
       // Expired/invalid ID token — fall through to the refresh token below.
     }
   }
 
   const refresh = store.get(REFRESH_COOKIE)?.value;
   if (refresh) {
+    let claims: FirebaseTokenClaims | null = null;
     try {
       const fresh = await refreshFirebaseIdToken(refresh);
-      const claims = await verifyFirebaseIdToken(fresh.idToken);
+      claims = await verifyFirebaseIdToken(fresh.idToken);
       if (!hasVerifiedEmail(claims)) return NO_SESSION;
       return { status: "active", user: await resolveUser(claims) };
     } catch (err) {
-      return isAccountSuspended(err) ? suspended() : NO_SESSION;
+      if (isAccountSuspended(err)) return suspended(claims);
+      if (err instanceof ApiError && err.code === FIREBASE_USER_DISABLED_CODE) {
+        return suspended(token ? await expiredSessionClaims(token) : null);
+      }
+      return NO_SESSION;
     }
   }
 
@@ -106,9 +127,22 @@ export const getSessionState = cache(async (): Promise<SessionState> => {
 });
 
 /** Expected, not an error: the person was banned and is still holding a cookie. */
-function suspended(): SessionState {
+function suspended(claims: FirebaseTokenClaims | null): SessionState {
   logger.info("A suspended account's web session was refused", { event: "auth.suspended" });
-  return SUSPENDED;
+  const account =
+    claims && hasVerifiedEmail(claims)
+      ? { firebaseUid: claims.sub, email: typeof claims.email === "string" ? claims.email : null }
+      : null;
+  return { status: "suspended", account };
+}
+
+/** The claims of the session cookie's expired (but Google-signed) token, or null. */
+async function expiredSessionClaims(token: string): Promise<FirebaseTokenClaims | null> {
+  try {
+    return await verifyFirebaseIdToken(token, { expiredGraceSeconds: EXPIRED_SESSION_GRACE_SECONDS });
+  } catch {
+    return null;
+  }
 }
 
 /**

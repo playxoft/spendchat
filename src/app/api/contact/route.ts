@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/errors";
 import { setLogContext } from "@/lib/log-context";
 import { describeError, logger } from "@/lib/logger";
 import { rateLimitedResponse } from "@/lib/rate-limit";
+import { readBodyCapped } from "@/lib/read-body";
 import { withRequestContext } from "@/lib/request-context";
 import { issueContactFormToken, submitContactMessage } from "@/services/contact";
 
@@ -47,12 +48,14 @@ function isCrossSite(request: NextRequest): boolean {
  * GET — `{ token }`: a signed form token for the page to send back. The page
  * is static, so it fetches one when the form mounts.
  *
- * POST — JSON `{ name, email, company?, reason, subject, message, website,
- * formToken }` (`website` is the honeypot and must be empty). 200 `{ ok: true }`
- * — also for a message the spam guards dropped, so a bot can't tell; otherwise
- * `{ error, code?, fields? }`: 400 a bad field (`validation_error`, with
- * `fields`) or a missing/forged token (`form_expired` — fetch a new one), 403
- * cross-site, 413 too large, 429 over a cap (`rate_limited`).
+ * POST — JSON `{ name, email, company?, reason, subject, message, <honeypot>,
+ * formToken }` (the honeypot is `CONTACT_HONEYPOT_FIELD` and must be empty).
+ * 200 `{ ok: true }` — also for a message the spam guards dropped or filed as
+ * spam, so a bot can't tell; otherwise `{ error, code?, fields? }`: 400 a bad
+ * field (`validation_error`, with `fields`) or a missing, forged, expired or
+ * already-used token (`form_expired` — fetch a new one; a token is good for
+ * one message), 403 cross-site, 413 too large (the body is read with a hard
+ * cap, whatever `Content-Length` says), 429 over a cap (`rate_limited`).
  */
 export async function GET(): Promise<Response> {
   return json({ token: await issueContactFormToken() });
@@ -62,13 +65,13 @@ export async function POST(request: NextRequest): Promise<Response> {
   return withRequestContext("web", async () => {
     if (isCrossSite(request)) return json({ error: "Cross-site request rejected", code: "forbidden" }, 403);
 
-    const declared = Number(request.headers.get("content-length") ?? "0");
-    if (declared > MAX_BODY_BYTES) return tooLarge();
+    // A hard cap on the bytes read, whatever `Content-Length` says (or doesn't).
+    const body = await readBodyCapped(request, MAX_BODY_BYTES);
+    if (!body.ok && body.reason === "too_large") return tooLarge();
     let input: unknown;
     try {
-      const text = await request.text();
-      if (text.length > MAX_BODY_BYTES) return tooLarge();
-      input = JSON.parse(text);
+      if (!body.ok) throw new Error("unreadable");
+      input = JSON.parse(body.text);
     } catch {
       return json({ error: "That request couldn't be read.", code: "bad_request" }, 400);
     }

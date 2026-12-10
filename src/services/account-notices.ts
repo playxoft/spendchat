@@ -1,6 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { and, desc, eq, gte, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { accountNotices, users } from "@/db/schema";
@@ -21,10 +20,8 @@ import { signAppealToken } from "@/lib/appeal-token";
 import { redactEmail, sendEmail } from "@/lib/email";
 import { accountNoticeEmail, siteUrl } from "@/lib/email-templates";
 import { validationError } from "@/lib/errors";
-import { hasVerifiedEmail, verifyFirebaseIdToken } from "@/lib/firebase-verify";
 import { describeError, logger } from "@/lib/logger";
 import { siteConfig } from "@/lib/site";
-import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 /**
  * Recording and emailing the notices a site admin sends about an account
@@ -42,7 +39,9 @@ import { SESSION_COOKIE } from "@/lib/session-cookie";
  * `email_status`: `sent` once it's handed to the mail service (delivery
  * itself is fire-and-forget in `lib/email.ts`; a bounce shows in the logs as
  * `email.failed`), `skipped` when the account has no address or mail isn't
- * set up here, `failed` when building or queueing it threw.
+ * set up here, `failed` when building or queueing it threw. The admin who
+ * sent it is told which (`NoticeDelivery` — `skipped` split into its two
+ * reasons), and a notice that wasn't emailed is still on the record.
  *
  * Sent to the account's own address, from the usual sender, with replies
  * going to support. Not counted against any email quota: like the welcome
@@ -54,7 +53,20 @@ type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Admin = { id: string; email: string | null };
 
+/** A notice's `email_status` as stored. */
 export type NoticeEmailStatus = "sent" | "failed" | "skipped";
+
+/**
+ * How sending one notice went, as the admin is told: handed to the mail
+ * service, not emailed because the account has no address (`no_address`) or
+ * mail isn't set up on this server (`mail_off`) — both stored as `skipped` —
+ * or `failed`. The notice is recorded in every case.
+ */
+export type NoticeDelivery = "sent" | "failed" | "no_address" | "mail_off";
+
+function storedStatus(delivery: NoticeDelivery): NoticeEmailStatus {
+  return delivery === "sent" || delivery === "failed" ? delivery : "skipped";
+}
 
 /** What the admin's composer sends: a template's key (or none) and the words as edited. */
 export type NoticeInput = { templateKey: string | null; subject: string; body: string };
@@ -183,9 +195,9 @@ function mailConfigured(): boolean {
  * announces has committed. Never throws: whatever goes wrong is `failed` on
  * the row (and a warning in the logs), and the decision stands.
  */
-export async function deliverNotice(noticeId: string): Promise<NoticeEmailStatus> {
+export async function deliverNotice(noticeId: string): Promise<NoticeDelivery> {
   const db = getDb();
-  let status: NoticeEmailStatus;
+  let delivery: NoticeDelivery;
   try {
     const [row] = await db
       .select({
@@ -201,57 +213,63 @@ export async function deliverNotice(noticeId: string): Promise<NoticeEmailStatus
       .innerJoin(users, eq(users.id, accountNotices.userId))
       .where(eq(accountNotices.id, noticeId))
       .limit(1);
-    if (!row) return "skipped";
+    if (!row) {
+      logger.warn("An account notice couldn't be emailed because its record wasn't found", {
+        event: "account_notice.failed",
+        noticeId,
+      });
+      return "failed";
+    }
     if (!row.email || !mailConfigured()) {
+      delivery = row.email ? "mail_off" : "no_address";
       logger.warn(
         row.email
           ? "An account notice wasn't emailed because mail isn't set up on this server"
           : "An account notice wasn't emailed because the account has no email address",
-        { event: "account_notice.skipped", noticeId, targetUserId: row.userId, kind: row.kind },
+        { event: "account_notice.skipped", noticeId, targetUserId: row.userId, kind: row.kind, reason: delivery },
       );
-      return "skipped";
-    }
-
-    let link: string | null = null;
-    if (row.kind === "suspension") {
-      const secret = appealSecret();
-      if (secret) {
-        const expiresAt = new Date(row.createdAt.getTime() + APPEAL_WINDOW_DAYS * 86_400_000);
-        link = appealUrl(await signAppealToken(secret, { userId: row.userId, noticeId, expiresAt }));
+    } else {
+      let link: string | null = null;
+      if (row.kind === "suspension") {
+        const secret = appealSecret();
+        if (secret) {
+          const expiresAt = new Date(row.createdAt.getTime() + APPEAL_WINDOW_DAYS * 86_400_000);
+          link = appealUrl(await signAppealToken(secret, { userId: row.userId, noticeId, expiresAt }));
+        }
       }
+      const email = accountNoticeEmail({
+        kind: row.kind,
+        subject: row.subject,
+        body: row.body,
+        name: row.name,
+        appealUrl: link,
+        recipientEmail: row.email,
+      });
+      sendEmail({ to: row.email, replyTo: siteConfig.supportEmail, ...email });
+      logger.info(`Account notice (${row.kind}) queued for ${redactEmail(row.email)}`, {
+        event: "account_notice.queued",
+        noticeId,
+        targetUserId: row.userId,
+        kind: row.kind,
+      });
+      delivery = "sent";
     }
-    const email = accountNoticeEmail({
-      kind: row.kind,
-      subject: row.subject,
-      body: row.body,
-      name: row.name,
-      appealUrl: link,
-      recipientEmail: row.email,
-    });
-    sendEmail({ to: row.email, replyTo: siteConfig.supportEmail, ...email });
-    logger.info(`Account notice (${row.kind}) queued for ${redactEmail(row.email)}`, {
-      event: "account_notice.queued",
-      noticeId,
-      targetUserId: row.userId,
-      kind: row.kind,
-    });
-    status = "sent";
   } catch (err) {
     logger.warn(`An account notice couldn't be emailed: ${describeError(err)}`, {
       event: "account_notice.failed",
       noticeId,
     });
-    status = "failed";
+    delivery = "failed";
   }
   try {
-    await db.update(accountNotices).set({ emailStatus: status }).where(eq(accountNotices.id, noticeId));
+    await db.update(accountNotices).set({ emailStatus: storedStatus(delivery) }).where(eq(accountNotices.id, noticeId));
   } catch (err) {
     logger.warn(`Couldn't record how an account notice's email went: ${describeError(err)}`, {
       event: "account_notice.status_failed",
       noticeId,
     });
   }
-  return status;
+  return delivery;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -332,34 +350,64 @@ export async function getBanGround(admin: Admin, userId: string): Promise<BanGro
   return isBanGround(row?.ground) ? row.ground : null;
 }
 
+/** Who a suspended web session belongs to, from its verified token (`getSessionState`). */
+export type SuspendedSessionAccount = { firebaseUid: string; email: string | null };
+
+/** What `/suspended` may tell the person about their own suspension. */
+export type SuspensionShown = {
+  /** The ground they were told; null when not on file (or not suspended after all). */
+  ground: BanGround | null;
+  /** A suspension notice for the **current** ban was handed to the mail service. */
+  noticeEmailed: boolean;
+};
+
+const NOTHING_SHOWN: SuspensionShown = { ground: null, noticeEmailed: false };
+
 /**
- * The ground of the suspended account this browser's session cookie belongs
- * to, for `/suspended` — or null when there's no valid cookie (the session
- * route clears it when it refuses a suspended account) or no ground on file.
- * Called only once `getSessionState` has said "suspended", so the cookie is a
- * verified token for a banned account; nothing else is read or shown.
+ * The suspended account a session belongs to, for `/suspended`: its ground,
+ * and whether we've emailed a notice about this ban — so the page says "we've
+ * emailed you" only when we have, and points to /contact otherwise. Found the
+ * way `resolveUser` finds it (the Firebase uid, or the verified email a
+ * banned account keeps when a new login arrives for it). `account` is null
+ * when the server couldn't tell whose session it was; nothing else about the
+ * account is read or shown, and the private note never is.
  */
-export async function groundOfSuspendedSession(): Promise<BanGround | null> {
+export async function suspensionShownTo(account: SuspendedSessionAccount | null): Promise<SuspensionShown> {
+  if (!account) return NOTHING_SHOWN;
   try {
-    const token = (await cookies()).get(SESSION_COOKIE)?.value;
-    if (!token) return null;
-    const claims = await verifyFirebaseIdToken(token);
-    if (!hasVerifiedEmail(claims)) return null;
-    const email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : null;
-    const [row] = await getDb()
-      .select({ ground: users.banGround })
+    const db = getDb();
+    const email = account.email?.trim().toLowerCase() || null;
+    const [row] = await db
+      .select({ id: users.id, bannedAt: users.bannedAt, ground: users.banGround })
       .from(users)
       .where(
         and(
           isNotNull(users.bannedAt),
           email
-            ? or(eq(users.firebaseUid, claims.sub!), sql`lower(${users.email}) = ${email}`)
-            : eq(users.firebaseUid, claims.sub!),
+            ? or(eq(users.firebaseUid, account.firebaseUid), sql`lower(${users.email}) = ${email}`)
+            : eq(users.firebaseUid, account.firebaseUid),
         ),
       )
       .limit(1);
-    return isBanGround(row?.ground) ? row.ground : null;
-  } catch {
-    return null;
+    if (!row?.bannedAt) return NOTHING_SHOWN;
+    const [emailed] = await db
+      .select({ id: accountNotices.id })
+      .from(accountNotices)
+      .where(
+        and(
+          eq(accountNotices.userId, row.id),
+          eq(accountNotices.kind, "suspension"),
+          eq(accountNotices.emailStatus, "sent"),
+          // This ban's notices only: one from an earlier, lifted ban says nothing about this one.
+          gte(accountNotices.createdAt, row.bannedAt),
+        ),
+      )
+      .limit(1);
+    return { ground: isBanGround(row.ground) ? row.ground : null, noticeEmailed: Boolean(emailed) };
+  } catch (err) {
+    logger.warn(`Couldn't read the suspension shown on the suspended page: ${describeError(err)}`, {
+      event: "account_notice.suspended_page_failed",
+    });
+    return NOTHING_SHOWN;
   }
 }

@@ -16,6 +16,8 @@ import {
   feedbackErrorMessage,
   isFeedbackKind,
   isSendShortcut,
+  safeClientSummary,
+  safePagePath,
   screenshotFileName,
 } from "@/lib/feedback-client";
 
@@ -129,14 +131,21 @@ describe("clientSummary", () => {
     ).toBe("Chrome 131 · ChromeOS · 1366×768");
   });
 
-  it("keeps an unknown brand's name but only plain characters of it", () => {
+  it("never writes a brand or platform name it doesn't know — that's \"Other\"", () => {
     expect(
       clientSummary({
         userAgent: UA.chromeMac,
         userAgentData: { brands: [{ brand: "Arc<script>", version: "1" }], platform: "macOS" },
         ...size,
       }),
-    ).toBe("Arcscript 1 · macOS · 1440×900");
+    ).toBe("Other browser 1 · macOS · 1440×900");
+    expect(
+      clientSummary({
+        userAgent: UA.chromeMac,
+        userAgentData: { brands: [{ brand: "Google Chrome", version: "131" }], platform: "Priya's Laptop" },
+        ...size,
+      }),
+    ).toBe("Chrome 131 · Other OS · 1440×900");
   });
 
   it.each([
@@ -170,6 +179,64 @@ describe("clientSummary", () => {
     expect(clientSummary({ userAgent: UA.firefoxLinux, width: Number.NaN, height: 900 })).toBe(
       "Firefox 133 · Linux",
     );
+  });
+});
+
+describe("what the server keeps", () => {
+  const size = { width: 1440, height: 900 };
+
+  it("accepts every summary clientSummary writes", () => {
+    for (const userAgent of Object.values(UA)) {
+      const summary = clientSummary({ userAgent, ...size });
+      expect(safeClientSummary(summary)).toBe(summary);
+      expect(safeClientSummary(clientSummary({ userAgent, width: 0, height: 0 }))).not.toBeNull();
+    }
+    expect(safeClientSummary(clientSummary({ userAgent: "", width: 800, height: 600 }))).toBe(
+      "Unknown browser · Unknown OS · 800×600",
+    );
+    expect(
+      safeClientSummary(
+        clientSummary({ userAgent: "", userAgentData: { brands: [{ brand: "Nope", version: "9" }], platform: "Nope" }, ...size }),
+      ),
+    ).toBe("Other browser 9 · Other OS · 1440×900");
+  });
+
+  it("refuses anything else a script could post as `client`", () => {
+    for (const bad of [
+      "Priya Raman · macOS · 1440×900",
+      "Chrome 131 · macOS · 1440×900 · priya@example.com",
+      "Chrome 131 · macOS · wide",
+      "Chrome 131 · Windows 11 · 1440×900",
+      "Chrome 131\nOpen: https://evil.example",
+      "Chrome 131 · macOS · 1440x900",
+      "Chrome 13100 · macOS",
+      "",
+      42,
+      null,
+    ]) {
+      expect(safeClientSummary(bad)).toBeNull();
+    }
+  });
+
+  it("keeps a page path only as a plain path, without its query", () => {
+    expect(safePagePath("/app/settings")).toBe("/app/settings");
+    expect(safePagePath("/app/files?token=abc#x")).toBe("/app/files");
+    expect(safePagePath("/")).toBe("/");
+    expect(safePagePath("/tools/emi-calculator.v2/a_b-c")).toBe("/tools/emi-calculator.v2/a_b-c");
+    expect(safePagePath(`/${"a".repeat(299)}`)).toHaveLength(300);
+    for (const bad of [
+      `/${"a".repeat(300)}`,
+      "app/settings",
+      "/app/settings with my notes",
+      "/app/%E2%82%B9",
+      "/app/<b>hi</b>",
+      "https://evil.example/app",
+      "",
+      42,
+      null,
+    ]) {
+      expect(safePagePath(bad)).toBeNull();
+    }
   });
 });
 

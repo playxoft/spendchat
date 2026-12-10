@@ -171,7 +171,7 @@ Authentication, secrets via Doppler.
   answer 404 to anyone else (`assertAdmin` *inside* the service, so a future caller can't skip
   it), and every change lands in `admin_audit_log` in the same transaction. **Promo codes**
   (`services/promo-codes.ts`, pure rules in `lib/promo-codes.ts`) give a plan with **no card and
-  no provider**: stored as a hash only (shown once), redeemed by a workspace admin, once per code
+  no provider**: stored as a keyed hash only (shown once), redeemed by a workspace admin, once per code
   per workspace and per person (partial unique indexes on `plan_grants`), never for a workspace
   with a live subscription or already on that plan or higher, `CODE_ATTEMPTS_PER_HOUR` (10) tries
   per person, one `promo_code_invalid` answer for missing/disabled/expired/used up.
@@ -192,8 +192,8 @@ Authentication, secrets via Doppler.
   plans and statuses; **no money** (no amounts, balances, budget or invoice totals, prices),
   nothing anyone records (notes, titles, file names, chats) and no workspace/space/profile names —
   except what people *send to us*: feedback, appeals and contact messages. Search takes an id or a
-  partial email/name; a full email goes through a server action (`actions/admin-search.ts`) so the
-  address never sits in a URL. **Telegram stays masked** (see the alerts bullet). **Bans** (`services/admin-bans.ts`) are two locks: `users.banned_at`
+  partial email/name; anything containing `@` goes through a server action
+  (`actions/admin-search.ts`), so an address never sits in a URL. **Telegram stays masked** (see the alerts bullet). **Bans** (`services/admin-bans.ts`) are two locks: `users.banned_at`
   — `resolveUser` refuses it on every session path with 403 `account_suspended` (web → `/suspended`,
   which signs the browser out) — and, with `FIREBASE_SERVICE_ACCOUNT` set, the Firebase login
   disabled + refresh tokens revoked through Identity Toolkit (`lib/firebase-admin.ts`, `fetch` +
@@ -207,18 +207,25 @@ Authentication, secrets via Doppler.
   stored in R2 under `feedback/` — not workspace storage — and `deleteAccount` deletes them.
 - **Account notices and appeals.** Terms §11 promises we say what we restricted and why, so a
   suspension carries a person-facing ground (`users.ban_ground`, `BAN_GROUNDS` in
-  `lib/account-notices.ts`) and an emailed notice from an admin-edited template
-  (`{{name}}` is filled server-side at send, so the stored notice keeps the words the admin wrote). Every notice — suspension,
-  warning, reinstatement, appeal reply — is stored exactly as sent in `account_notices`. A
-  suspended person appeals through the signed, 30-day link in that email (`lib/appeal-token.ts`,
-  `/appeal/<token>`, `account_appeals`), since they can't sign in; admins answer at
+  `lib/account-notices.ts`) and a notice from an admin-edited template
+  (`{{name}}` is filled server-side at send, so the stored notice keeps the words the admin wrote).
+  A suspension or warning notice is always recorded, and emailed when the account has an address
+  and mail is set up; the suspended page says "we've emailed you" only then, else points to
+  `/contact` — what the Privacy Policy and Terms §11/§18 promise. A restore may be quiet. Every
+  notice — suspension, warning, reinstatement, appeal reply — is stored exactly as written in
+  `account_notices`. A suspended person appeals through the signed, 30-day link in that email
+  (`lib/appeal-token.ts`, `/appeal/<token>`, `account_appeals`), since they can't sign in; admins answer at
   `/admin/appeals` (uphold / restore / restore with a warning). `ban_reason` stays admin-only.
   While an owner is suspended their share links resolve as not found.
 - **Contact form (`/contact`, `services/contact.ts`, `POST /api/contact`)** is public — no account,
-  no cookies, no third-party scripts. Spam layers: a honeypot, a signed form token
-  (`lib/contact-guard.ts`, ≥ 3 s old, `CONTACT_FORM_SECRET` optional), 5/hour + 20/day per sender
-  (`ip_hash` = HMAC of the IP + UTC day, cleared after 2 days; advisory-lock namespace 97) and
-  100/hour site-wide; a dropped message still answers 200. `/admin/contact` shows the sender's
+  and it sets no cookies itself; consented analytics (GA4, Clarity) load there like on any
+  marketing page, and the form is masked from Clarity's recordings. Spam layers: a honeypot (a
+  hit with a valid token is stored as `spam`, not dropped), a signed form token
+  (`lib/contact-guard.ts`, ≥ 3 s old, valid 2 hours, **single-use** — the spent id is claimed in
+  `ops_alert_log` as `contact-form:<id>` in the insert's transaction; `CONTACT_FORM_SECRET` optional),
+  5/hour + 20/day per sender (`ip_hash` = HMAC of the IP — IPv6 by /48 — + UTC day, cleared after
+  2 days; advisory-lock namespace 97) and 100/hour site-wide; bodies are read with `readBodyCapped`
+  (`lib/read-body.ts`), never `request.text()`, on every public route; a dropped message still answers 200. `/admin/contact` shows the sender's
   name and email so we can reply. Contact messages and feedback are
   deleted after 730 days by the daily `messageRetention` cron job; `deleteAccount` unlinks contact
   messages and erases feedback.
@@ -229,10 +236,12 @@ Authentication, secrets via Doppler.
   **Content rule (the owner's decision, in the Privacy Policy):** ids, `maskEmail`, country (never
   city), device type, referrer host, first page, plan, amount and a link to `/admin/...` — never a
   name, full email, screenshot or typed text (a contact subject is the one exception). A new alert
-  follows the same rule. Every notify* runs after the response and never throws. Signup fires on
+  follows the same rule. The policy's "kept at most 12 months" is the chat's auto-delete timer,
+  set by the owner — an operational duty, not code. Every notify* runs after the response and never throws. Signup fires on
   the welcome-email claim, payment/trial only for webhook events actually applied (after commit),
   every `logger.error` alerts (warns only on an allowlist or `alert: true`), deduped per
-  `error:<event>` for 15 minutes through `ops_alert_log`.
+  `error:<event>` (plus method + scrubbed route for `api.error`/`request.error`) for 15 minutes
+  through `ops_alert_log`; past 10 contact messages an hour, one hourly summary replaces them.
 - **Split groups live outside workspaces.** ("Split bills" in the UI — nav, titles, copy;
   routes, files, code, tables and the API keep `split`, like Ask.) `split_groups` and everything under them
   are user-scoped: no `workspace_id`, no plan (50 people per group, the creator included,

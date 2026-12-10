@@ -91,6 +91,35 @@ describe("verifyFirebaseIdToken", () => {
     const { verifyFirebaseIdToken } = await import("@/lib/firebase-verify");
     await expect(verifyFirebaseIdToken("not.a.jwt")).rejects.toMatchObject({ status: 401 });
   });
+
+  it("reads an expired token only within the grace it's given — still signature-checked", async () => {
+    const { verifyFirebaseIdToken } = await import("@/lib/firebase-verify");
+    const now = Math.floor(Date.now() / 1000);
+    const dayOld = await mint({ sub: "fb-uid-1" }, { exp: now - 86_400 });
+    expect((await verifyFirebaseIdToken(dayOld, { expiredGraceSeconds: 7 * 86_400 })).sub).toBe("fb-uid-1");
+    await expect(verifyFirebaseIdToken(dayOld, { expiredGraceSeconds: 60 })).rejects.toMatchObject({ status: 401 });
+    const forged = await mint({ sub: "fb-uid-1" }, { exp: now - 86_400, key: otherPriv });
+    await expect(verifyFirebaseIdToken(forged, { expiredGraceSeconds: 7 * 86_400 })).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe("refreshFirebaseIdToken", () => {
+  it("tells a disabled login (a ban's Firebase lock) apart from any other refusal", async () => {
+    const { refreshFirebaseIdToken } = await import("@/lib/firebase-verify");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const answer = (status: number, body: unknown) =>
+      fetchSpy.mockResolvedValueOnce(new Response(typeof body === "string" ? body : JSON.stringify(body), { status }));
+    try {
+      answer(400, { error: { code: 400, message: "USER_DISABLED" } });
+      await expect(refreshFirebaseIdToken("r")).rejects.toMatchObject({ status: 401, code: "firebase_user_disabled" });
+      answer(400, { error: { code: 400, message: "TOKEN_EXPIRED" } });
+      await expect(refreshFirebaseIdToken("r")).rejects.toMatchObject({ status: 401, code: "unauthorized" });
+      answer(500, "not json");
+      await expect(refreshFirebaseIdToken("r")).rejects.toMatchObject({ status: 401, code: "unauthorized" });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });
 
 describe("hasVerifiedEmail", () => {

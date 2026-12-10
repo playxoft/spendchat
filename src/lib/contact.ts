@@ -62,10 +62,14 @@ export const CONTACT_MIN_FILL_MS = 3000;
 
 /**
  * The honeypot: a field every person leaves empty because they can't see it
- * (off-screen, `aria-hidden`, out of the tab order), and that form-filling bots
- * fill because it's called "website".
+ * (off-screen, `aria-hidden`, out of the tab order, `autocomplete="off"`), and
+ * that form-filling bots fill because they fill everything. Its name and label
+ * mean nothing on purpose: a field called "website" or "url" is one a
+ * browser's or password manager's autofill may fill for a real person, which
+ * used to drop their message. A filled one with a valid form token is still
+ * stored, as spam (`services/contact.ts`), so a false positive can be found.
  */
-export const CONTACT_HONEYPOT_FIELD = "website";
+export const CONTACT_HONEYPOT_FIELD = "contact_hp";
 
 /** `?reason=enterprise` → "enterprise"; anything that isn't a topic → null. */
 export function parseContactReason(raw: unknown): ContactReason | null {

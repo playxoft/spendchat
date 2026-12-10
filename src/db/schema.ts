@@ -1309,6 +1309,9 @@ export const files = pgTable(
     index("files_workspace_idx").on(t.workspaceId),
     // Browsing a folder's subtree + the folder FK cascade.
     index("files_folder_idx").on(t.folderId),
+    // The site admin's per-person counts (`/admin/users` and a user's page,
+    // `services/admin-monitor.ts`): files uploaded by each account on the page.
+    index("files_user_idx").on(t.userId),
     // The trash, per profile, most recently deleted first (trash list + purge).
     // `files_profile_created_idx` above stays a full index on purpose: unlike the
     // transactions feed it also serves the profile cascade, the tag detach, the
@@ -2262,6 +2265,9 @@ export const invoices = pgTable(
     ),
     // The monthly allowance count and the workspace FK cascade.
     index("invoices_workspace_created_idx").on(t.workspaceId, t.createdAt),
+    // The site admin's count of documents a person made (a user's page,
+    // `services/admin-monitor.ts`).
+    index("invoices_created_by_idx").on(t.createdBy),
     // One number per workspace and kind, ever.
     uniqueIndex("invoices_number_uq")
       .on(t.workspaceId, t.kind, t.numberSeq)

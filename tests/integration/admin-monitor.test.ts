@@ -34,6 +34,10 @@ import AdminUsersPage from "@/app/admin/users/page";
 import AdminWorkspacesPage from "@/app/admin/workspaces/page";
 import AdminPlansPage from "@/app/admin/plans/page";
 import LegacyAdminPage from "@/app/app/admin/page";
+import AdminWorkspacePage from "@/app/admin/workspaces/[id]/page";
+import AdminFeedbackPage from "@/app/admin/feedback/page";
+import { FeedbackList } from "@/components/admin/feedback-list";
+import * as admin from "@/services/admin";
 import { firstProfileId, insertTxn, registerUser, workspaceIdOf } from "./helpers/seed";
 import { setSession, signInAs, uid } from "./helpers/session";
 import { getTestDb } from "./helpers/test-db";
@@ -519,23 +523,48 @@ describe("workspaces", () => {
   });
 });
 
-describe("search — a whole email never sits in a URL", () => {
-  it("resolves a whole email to the account's id; ids stay ids; a part stays as typed", async () => {
+describe("search — an address never sits in a URL", () => {
+  it("resolves a whole email to the account's id; ids stay ids; a part without an @ stays as typed", async () => {
     const zed = await seedZed();
     expect(await resolveAdminSearch(BOSS, ` ${ZED_EMAIL.toUpperCase()} `)).toEqual({ kind: "id", id: zed.id });
     expect(await resolveAdminSearch(BOSS, zed.W.toUpperCase())).toEqual({ kind: "id", id: zed.W });
     expect(await resolveAdminSearch(BOSS, "")).toEqual({ kind: "all" });
-    for (const q of ["@privatemail.test", "zebulon", "a@b@c"]) {
-      expect(await resolveAdminSearch(BOSS, q), q).toEqual({ kind: "term", term: q });
-    }
-    for (const q of ["nobody@example.com", "z"]) {
+    expect(await resolveAdminSearch(BOSS, "zebulon")).toEqual({ kind: "term", term: "zebulon" });
+    expect(await resolveAdminSearch(BOSS, `"${ZED_NAME}"`)).toEqual({ kind: "term", term: ZED_NAME });
+    for (const q of ["nobody@example.com", "z", "a@b@c"]) {
       expect(await resolveAdminSearch(BOSS, q), q).toEqual({ kind: "nomatch" });
     }
     expect(await codeOf(resolveAdminSearch(EVE, ZED_EMAIL))).toBe("not_found");
   });
 
+  it("unwraps a pasted address — a name and brackets, quotes, a trailing full stop", async () => {
+    const zed = await seedZed();
+    for (const q of [`${ZED_NAME} <${ZED_EMAIL}>`, `<${ZED_EMAIL}>`, `"${ZED_EMAIL}",`, `${ZED_EMAIL}.`, `mailto:${ZED_EMAIL};`]) {
+      expect(await resolveAdminSearch(BOSS, q), q).toEqual({ kind: "id", id: zed.id });
+    }
+  });
+
+  it("part of an address is searched on the server: one match → its id, several → the part without the @", async () => {
+    const zed = await seedZed();
+    await addUser("ann");
+    await addUser("joann");
+    // One account each: straight to its id.
+    expect(await resolveAdminSearch(BOSS, "@privatemail.test")).toEqual({ kind: "id", id: zed.id });
+    expect(await resolveAdminSearch(BOSS, "zebulon.quixotic@privatemail")).toEqual({ kind: "id", id: zed.id });
+    // A whole address is matched exactly first, even when it's part of another one.
+    expect(await resolveAdminSearch(BOSS, "ann@example.com")).toEqual({ kind: "id", id: uid("ann") });
+    // Several: the part before the @, or after it when there's nothing before.
+    expect(await resolveAdminSearch(BOSS, "nn@example.com")).toEqual({ kind: "term", term: "nn" });
+    expect(await resolveAdminSearch(BOSS, "ann@example.co")).toEqual({ kind: "term", term: "ann" });
+    expect(await resolveAdminSearch(BOSS, "@example.com")).toEqual({ kind: "term", term: "example.com" });
+    // Several, and neither side long enough to stand in: no match, not the address.
+    expect(await resolveAdminSearch(BOSS, "n@")).toEqual({ kind: "nomatch" });
+  });
+
   it("the search action redirects to the id (or no match), carrying the page's plain params", async () => {
     const zed = await seedZed();
+    await addUser("ann");
+    await addUser("joann");
     const go = async (fields: Record<string, string>) => {
       const form = new FormData();
       for (const [k, v] of Object.entries(fields)) form.set(k, v);
@@ -554,9 +583,22 @@ describe("search — a whole email never sits in a URL", () => {
     expect(await go({ path: "/admin/plans", q: zed.W })).toBe(`/admin/plans?q=${zed.W}`);
     expect(await go({ path: "/admin/plans", q: "nobody@example.com" })).toBe("/admin/plans?nomatch=1");
     expect(await go({ path: "/admin/users", q: "" })).toBe("/admin/users");
-    // Part of an email or a name stays in the URL as typed.
+    // Part of an email or a name with no @ stays in the URL as typed.
     expect(await go({ path: "/admin/users", q: "zebulon", filter: "duplicates" })).toBe("/admin/users?q=zebulon&filter=duplicates");
-    expect(await go({ path: "/admin/workspaces", q: "@privatemail.test" })).toBe("/admin/workspaces?q=%40privatemail.test");
+    // Anything with an @ never does — wrapped, partial, or matching several accounts.
+    const addressHrefs = [
+      await go({ path: "/admin/users", q: `${ZED_NAME} <${ZED_EMAIL}>.` }),
+      await go({ path: "/admin/workspaces", q: "@privatemail.test" }),
+      await go({ path: "/admin/users", q: "nn@example.com", filter: "active" }),
+      await go({ path: "/admin/users", q: "nobody@privatemail.test" }),
+    ];
+    expect(addressHrefs).toEqual([
+      `/admin/users?q=${zed.id}`,
+      `/admin/workspaces?q=${zed.id}`,
+      "/admin/users?q=nn&filter=active",
+      "/admin/users?nomatch=1",
+    ]);
+    for (const href of addressHrefs) expect(href).not.toContain("@");
     // A param that isn't a plain word (it could be an address) is dropped; an unknown path falls back.
     expect(await go({ path: "https://evil.test/", q: zed.id, sort: "x@y.z" })).toBe(`/admin/users?q=${zed.id}`);
 
@@ -565,7 +607,7 @@ describe("search — a whole email never sits in a URL", () => {
     setSession(null);
   });
 
-  it("an email arriving in ?q= (an old link) is resolved and redirected away", async () => {
+  it("an address arriving in ?q= (an old link) is resolved and redirected away", async () => {
     const zed = await seedZed();
     signInAs("boss");
     const visit = async (page: (p: { searchParams: Promise<Record<string, string>> }) => Promise<unknown>, sp: Record<string, string>) => {
@@ -579,16 +621,79 @@ describe("search — a whole email never sits in a URL", () => {
     expect(await visit(AdminUsersPage, { q: ZED_EMAIL, sort: "lastSeen" })).toBe(`/admin/users?q=${zed.id}&sort=lastSeen`);
     expect(await visit(AdminWorkspacesPage, { q: ZED_EMAIL, plan: "free" })).toBe(`/admin/workspaces?q=${zed.id}&plan=free`);
     expect(await visit(AdminPlansPage, { q: "nobody@example.com" })).toBe("/admin/plans?nomatch=1");
+    expect(await visit(AdminPlansPage, { q: "@privatemail.test" })).toBe(`/admin/plans?q=${zed.id}`);
+    expect(await visit(AdminUsersPage, { q: `<${ZED_EMAIL}>` })).toBe(`/admin/users?q=${zed.id}`);
     expect(await visit(LegacyAdminPage, { q: ZED_EMAIL })).toBe(`/admin/plans?q=${zed.id}`);
+    expect(await visit(LegacyAdminPage, { q: "zebulon.quixotic@privatemail" })).toBe(`/admin/plans?q=${zed.id}`);
     expect(await visit(LegacyAdminPage, { q: zed.id })).toBe(`/admin/plans?q=${zed.id}`);
+    // The old tabs map by own keys only — never `Object.prototype`'s.
+    expect(await visit(LegacyAdminPage, { tab: "activity" })).toBe("/admin/activity");
+    for (const tab of ["constructor", "__proto__", "toString"]) {
+      expect(await visit(LegacyAdminPage, { tab }), tab).toBe("/admin");
+    }
+    expect(await visit(LegacyAdminPage, { tab: "constructor", q: zed.id })).toBe(`/admin/plans?q=${zed.id}`);
     // An id, part of an email or a name, or no match, renders in place.
     expect(await visit(AdminUsersPage, { q: zed.id })).toBe("rendered");
     expect(await visit(AdminUsersPage, { q: "zebulon" })).toBe("rendered");
-    expect(await visit(AdminPlansPage, { q: "@privatemail.test" })).toBe("rendered");
     expect(await visit(AdminUsersPage, { nomatch: "1" })).toBe("rendered");
     setSession(null);
   });
 });
+
+describe("console pages", () => {
+  const visit = async (run: () => Promise<unknown>) => {
+    try {
+      return await run();
+    } catch (err) {
+      return (err as { digest?: string }).digest ?? String(err);
+    }
+  };
+
+  it("a workspace id the page can't find is a 404 — never an error from the grants read", async () => {
+    const zed = await seedZed();
+    signInAs("boss");
+    const open = (id: string) => visit(() => AdminWorkspacePage({ params: Promise.resolve({ id }) }));
+    // Uuid-shaped but not RFC 9562 (zod's `uuid()` refuses its variant), unknown, nil, and not an id at all.
+    for (const id of ["11111111-1111-1111-1111-111111111111", "0195f3a2-0000-7000-8000-00000000abcd", "00000000-0000-0000-0000-000000000000", "not-an-id"]) {
+      expect(await open(id), id).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
+    }
+    expect(typeof (await open(zed.W.toUpperCase()))).toBe("object");
+    expect(await codeOf(admin.listWorkspaceGrants(BOSS, "00000000-0000-0000-0000-00000000000g"))).toBe("not_found");
+    expect(await admin.listWorkspaceGrants(BOSS, "11111111-1111-1111-1111-111111111111")).toEqual([]);
+    setSession(null);
+  });
+
+  it("a person's Feedback tile shows everything they sent, not only what's new", async () => {
+    const zed = await seedZed();
+    await db().update(feedback).set({ status: "resolved" }).where(eq(feedback.userId, zed.id));
+    signInAs("boss");
+    const listed = async (sp: Record<string, string>) => {
+      const page = await AdminFeedbackPage({ searchParams: Promise.resolve(sp) });
+      const list = findElement(page, FeedbackList);
+      return list ? (list.props as { rows: { userId: string | null }[] }).rows.map((r) => r.userId) : [];
+    };
+    expect(await listed({ user: zed.id })).toEqual([zed.id]);
+    // The inbox still opens on New, and a status picked by hand still holds.
+    expect(await listed({})).toEqual([]);
+    expect(await listed({ user: zed.id, status: "new" })).toEqual([]);
+    setSession(null);
+  });
+});
+
+/** The first element of `type` in a server component's returned tree (not rendered — just walked). */
+function findElement(node: unknown, type: unknown): { props: unknown } | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findElement(child, type);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!node || typeof node !== "object" || !("props" in node)) return null;
+  const el = node as { type?: unknown; props: { children?: unknown } };
+  if (el.type === type) return el;
+  return findElement(el.props.children, type);
+}
 
 describe("overview", () => {
   it("adds up the whole app — live rows only, the month's AI, every stored byte", async () => {
@@ -610,6 +715,35 @@ describe("overview", () => {
     const today = new Date().toISOString().slice(0, 10);
     expect(o.signupsByDay.at(-1)).toEqual({ day: today, signups: 3, activated: 1 });
     expect(o.signupsByDay.slice(0, -1).every((d) => d.signups === 0 && d.activated === 0)).toBe(true);
+  });
+});
+
+describe("overview — subscribed", () => {
+  it("counts only subscriptions that give the plan — not one still pending or paused", async () => {
+    const zed = await seedZed();
+    await db()
+      .insert(workspaceSubscriptions)
+      .values({
+        workspaceId: zed.W,
+        customerId: "cus_zed",
+        subscriptionId: "sub_zed",
+        productId: "prod_plus_yearly",
+        plan: "plus",
+        period: "yearly",
+        currency: "INR",
+        status: "pending",
+        buyerUserId: zed.id,
+      });
+    const subscribed = async (status: string) => {
+      await db().update(workspaceSubscriptions).set({ status }).where(eq(workspaceSubscriptions.workspaceId, zed.W));
+      return (await getOverview(BOSS)).workspaces.subscribed;
+    };
+    expect(await subscribed("pending")).toBe(0);
+    expect(await subscribed("paused")).toBe(0);
+    expect(await subscribed("active")).toBe(1);
+    expect(await subscribed("past_due")).toBe(1);
+    expect(await subscribed("on_hold")).toBe(1);
+    expect(await subscribed("cancelled")).toBe(0);
   });
 });
 

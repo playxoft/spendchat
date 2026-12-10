@@ -9,7 +9,14 @@ import type { PersonalPlan } from "@/lib/plans";
 import type { AdminCreateDiscountInput, AdminCreatePromoCodeInput, AdminGrantPlanInput } from "@/lib/validation";
 import * as admin from "@/services/admin";
 import * as bans from "@/services/admin-bans";
-import type { BanResult, BanUserInput, UnbanUserInput, WarnResult, WarnUserInput } from "@/services/admin-bans";
+import type {
+  BanResult,
+  BanUserInput,
+  ResendNoticeResult,
+  UnbanUserInput,
+  WarnResult,
+  WarnUserInput,
+} from "@/services/admin-bans";
 
 /**
  * The site admin's changes (the `/admin` console). Each service checks the
@@ -116,7 +123,7 @@ export async function adminDeleteDiscount(discountId: string): Promise<ActionRes
 
 // ── Bans, warnings and notices ───────────────────────────────────────────────
 
-/** Ban an account: our database (with its notice) first, then Firebase, then the email. */
+/** Ban an account (always with its notice): our database first, then Firebase, then the email. */
 export async function adminBanUser(input: BanUserInput): Promise<ActionResult<BanResult>> {
   const user = await requireUser();
   return runAction(
@@ -151,6 +158,20 @@ export async function adminWarnUser(input: WarnUserInput): Promise<ActionResult<
     "adminWarnUser",
     async () => {
       const res = await bans.warnUser(user, input);
+      revalidatePath(ADMIN_PATH, "layout");
+      return res;
+    },
+    { userId: user.id },
+  );
+}
+
+/** Email the current suspension's notice again (a fresh copy, with a new appeal link). */
+export async function adminResendSuspensionNotice(userId: string): Promise<ActionResult<ResendNoticeResult>> {
+  const user = await requireUser();
+  return runAction(
+    "adminResendSuspensionNotice",
+    async () => {
+      const res = await bans.resendSuspensionNotice(user, userId);
       revalidatePath(ADMIN_PATH, "layout");
       return res;
     },

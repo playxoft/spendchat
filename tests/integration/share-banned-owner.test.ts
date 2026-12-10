@@ -13,7 +13,7 @@ vi.mock("@/lib/r2", () => ({
 import type { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { users } from "@/db/schema";
-import { createFileShare, getSharedFileForDownload, resolveShare } from "@/services/files";
+import { createFileShare, getSharedFileForDownload, listFileShares, resolveShare } from "@/services/files";
 import { GET as shareFileGet } from "@/app/api/share/[token]/file/[fileId]/route";
 import { uid } from "./helpers/session";
 import { getTestDb } from "./helpers/test-db";
@@ -22,8 +22,9 @@ import { seedFile } from "./helpers/vault-seed";
 
 /**
  * A share link stops while the person who made it is banned — it answers like
- * an unknown token (404), and works again once the ban is lifted. (Invoice
- * links: `invoices.service.test.ts` → "share links".)
+ * an unknown token (404), isn't listed among the live links, and works again
+ * once the ban is lifted. (Invoice links: `invoices.service.test.ts` → "share
+ * links".)
  */
 
 const db = () => getTestDb();
@@ -69,6 +70,18 @@ describe("file share links and a banned maker", () => {
     await setBanned("own", false);
     expect((await resolveShare(token))?.kind).toBe("file");
     expect((await fileRequest(token, file)).status).not.toBe(404);
+  });
+
+  it("aren't listed as active while the maker is banned, and are again once unbanned", async () => {
+    const file = await seedFile("own", P);
+    const { id } = await createFileShare(uid("own"), W, { fileId: file });
+    expect((await listFileShares(uid("own"), W, { fileId: file })).map((s) => s.id)).toEqual([id]);
+
+    await setBanned("own", true);
+    expect(await listFileShares(uid("own"), W, { fileId: file })).toEqual([]);
+
+    await setBanned("own", false);
+    expect((await listFileShares(uid("own"), W, { fileId: file })).map((s) => s.id)).toEqual([id]);
   });
 
   it("only the maker's ban counts: another account's ban leaves the link alone", async () => {

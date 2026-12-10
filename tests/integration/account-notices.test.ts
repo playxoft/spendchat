@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { accountAppeals, accountNotices, adminAuditLog, users } from "@/db/schema";
-import { adminBanUser, adminUnbanUser, adminWarnUser } from "@/actions/admin";
+import { adminBanUser, adminResendSuspensionNotice, adminUnbanUser, adminWarnUser } from "@/actions/admin";
 import { adminReplyToAppeal } from "@/actions/appeals";
 import { appealReplyTemplate, getNoticeTemplate, restoreTemplates } from "@/lib/account-notices";
 import { checkAppealToken, signAppealToken } from "@/lib/appeal-token";
@@ -57,7 +57,7 @@ function filled(key: string) {
 
 const SUSPEND = () => notice("suspension_spam_abuse");
 
-async function banRhea(n: ReturnType<typeof notice> | null = SUSPEND()) {
+async function banRhea(n: ReturnType<typeof notice> | null = SUSPEND()): Promise<bans.BanResult> {
   return bans.banUser(BOSS, { userId: uid("rhea"), ground: "spam_abuse", reason: "mass invites", notice: n });
 }
 
@@ -114,7 +114,7 @@ describe("a ban with a notice", () => {
   it("records the notice with the ban, then emails it to the account — name filled, appeal link signed for that notice", async () => {
     signInAs("boss");
     const res = await adminBanUser({ userId: uid("rhea"), ground: "spam_abuse", reason: "mass invites", notice: SUSPEND() });
-    expect(res).toMatchObject({ ok: true, firebase: "disabled", notice: "sent" });
+    expect(res).toMatchObject({ ok: true, firebase: "disabled", concurrentChange: false, notice: "sent" });
 
     const [n] = await noticeRows();
     expect(n).toMatchObject({
@@ -149,15 +149,25 @@ describe("a ban with a notice", () => {
     ]);
   });
 
-  it("is recorded as not emailed when mail isn't set up, and sends nothing with a null notice", async () => {
+  it("is recorded but not emailed when mail isn't set up or there's no address — and the admin is told which", async () => {
     delete process.env.ZEPTOMAIL_TOKEN;
-    expect((await banRhea()).notice).toBe("skipped");
+    expect((await banRhea()).notice).toBe("mail_off");
     expect((await noticeRows())[0]!.emailStatus).toBe("skipped");
     expect(sent).not.toHaveBeenCalled();
 
-    await db().update(users).set({ bannedAt: null, banGround: null, banReason: null }).where(eq(users.id, uid("rhea")));
-    expect((await banRhea(null)).notice).toBeNull();
-    expect(await noticeRows()).toHaveLength(1);
+    process.env.ZEPTOMAIL_TOKEN = "test-zeptomail-token-0123456789abcdef";
+    await db().update(users).set({ bannedAt: null, banGround: null, banReason: null, email: null }).where(eq(users.id, uid("rhea")));
+    expect((await banRhea()).notice).toBe("no_address");
+    expect((await noticeRows()).map((r) => r.emailStatus)).toEqual(["skipped", "skipped"]);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("is required: a new suspension with no notice is refused, and nothing is banned or recorded", async () => {
+    expect(await codeOf(banRhea(null))).toBe("validation_error");
+    expect((await rhea()).bannedAt).toBeNull();
+    expect(await noticeRows()).toEqual([]);
+    expect(await auditRows()).toEqual([]);
+    expect(setDisabled).not.toHaveBeenCalled();
   });
 
   it("refuses a notice with an unknown placeholder, an unwritten [[fill-in]], a link it can't have, or the wrong template — and bans nothing", async () => {
@@ -179,14 +189,95 @@ describe("a ban with a notice", () => {
   });
 });
 
+describe("sending a suspension notice again", () => {
+  it("resends a copy of this ban's newest notice — fresh appeal link, its own row, audited without the words", async () => {
+    delete process.env.ZEPTOMAIL_TOKEN;
+    expect((await banRhea()).notice).toBe("mail_off");
+    process.env.ZEPTOMAIL_TOKEN = "test-zeptomail-token-0123456789abcdef";
+
+    signInAs("boss");
+    expect(await adminResendSuspensionNotice(uid("rhea"))).toMatchObject({ ok: true, notice: "sent" });
+    const rows = await noticeRows();
+    expect(rows.map((r) => [r.kind, r.templateKey, r.ground, r.emailStatus])).toEqual([
+      ["suspension", "suspension_spam_abuse", "spam_abuse", "skipped"],
+      ["suspension", "suspension_spam_abuse", "spam_abuse", "sent"],
+    ]);
+    expect(rows[1]!.body).toBe(rows[0]!.body);
+    expect(rows[1]!.createdAt.getTime()).toBeGreaterThanOrEqual(rows[0]!.createdAt.getTime());
+    // The link is for the new notice, so the 30 days count from now.
+    const check = await checkAppealToken(notices.appealSecret()!, lastAppealToken());
+    expect(check).toMatchObject({ status: "ok", claims: { noticeId: rows[1]!.id } });
+    expect((await auditRows()).map((r) => [r.action, r.details])).toEqual([
+      ["user.ban", { ground: "spam_abuse", templateKey: "suspension_spam_abuse" }],
+      ["user.notice_resend", { noticeId: rows[1]!.id, kind: "suspension", ground: "spam_abuse" }],
+    ]);
+    // The account itself is untouched, and Firebase isn't called again.
+    expect(setDisabled).toHaveBeenCalledTimes(1);
+  });
+
+  it("is refused for an account that isn't suspended, or a ban with no notice to copy — and for anyone but a site admin", async () => {
+    expect(await codeOf(bans.resendSuspensionNotice(BOSS, uid("rhea")))).toBe("conflict");
+    await db().update(users).set({ bannedAt: new Date(), banGround: "spam_abuse", banReason: "old" }).where(eq(users.id, uid("rhea")));
+    expect(await codeOf(bans.resendSuspensionNotice(BOSS, uid("rhea")))).toBe("conflict");
+    expect(await codeOf(bans.resendSuspensionNotice(BOSS, "nope"))).toBe("validation_error");
+    expect(await codeOf(bans.resendSuspensionNotice({ id: uid("rhea"), email: "rhea@example.com" }, uid("rhea")))).toBe(
+      "not_found",
+    );
+    expect(await noticeRows()).toEqual([]);
+    expect(await auditRows()).toEqual([]);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("ignores a notice from an earlier, lifted ban", async () => {
+    await banRhea();
+    await bans.unbanUser(BOSS, uid("rhea"));
+    await db().update(accountNotices).set({ createdAt: new Date(Date.now() - 3_600_000) });
+    await db().update(users).set({ bannedAt: new Date(), banGround: "spam_abuse", banReason: "again" }).where(eq(users.id, uid("rhea")));
+    expect(await codeOf(bans.resendSuspensionNotice(BOSS, uid("rhea")))).toBe("conflict");
+  });
+});
+
+describe("what /suspended may say", () => {
+  const session = async () => ({ firebaseUid: (await rhea()).firebaseUid, email: "rhea@example.com" });
+
+  it("says the notice was emailed only when one about this ban was", async () => {
+    expect(await notices.suspensionShownTo(await session())).toEqual({ ground: null, noticeEmailed: false });
+
+    delete process.env.ZEPTOMAIL_TOKEN;
+    await banRhea();
+    expect(await notices.suspensionShownTo(await session())).toEqual({ ground: "spam_abuse", noticeEmailed: false });
+
+    process.env.ZEPTOMAIL_TOKEN = "test-zeptomail-token-0123456789abcdef";
+    await bans.resendSuspensionNotice(BOSS, uid("rhea"));
+    expect(await notices.suspensionShownTo(await session())).toEqual({ ground: "spam_abuse", noticeEmailed: true });
+    // Found by the verified email too (a new login for a banned account isn't relinked).
+    expect(await notices.suspensionShownTo({ firebaseUid: "another-login", email: "RHEA@example.com" })).toEqual({
+      ground: "spam_abuse",
+      noticeEmailed: true,
+    });
+    expect(await notices.suspensionShownTo({ firebaseUid: "another-login", email: null })).toEqual({
+      ground: null,
+      noticeEmailed: false,
+    });
+    expect(await notices.suspensionShownTo(null)).toEqual({ ground: null, noticeEmailed: false });
+
+    // A notice emailed for an earlier ban says nothing about a later one.
+    await bans.unbanUser(BOSS, uid("rhea"));
+    await db().update(accountNotices).set({ createdAt: new Date(Date.now() - 3_600_000) });
+    await db().update(users).set({ bannedAt: new Date(), banGround: "payment_fraud", banReason: "x" }).where(eq(users.id, uid("rhea")));
+    expect(await notices.suspensionShownTo(await session())).toEqual({ ground: "payment_fraud", noticeEmailed: false });
+  });
+});
+
 describe("restoring", () => {
   it("quietly: clears the ban and its ground, sends nothing", async () => {
-    await banRhea(null);
+    await banRhea();
+    sent.mockClear();
     signInAs("boss");
     expect(await adminUnbanUser({ userId: uid("rhea"), notice: null })).toMatchObject({ ok: true, notice: null });
     const row = await rhea();
     expect([row.bannedAt, row.banGround, row.banReason]).toEqual([null, null, null]);
-    expect(await noticeRows()).toEqual([]);
+    expect((await noticeRows()).map((r) => r.kind)).toEqual(["suspension"]);
     expect(sent).not.toHaveBeenCalled();
   });
 
@@ -212,7 +303,7 @@ describe("restoring", () => {
   });
 
   it("checks the notice fits the kind of restore", async () => {
-    await banRhea(null);
+    await banRhea();
     const plain = { templateKey: "reinstated", subject: "s", body: "Hi {{name}}" };
     expect(await codeOf(bans.unbanUser(BOSS, { userId: uid("rhea"), notice: plain, warning: true }))).toBe("validation_error");
     expect(await codeOf(bans.unbanUser(BOSS, { userId: uid("rhea"), notice: null, warning: true }))).toBe("validation_error");
@@ -222,7 +313,7 @@ describe("restoring", () => {
     expect((await rhea()).bannedAt).not.toBeNull();
     const t = restoreTemplates(false)[0]!;
     expect((await bans.unbanUser(BOSS, { userId: uid("rhea"), notice: notice(t.key) })).notice).toBe("sent");
-    expect((await noticeRows()).map((r) => r.kind)).toEqual(["reinstatement"]);
+    expect((await noticeRows()).map((r) => r.kind)).toEqual(["suspension", "reinstatement"]);
   });
 });
 
@@ -248,9 +339,9 @@ describe("warnings", () => {
     expect(await codeOf(warn(BOSS.id))).toBe("bad_request");
     expect(await codeOf(warn(uid("chief")))).toBe("conflict");
     expect(await codeOf(warn(uid("rhea"), filled("reinstated_warned")))).toBe("validation_error");
-    await banRhea(null);
+    await banRhea();
     expect(await codeOf(warn(uid("rhea")))).toBe("conflict");
-    expect(await noticeRows()).toEqual([]);
+    expect((await noticeRows()).map((r) => r.kind)).toEqual(["suspension"]);
   });
 });
 
@@ -356,7 +447,7 @@ describe("answering an appeal", () => {
       resolution: "unbanned_warned",
       notice: filled("appeal_reinstated_warned"),
     });
-    expect(res).toEqual({ resolution: "unbanned_warned", notice: "sent", firebase: "enabled" });
+    expect(res).toEqual({ resolution: "unbanned_warned", notice: "sent", firebase: "enabled", concurrentChange: false });
 
     const row = await rhea();
     expect([row.bannedAt, row.banGround, row.banReason]).toEqual([null, null, null]);
@@ -377,6 +468,18 @@ describe("answering an appeal", () => {
       "enabled",
     );
     expect((await rhea()).banGround).toBeNull();
+  });
+
+  it("an appeal closed by an unban meanwhile can't be answered", async () => {
+    const id = await openAppeal();
+    await bans.unbanUser(BOSS, uid("rhea"));
+    expect(
+      await codeOf(appeals.replyToAppeal(BOSS, { appealId: id, resolution: "unbanned", notice: notice("appeal_reinstated") })),
+    ).toBe("conflict");
+    expect(await codeOf(appeals.replyToAppeal(BOSS, { appealId: "018f0000-0000-7000-8000-000000000000", resolution: "unbanned", notice: notice("appeal_reinstated") }))).toBe(
+      "not_found",
+    );
+    expect((await noticeRows()).map((r) => r.kind)).toEqual(["suspension"]);
   });
 
   it("an unban from the user's page closes the open appeal", async () => {

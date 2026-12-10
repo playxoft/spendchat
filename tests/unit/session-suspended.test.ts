@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { accountSuspended, unauthorized } from "@/lib/errors";
+import { FIREBASE_USER_DISABLED_CODE } from "@/lib/auth-errors";
+import { ApiError, accountSuspended, unauthorized } from "@/lib/errors";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/session-cookie";
 
 /**
  * The web session's suspended path (`getSessionState` in `lib/auth.ts`): a
  * banned account is told apart from "signed out", is sent to `/suspended`
  * rather than sign-in, and never falls through to the refresh token — which
- * would only resolve the same banned account again.
+ * would only resolve the same banned account again. A refresh Firebase refuses
+ * because the ban disabled the login is suspended too, not signed out. The
+ * suspended state carries whose session it was, for `/suspended`.
  */
 
 const h = vi.hoisted(() => ({
@@ -30,7 +33,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/lib/firebase-verify", () => ({
-  verifyFirebaseIdToken: (token: string) => h.verify(token),
+  verifyFirebaseIdToken: (token: string, options?: unknown) => h.verify(token, options),
   refreshFirebaseIdToken: (token: string) => h.refresh(token),
   hasVerifiedEmail: () => true,
 }));
@@ -48,6 +51,8 @@ vi.mock("@/db", () => ({
 const { getCurrentUser, getSessionState, requireUser } = await import("@/lib/auth");
 
 const user = { id: "00000000-0000-7000-8000-000000000001", email: "a@example.com", name: "A" };
+const account = { firebaseUid: "fb-a", email: "a@example.com" };
+const disabled = () => new ApiError(401, FIREBASE_USER_DISABLED_CODE, "The Firebase account is disabled");
 
 beforeEach(() => {
   h.jar.clear();
@@ -62,7 +67,7 @@ describe("getSessionState — suspended accounts", () => {
     h.jar.set(REFRESH_COOKIE, "refresh-token");
     h.resolveUser.mockRejectedValue(accountSuspended());
 
-    expect(await getSessionState()).toEqual({ status: "suspended" });
+    expect(await getSessionState()).toEqual({ status: "suspended", account });
     expect(h.refresh).not.toHaveBeenCalled();
     expect(await getCurrentUser()).toBeNull();
   });
@@ -76,8 +81,36 @@ describe("getSessionState — suspended accounts", () => {
     });
     h.resolveUser.mockRejectedValue(accountSuspended());
 
-    expect(await getSessionState()).toEqual({ status: "suspended" });
+    expect(await getSessionState()).toEqual({ status: "suspended", account });
     expect(h.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports suspended when the refresh is refused because the ban disabled the Firebase login", async () => {
+    h.jar.set(SESSION_COOKIE, "expired-token");
+    h.jar.set(REFRESH_COOKIE, "refresh-token");
+    h.verify.mockImplementation(async (token: string, options?: { expiredGraceSeconds?: number }) => {
+      // The expired token is read only with the grace — to tell whose it was, never to let anyone in.
+      if (token === "expired-token" && !options?.expiredGraceSeconds) throw unauthorized("Invalid or expired token: exp");
+      return { sub: "fb-a", email: user.email, email_verified: true };
+    });
+    h.refresh.mockRejectedValue(disabled());
+
+    expect(await getSessionState()).toEqual({ status: "suspended", account });
+    expect(h.resolveUser).not.toHaveBeenCalled();
+    expect(await getCurrentUser()).toBeNull();
+  });
+
+  it("is still suspended, with no account, when there's no session token left to read", async () => {
+    h.jar.set(REFRESH_COOKIE, "refresh-token");
+    h.refresh.mockRejectedValue(disabled());
+    expect(await getSessionState()).toEqual({ status: "suspended", account: null });
+    await expect(requireUser()).rejects.toMatchObject({ url: "/suspended" });
+  });
+
+  it("is signed out, not suspended, for any other refused refresh", async () => {
+    h.jar.set(REFRESH_COOKIE, "refresh-token");
+    h.refresh.mockRejectedValue(unauthorized("refresh token rejected"));
+    expect(await getSessionState()).toEqual({ status: "none" });
   });
 
   it("still falls through to the refresh token for an expired ID token", async () => {

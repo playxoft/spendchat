@@ -1329,8 +1329,9 @@ paths:
         Passing neither or **both** is a 422 — a two-target query is answered
         for neither, never silently for one of them.
 
-        Only **active** links are returned: a link whose `expiresAt` has passed
-        is omitted, because its token no longer resolves on the share page.
+        Only **active** links are returned: a link whose `expiresAt` has passed,
+        or one made by an account that is now suspended, is omitted, because its
+        token no longer resolves on the share page.
       parameters:
         - $ref: "#/components/parameters/workspaceHeader"
         - name: fileId

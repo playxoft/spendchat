@@ -41,7 +41,14 @@ import { PricingControls, usePricingState } from "./pricing-state";
  * in the app it goes straight to checkout (`checkoutPath`); on the public page
  * it goes through sign-up, which hands the visitor on to the same checkout.
  */
-export function PlanCards({ currentPlan }: { currentPlan?: PersonalPlan }) {
+export function PlanCards({
+  currentPlan,
+  trialBasis = currentPlan,
+}: {
+  currentPlan?: PersonalPlan;
+  /** The plan the trial rule (B1) judges by — `trialBasisFor`: a given-away plan counts as Free. */
+  trialBasis?: PersonalPlan;
+}) {
   const { period, currency, upi } = usePricingState();
   return (
     <div>
@@ -58,7 +65,14 @@ export function PlanCards({ currentPlan }: { currentPlan?: PersonalPlan }) {
           vertical padding leaves room for the featured card's lift and badge. */}
       <div className="-mx-4 mt-8 flex snap-x snap-mandatory items-stretch gap-4 overflow-x-auto px-4 py-6 [scrollbar-width:none] lg:mx-auto lg:grid lg:max-w-6xl lg:grid-cols-3 lg:overflow-visible lg:px-0">
         {PERSONAL_PLANS.map((id) => (
-          <PlanCard key={id} id={id} period={period} currency={currency} currentPlan={currentPlan} />
+          <PlanCard
+            key={id}
+            id={id}
+            period={period}
+            currency={currency}
+            currentPlan={currentPlan}
+            trialBasis={trialBasis}
+          />
         ))}
       </div>
 
@@ -75,11 +89,13 @@ function PlanCard({
   period,
   currency,
   currentPlan,
+  trialBasis,
 }: {
   id: PersonalPlan;
   period: Period;
   currency: Currency;
   currentPlan?: PersonalPlan;
+  trialBasis?: PersonalPlan;
 }) {
   const pitch = PLAN_PITCH[id];
   const q = isPaidPersonalPlan(id) ? quote(id, period, currency) : null;
@@ -89,7 +105,7 @@ function PlanCard({
   const featured = id === FEATURED_PLAN && !(currentPlan && planAtLeast(currentPlan, id));
   const badge = isCurrent ? "Your plan" : featured ? FEATURED_BADGE : null;
   const headline = formatAmount(q ? q.perMonth : 0, currency);
-  const trialLine = cardTrialLine(currentPlan);
+  const trialLine = cardTrialLine(trialBasis);
 
   return (
     <div
@@ -153,7 +169,14 @@ function PlanCard({
         </div>
       </div>
 
-      <PlanAction id={id} period={period} currency={currency} currentPlan={currentPlan} featured={featured} />
+      <PlanAction
+        id={id}
+        period={period}
+        currency={currency}
+        currentPlan={currentPlan}
+        trialBasis={trialBasis}
+        featured={featured}
+      />
 
       <div className="my-6 h-px bg-border" />
 
@@ -178,12 +201,14 @@ function PlanAction({
   period,
   currency,
   currentPlan,
+  trialBasis,
   featured,
 }: {
   id: PersonalPlan;
   period: Period;
   currency: Currency;
   currentPlan?: PersonalPlan;
+  trialBasis?: PersonalPlan;
   featured: boolean;
 }) {
   const { upi } = usePricingState();
@@ -229,7 +254,7 @@ function PlanAction({
           data-track-event="cta_click"
           data-track-params={JSON.stringify({ location: `pricing_${id}_plan`, label: "checkout", period })}
         >
-          {planCta(id, currentPlan)} <ArrowRight className="size-4" />
+          {planCta(id, trialBasis)} <ArrowRight className="size-4" />
         </Link>
       </Button>
       <p className="mt-2 min-h-5 text-center text-xs text-muted-foreground">{PURCHASE.ctaNote(currency, upi)}</p>

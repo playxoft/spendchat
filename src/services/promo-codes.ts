@@ -6,12 +6,12 @@ import { planGrants, promoCodes, workspaces } from "@/db/schema";
 import { parseOrThrow } from "@/lib/api-response";
 import { ApiError, isUniqueViolation, notFound } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { PLAN_NAMES, planAtLeast } from "@/lib/plans";
+import { PERSONAL_PLANS, PLAN_NAMES, planAtLeast, type PersonalPlan } from "@/lib/plans";
 import type { PaidPersonalPlan } from "@/lib/pricing";
 import { grantEndsAt, normalizePromoCode, promoCodeHash, promoCodeState } from "@/lib/promo-codes";
 import { redeemPromoCodeSchema } from "@/lib/validation";
 import { requireWorkspaceRole } from "@/lib/workspaces";
-import { getLiveSubscription, reserveCodeAttempt } from "@/services/billing";
+import { getLiveSubscription, isStalePending, reserveCodeAttempt } from "@/services/billing";
 import { lockWorkspaceBilling, settleWorkspacePlan } from "@/services/workspace-plan";
 
 /**
@@ -30,7 +30,12 @@ import { lockWorkspaceBilling, settleWorkspacePlan } from "@/services/workspace-
  *    (one answer for all four, so guessing learns nothing)
  *  - 409 `promo_code_used` — this workspace, or this person, already used it
  *  - 409 `promo_code_not_needed` — the workspace pays for a plan, or is
- *    already on the code's plan or higher
+ *    already on the code's plan or higher. Whether the workspace can take a
+ *    code at all (it pays, or it's on the top plan) is decided **before** the
+ *    code is looked up, so there a real code and a made-up one get the same
+ *    answer; only "already on this code's plan" needs the code — which tells
+ *    a workspace admin no more than redeeming it elsewhere would, under the
+ *    same attempt cap
  *  - 429 `rate_limited` — `CODE_ATTEMPTS_PER_HOUR` tries an hour, right or wrong
  *
  * Rules: only a workspace admin redeems (it changes the workspace's plan); a
@@ -42,6 +47,9 @@ import { lockWorkspaceBilling, settleWorkspacePlan } from "@/services/workspace-
  */
 
 const workspaceIdSchema = z.string().uuid("That workspace isn't valid");
+
+/** No code lifts a workspace already on this — it's refused before any code is looked up. */
+const TOP_PLAN: PersonalPlan = PERSONAL_PLANS[PERSONAL_PLANS.length - 1]!;
 
 export type RedeemResult = { workspaceId: string; plan: PaidPersonalPlan; endsAt: string | null };
 
@@ -63,6 +71,23 @@ export async function redeemPromoCode(userId: string, workspaceId: string, input
   try {
     return await getDb().transaction(async (tx) => {
       await lockWorkspaceBilling(tx, id);
+      // A grant that ended since the daily sweep last ran mustn't refuse a code.
+      await settleWorkspacePlan(tx, id, now);
+      const [ws] = await tx.select({ plan: workspaces.plan }).from(workspaces).where(eq(workspaces.id, id)).limit(1);
+      if (!ws) throw notFound("Workspace not found");
+      // Can this workspace take a code at all? Asked before the code is looked
+      // up, so a real code and a made-up one get the same answer here.
+      const live = await getLiveSubscription(id, tx);
+      // A `pending` checkout nobody finished in a day doesn't hold the place (as at checkout).
+      if (live && !isStalePending(live, now)) {
+        throw new ApiError(
+          409,
+          "promo_code_not_needed",
+          "This workspace already has a paid plan. Codes are for workspaces without one.",
+        );
+      }
+      if (planAtLeast(ws.plan, TOP_PLAN)) throw alreadyOn(ws.plan);
+
       const [pc] = await tx.select().from(promoCodes).where(eq(promoCodes.codeHash, hash)).limit(1).for("update");
       if (!pc || promoCodeState(pc, now) !== "active") throw invalidCode();
 
@@ -77,19 +102,7 @@ export async function redeemPromoCode(userId: string, workspaceId: string, input
         )
         .limit(1);
       if (used) throw codeUsed();
-
-      const [ws] = await tx.select({ plan: workspaces.plan }).from(workspaces).where(eq(workspaces.id, id)).limit(1);
-      if (!ws) throw notFound("Workspace not found");
-      if (await getLiveSubscription(id, tx)) {
-        throw new ApiError(
-          409,
-          "promo_code_not_needed",
-          "This workspace already has a paid plan. Codes are for workspaces without one.",
-        );
-      }
-      if (planAtLeast(ws.plan, pc.plan)) {
-        throw new ApiError(409, "promo_code_not_needed", `This workspace is already on ${PLAN_NAMES[ws.plan]}.`);
-      }
+      if (planAtLeast(ws.plan, pc.plan)) throw alreadyOn(ws.plan);
 
       const plan = pc.plan as PaidPersonalPlan;
       const endsAt = grantEndsAt(now, pc.durationDays);
@@ -121,6 +134,10 @@ export async function redeemPromoCode(userId: string, workspaceId: string, input
     if (isUniqueViolation(err)) throw codeUsed();
     throw err;
   }
+}
+
+function alreadyOn(plan: PersonalPlan): ApiError {
+  return new ApiError(409, "promo_code_not_needed", `This workspace is already on ${PLAN_NAMES[plan]}.`);
 }
 
 function codeUsed(): ApiError {

@@ -16,12 +16,15 @@ function field(form: FormData, name: string): string {
 
 /**
  * The site admin console's search box (Users, Workspaces, Plans). The form
- * posts here instead of `GET ?q=…`, so a whole email address travels in the
- * POST body and never in a URL: it's resolved to the account's id
- * (`resolveAdminSearch`, which checks the caller is a site admin — 404 for
- * anyone else) and the page reloads at `?q=<id>` (or `?nomatch=1`). An id, or
- * part of an email or a name, lands at `?q=<as typed>`. A read, so it counts
- * against the `read` bucket; the text itself is never logged.
+ * posts here instead of `GET ?q=…`, so anything with an "@" — a whole email
+ * address or part of one, however it was pasted (`Ana <ana@…>`, quoted, with
+ * a trailing full stop) — travels in the POST body and never in a URL. It's
+ * resolved on the server (`resolveAdminSearch`, which checks the caller is a
+ * site admin — 404 for anyone else) and the page reloads at `?q=<id>`, at
+ * `?q=<the part before or after the "@">` when several accounts match, or at
+ * `?nomatch=1`. An id, or part of an email or a name with no "@", lands at
+ * `?q=<as typed>`. A read, so it counts against the `read` bucket; the text
+ * itself is never logged.
  */
 export async function adminSearch(form: FormData): Promise<void> {
   const user = await requireUser();

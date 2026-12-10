@@ -1,6 +1,7 @@
 import { banGroundLabel } from "@/lib/account-notices";
 import type { Acquisition } from "@/lib/attribution";
 import { HEARD_FROM_OPTIONS } from "@/lib/attribution";
+import { safeClientSummary, safePagePath } from "@/lib/feedback-client";
 import { withoutQueryParams } from "@/lib/logger";
 import { formatMoney } from "@/lib/money";
 import { PLAN_NAMES, isPersonalPlan } from "@/lib/plans";
@@ -147,6 +148,22 @@ function safeWhere(where: string | null): string {
   return scrubTokens(where.split(/[?#]/)[0] ?? where);
 }
 
+/**
+ * A request path made into a stable name for its route: no query string, a
+ * token (`scrubTokens`) as `<token>`, and an id — a uuid or a run of digits —
+ * as `:id`, so `/api/v1/files/0195…` and `/api/v1/files/0196…` are one route.
+ * A route pattern (`/api/v1/files/[id]`) comes through unchanged.
+ */
+export function routeKey(path: string): string {
+  const bare = path.split(/[?#]/)[0] ?? path;
+  return scrubTokens(bare)
+    .split("/")
+    .map((seg) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seg) || /^\d+$/.test(seg) ? ":id" : seg,
+    )
+    .join("/");
+}
+
 // ── New signup ─────────────────────────────────────────────────────────────
 
 export type SignupAlertInput = Base & {
@@ -253,22 +270,28 @@ const FEEDBACK_KIND_LABELS: Record<string, string> = { bug: "Bug", idea: "Idea",
 export type FeedbackAlertInput = Base & {
   id: string;
   kind: string;
-  /** `location.pathname` the service already stripped of `?`/`#`. */
+  /** The stored page path — shown only if it's a plain path (`safePagePath`). */
   pagePath: string | null;
   screenshot: boolean;
-  /** The browser's coarse summary ("Chrome 131 · macOS · 1440×900"). */
+  /** The stored client summary — shown only in its one shape (`safeClientSummary`). */
   client: string | null;
   appVersion: string | null;
   senderEmail: string | null;
   senderUserId: string;
 };
 
-/** The message itself is never an input: it's what the person typed. */
+/**
+ * The message itself is never an input: it's what the person typed. The page
+ * and client come from the browser, so they're re-checked here (the service
+ * already did, but a row from before it did may not have been) and shown only
+ * in the shapes we write — anything else is "—".
+ */
 export function feedbackAlert(i: FeedbackAlertInput): string {
+  const page = safePagePath(i.pagePath);
   return render(i.environment, `💬 New Feedback · ${FEEDBACK_KIND_LABELS[i.kind] ?? "Other"}`, [
-    ["Page", i.pagePath ? scrubTokens(i.pagePath) : "—", 300],
+    ["Page", page ? scrubTokens(page) : "—", 300],
     ["Screenshot", yesNo(i.screenshot)],
-    ["Client", i.client ?? "—"],
+    ["Client", safeClientSummary(i.client) ?? "—"],
     ["App version", i.appVersion ?? "—"],
     ["From", maskEmail(i.senderEmail)],
     ["User ID", i.senderUserId],
@@ -309,6 +332,26 @@ export function contactAlert(i: ContactAlertMessageInput): string {
     ["From", maskEmail(i.senderEmail)],
     ["Signed in", yesNo(i.signedIn)],
     ["Open", link(i.origin, `/admin/contact/${enc(i.id)}`), 400],
+  ]);
+}
+
+export type ContactBurstAlertInput = Base & {
+  /** Contact messages (spam-filed ones not counted) in the last hour. */
+  lastHour: number;
+  /** Messages since the previous summary that got no alert of their own. */
+  suppressed: number;
+};
+
+/**
+ * Past the hourly alert budget (`CONTACT_ALERTS_PER_HOUR` in
+ * `services/ops-alerts.ts`), one summary an hour instead of a message each —
+ * a count and the inbox link, nothing anyone typed.
+ */
+export function contactBurstAlert(i: ContactBurstAlertInput): string {
+  return render(i.environment, "📨 Many Contact Messages", [
+    ["Last hour", `${i.lastHour} messages`],
+    ["Not alerted", i.suppressed > 0 ? `${i.suppressed} more since the last summary` : null],
+    ["Open", link(i.origin, "/admin/contact"), 400],
   ]);
 }
 

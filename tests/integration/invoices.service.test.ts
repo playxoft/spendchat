@@ -15,6 +15,7 @@ vi.mock("@/lib/r2", () => ({
   deleteObjects: vi.fn(async (keys: (string | null)[]) => {
     for (const k of keys) if (k) bucket.delete(k);
   }),
+  deleteObjectsUnderPrefix: vi.fn(async () => 0),
   signedGetUrl: vi.fn(async () => "https://signed.example/object"),
 }));
 
@@ -710,10 +711,13 @@ describe("share links", () => {
     expect(await resolveInvoiceShare(share.token)).toBeNull();
     expect(await getSharedInvoicePdf(share.token)).toBeNull();
     expect(await getSharedInvoiceLogo(share.token)).toBeNull();
+    // Not listed as live either (the service doesn't check the caller's own ban; the session layer does).
+    expect(await listInvoiceShares(A(), W, share.invoiceId)).toEqual([]);
 
     await ban(false);
     expect(await resolveInvoiceShare(share.token)).not.toBeNull();
     expect(await getSharedInvoicePdf(share.token)).not.toBeNull();
+    expect((await listInvoiceShares(A(), W, share.invoiceId)).map((s) => s.id)).toEqual([share.id]);
   });
 });
 

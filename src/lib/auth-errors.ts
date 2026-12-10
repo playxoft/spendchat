@@ -9,6 +9,26 @@ export const SUSPENDED_PATH = "/suspended";
 export const ACCOUNT_SUSPENDED_CODE = "account_suspended";
 export const ACCOUNT_SUSPENDED_MESSAGE = "This account has been suspended.";
 
+/**
+ * A ban's second lock is a disabled Firebase login (`services/admin-bans.ts`).
+ * The server's refresh of an expired session then fails with this code
+ * (`refreshFirebaseIdToken`), which `getSessionState` reads as suspended.
+ */
+export const FIREBASE_USER_DISABLED_CODE = "firebase_user_disabled";
+
+/**
+ * Whether a Firebase Auth error is the disabled-login one (`auth/user-disabled`)
+ * — a sign-in screen sends it to `SUSPENDED_PATH` instead of showing an error.
+ */
+export function isFirebaseUserDisabled(err: unknown): boolean {
+  return (
+    !!err &&
+    typeof err === "object" &&
+    "code" in err &&
+    (err as { code?: unknown }).code === "auth/user-disabled"
+  );
+}
+
 /** Extract a human-readable message from a thrown error or a returned error object. */
 export function getAuthErrorMessage(
   err: unknown,

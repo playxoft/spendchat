@@ -111,26 +111,36 @@ describe("submitFeedback", () => {
     expect((await rowOf(id)).kind).toBe("other");
   });
 
-  it("keeps the pathname only, and cuts page and client to their columns", async () => {
+  it("keeps the pathname only, and page and client only in the shapes the app sends", async () => {
     await registerUser("alice");
     const { id } = await submitFeedback(
       uid("alice"),
       null,
-      { kind: "bug", message: "m", pagePath: "/app/transactions?q=rent&token=abc#row-3", client: "c".repeat(500) },
+      {
+        kind: "bug",
+        message: "m",
+        pagePath: "/app/transactions?q=rent&token=abc#row-3",
+        client: "Chrome 131 · macOS · 1440×900",
+      },
       null,
     );
     const row = await rowOf(id);
     expect(row.pagePath).toBe("/app/transactions");
-    expect(row.client).toHaveLength(200);
+    expect(row.client).toBe("Chrome 131 · macOS · 1440×900");
 
     const hashOnly = await submitFeedback(uid("alice"), null, { kind: "bug", message: "m", pagePath: "/app#x" }, null);
     expect((await rowOf(hashOnly.id)).pagePath).toBe("/app");
 
-    const long = await submitFeedback(uid("alice"), null, { kind: "bug", message: "m", pagePath: `/${"a".repeat(400)}` }, null);
-    expect((await rowOf(long.id)).pagePath).toHaveLength(300);
-
-    const blank = await submitFeedback(uid("alice"), null, { kind: "bug", message: "m", pagePath: "?only=query", client: "  " }, null);
-    expect(await rowOf(blank.id)).toMatchObject({ pagePath: null, client: null });
+    // Anything else is context we can't trust, so it's dropped — never cut down and kept.
+    for (const [pagePath, client] of [
+      [`/${"a".repeat(400)}`, "c".repeat(500)],
+      ["/app/settings call me on 98400 12345", "Priya Raman · macOS · 1440×900"],
+      ["?only=query", "  "],
+      ["/app/%E2%82%B9", "Chrome 131 · macOS\nOpen: https://evil.example"],
+    ]) {
+      const sent = await submitFeedback(uid("alice"), null, { kind: "bug", message: "m", pagePath, client }, null);
+      expect(await rowOf(sent.id)).toMatchObject({ pagePath: null, client: null });
+    }
   });
 
   it(`allows ${FEEDBACK_PER_DAY} a UTC day per person; yesterday's and other people's don't count`, async () => {
