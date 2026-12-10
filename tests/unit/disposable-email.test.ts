@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DISPOSABLE_EMAIL_DOMAINS, disposableDomainRegex, isDisposableEmail } from "@/lib/disposable-email";
+import { DISPOSABLE_EMAIL_DOMAINS, isDisposableEmail } from "@/lib/disposable-email";
 
 describe("isDisposableEmail", () => {
   it("flags well-known throwaway domains, any case, with whitespace around", () => {
@@ -43,13 +43,5 @@ describe("isDisposableEmail", () => {
     expect(DISPOSABLE_EMAIL_DOMAINS.length).toBeGreaterThanOrEqual(150);
     expect(new Set(DISPOSABLE_EMAIL_DOMAINS).size).toBe(DISPOSABLE_EMAIL_DOMAINS.length);
     for (const d of DISPOSABLE_EMAIL_DOMAINS) expect(d, d).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
-  });
-
-  it("the SQL regex reads the same set (checked against Postgres in the integration suite)", () => {
-    const re = new RegExp(disposableDomainRegex);
-    expect(re.test("mailinator.com")).toBe(true);
-    expect(re.test("inbox.mailinator.com")).toBe(true);
-    expect(re.test("fakemailinator.com")).toBe(false);
-    expect(re.test("mailinatorXcom")).toBe(false);
   });
 });

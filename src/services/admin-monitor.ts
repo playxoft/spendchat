@@ -51,8 +51,8 @@ import {
   higherPlan,
   workspacePlanFor,
 } from "@/lib/billing-rules";
-import { disposableDomainRegex, isDisposableEmail } from "@/lib/disposable-email";
-import { emailKeySql } from "@/lib/email-key-sql";
+import { isDisposableEmail } from "@/lib/disposable-email";
+import { disposableEmailSql, emailKeySql } from "@/lib/email-key-sql";
 import { monthStartUtc } from "@/lib/entitlements";
 import { PERSONAL_PLANS, PLAN_LIMITS, isPersonalPlan, type PersonalPlan } from "@/lib/plans";
 import { notTrashed } from "@/lib/trash-scope";
@@ -673,7 +673,7 @@ function sharedInbox(): SQL {
 
 /** The email's domain (after the last "@") is a listed throwaway domain or a subdomain of one. */
 function disposableDomain(): SQL {
-  return sql`substring(lower(regexp_replace(${users.email}, '^\\s+|\\s+$', '', 'g')) from '@([^@]*)$') ~ ${disposableDomainRegex}`;
+  return disposableEmailSql(users.email);
 }
 
 /** The list's `where`, built fresh per query; `false` = the search can't match anyone. */

@@ -1,4 +1,5 @@
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { DISPOSABLE_EMAIL_DOMAINS } from "@/lib/disposable-email";
 
 /**
  * `emailKey()` (`lib/email-key.ts`) as a SQL expression, so a query can group
@@ -35,5 +36,26 @@ export function emailKeySql(email: SQLWrapper): SQL<string | null> {
         from (select lower(regexp_replace(${email}, '^\\s+|\\s+$', '', 'g')) as addr) a
       ) p
     ) k
+  )`;
+}
+
+/** The listed throwaway domains as one text parameter (none contains a comma). */
+const DISPOSABLE_DOMAINS_PARAM = DISPOSABLE_EMAIL_DOMAINS.join(",");
+
+/**
+ * `isDisposableEmail()` (`lib/disposable-email.ts`) as a SQL expression: the
+ * address's domain (after the last "@", trimmed and lowercased) is a listed
+ * domain, or ends in "." + one. Plain string comparison against the list —
+ * no pattern is built from it. A null email gives false. The two are run
+ * over one table of cases in `tests/integration/admin-signals.test.ts`.
+ */
+export function disposableEmailSql(email: SQLWrapper): SQL<boolean> {
+  return sql<boolean>`(
+    select coalesce(bool_or(
+      d.domain = listed.domain
+      or right(d.domain, length(listed.domain) + 1) = '.' || listed.domain
+    ), false)
+    from (select substring(lower(regexp_replace(${email}, '^\\s+|\\s+$', '', 'g')) from '@([^@]*)$') as domain) d
+    cross join unnest(string_to_array(${DISPOSABLE_DOMAINS_PARAM}::text, ',')) as listed(domain)
   )`;
 }

@@ -3,9 +3,9 @@ import { sql } from "drizzle-orm";
 import { billingTrialLedger, users, workspaceSubscriptions } from "@/db/schema";
 import { ensureBootstrap } from "@/lib/auth";
 import { TRIALS_PER_PERSON, TRIAL_WINDOW_DAYS } from "@/lib/billing-rules";
-import { disposableDomainRegex, isDisposableEmail } from "@/lib/disposable-email";
+import { isDisposableEmail } from "@/lib/disposable-email";
 import { emailKey } from "@/lib/email-key";
-import { emailKeySql } from "@/lib/email-key-sql";
+import { disposableEmailSql, emailKeySql } from "@/lib/email-key-sql";
 import { ApiError } from "@/lib/errors";
 import { getUserDetail, listUsers, listWorkspaces } from "@/services/admin-monitor";
 import * as admin from "@/services/admin";
@@ -107,7 +107,7 @@ describe("disposable domains", () => {
     for (const [email, want] of cases) {
       expect(isDisposableEmail(email), email).toBe(want);
       const result = await db().execute<{ hit: boolean | null }>(
-        sql`select substring(lower(${email}::text) from '@([^@]*)$') ~ ${disposableDomainRegex} as hit`,
+        sql`select ${disposableEmailSql(sql`${email}::text`)} as hit`,
       );
       expect(Boolean(result.rows[0]!.hit), `${email} in SQL`).toBe(want);
     }

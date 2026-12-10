@@ -8,9 +8,10 @@
  * (SimpleLogin, Firefox Relay, iCloud Hide My Email, 33mail) are deliberately
  * not here. A subdomain of a listed domain matches too (`x.mailinator.com`).
  *
- * Pure — imported by server code and tests alike. `disposableDomainRegex`
- * is the same set as a Postgres regex, for the list's filter; the two are
- * checked against each other in `tests/integration/admin-signals.test.ts`.
+ * Pure — imported by server code and tests alike. `disposableEmailSql`
+ * (`lib/email-key-sql.ts`) is the same check in Postgres, for the list's
+ * filter; the two are checked against each other in
+ * `tests/integration/admin-signals.test.ts`.
  */
 export const DISPOSABLE_EMAIL_DOMAINS: readonly string[] = [
   // Mailinator and the domains it receives for
@@ -208,10 +209,3 @@ export function isDisposableEmail(email: string | null | undefined): boolean {
   }
   return false;
 }
-
-/**
- * The list as one Postgres regex over an address's domain: the whole domain
- * is a listed one, or ends in "." + one. Built once; dots are escaped (no
- * listed domain has any other regex character).
- */
-export const disposableDomainRegex: string = `(^|\\.)(${DISPOSABLE_EMAIL_DOMAINS.map((d) => d.replace(/\./g, "\\.")).join("|")})$`;
