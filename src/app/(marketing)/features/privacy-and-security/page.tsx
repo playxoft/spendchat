@@ -289,7 +289,7 @@ export default function PrivacyAndSecurityPage() {
             rel="noreferrer"
             className="underline underline-offset-4"
           >
-            github.com/playxoft/SpendChat_Nextjs
+            github.com/playxoft/spendchat
           </a>
           . Every sentence on this page describes code in that repository: the
           token verification, the access checks on every query, the exact prompt

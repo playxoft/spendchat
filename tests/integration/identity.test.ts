@@ -85,3 +85,70 @@ describe("resolveUser — acquisition", () => {
     expect(await acquisitionOf(user.id)).toBeNull();
   });
 });
+
+describe("resolveUser — suspended accounts", () => {
+  const ban = (id: string) =>
+    getTestDb().update(users).set({ bannedAt: new Date(), banReason: "spam" }).where(eq(users.id, id));
+
+  it("refuses a banned account on the hot path with 403 account_suspended", async () => {
+    const { resolveUser } = await import("@/lib/identity");
+    const user = await resolveUser(claims({ sub: "uid-ban", email: "ban@x.com" }));
+    await ban(user.id);
+    const refusal = resolveUser(claims({ sub: "uid-ban", email: "ban@x.com" }));
+    await expect(refusal).rejects.toMatchObject({ status: 403, code: "account_suspended" });
+    // The fixed message only — never the admin's reason.
+    await expect(refusal).rejects.toThrow("This account has been suspended.");
+  });
+
+  it("refuses one reached by its verified email, without relinking its Firebase login", async () => {
+    const { resolveUser } = await import("@/lib/identity");
+    const user = await resolveUser(claims({ sub: "uid-ban-pass", email: "banned@x.com" }));
+    await ban(user.id);
+    // A new sign-in method (new Firebase UID) for the same address.
+    await expect(
+      resolveUser(claims({ sub: "uid-ban-google", email: "Banned@X.com" })),
+    ).rejects.toMatchObject({ status: 403, code: "account_suspended" });
+
+    // Still on the login the ban disabled; no second account was made.
+    const rows = await getTestDb()
+      .select({ id: users.id, firebaseUid: users.firebaseUid })
+      .from(users)
+      .where(eq(users.email, "banned@x.com"));
+    expect(rows).toEqual([{ id: user.id, firebaseUid: "uid-ban-pass" }]);
+  });
+
+  it("refuses it on the session route's profile refresh too", async () => {
+    const { resolveUser, syncUserProfile } = await import("@/lib/identity");
+    const user = await resolveUser(claims({ sub: "uid-ban-sync", email: "sync@x.com" }));
+    expect(await syncUserProfile(claims({ sub: "uid-ban-sync", email: "sync@x.com" }))).toBe(user.id);
+    await ban(user.id);
+    await expect(
+      syncUserProfile(claims({ sub: "uid-ban-sync", email: "sync@x.com" })),
+    ).rejects.toMatchObject({ status: 403, code: "account_suspended" });
+  });
+
+  it("leaves a banned row as it was — the refresh rewrites nothing", async () => {
+    const { resolveUser, syncUserProfile } = await import("@/lib/identity");
+    const user = await resolveUser(claims({ sub: "uid-ban-keep", email: "keep@x.com" }));
+    await ban(user.id);
+    const [before] = await getTestDb().select().from(users).where(eq(users.id, user.id));
+    await expect(
+      syncUserProfile(claims({ sub: "uid-ban-keep", email: "renamed@x.com", name: "New", picture: "https://x/p.png" })),
+    ).rejects.toMatchObject({ status: 403, code: "account_suspended" });
+    const [after] = await getTestDb().select().from(users).where(eq(users.id, user.id));
+    expect(after).toEqual(before);
+  });
+
+  it("answers null for a login with no account yet", async () => {
+    const { syncUserProfile } = await import("@/lib/identity");
+    expect(await syncUserProfile(claims({ sub: "uid-nobody", email: "nobody@x.com" }))).toBeNull();
+  });
+
+  it("lets the account back in once the ban is lifted", async () => {
+    const { resolveUser } = await import("@/lib/identity");
+    const user = await resolveUser(claims({ sub: "uid-unban", email: "unban@x.com" }));
+    await ban(user.id);
+    await getTestDb().update(users).set({ bannedAt: null, banReason: null }).where(eq(users.id, user.id));
+    expect((await resolveUser(claims({ sub: "uid-unban", email: "unban@x.com" }))).id).toBe(user.id);
+  });
+});

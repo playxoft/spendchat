@@ -36,8 +36,8 @@ describe("getVersionInfo", () => {
       environment: "development",
       build: null,
       changelog: {
-        app: "https://github.com/playxoft/SpendChat_Nextjs/blob/master/CHANGELOG.md",
-        api: "https://github.com/playxoft/SpendChat_Nextjs/blob/master/_developer/flutter/_changelog.md",
+        app: "https://github.com/playxoft/spendchat/blob/master/CHANGELOG.md",
+        api: "https://github.com/playxoft/spendchat/blob/master/_developer/flutter/_changelog.md",
       },
     });
   });

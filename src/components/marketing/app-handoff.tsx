@@ -14,6 +14,7 @@ import {
   setPrefersApp,
   subscribeHandoff,
 } from "@/lib/app-redirect";
+import { LANDING_HERO_ID } from "@/lib/landing-cta";
 import { cn } from "@/lib/utils";
 
 /**
@@ -34,7 +35,8 @@ import { cn } from "@/lib/utils";
  *
  * The card also shows itself out: it fades after ten seconds unless the visitor
  * reaches for it, or unless it's the one card holding the only way out of where
- * they are. See `AUTO_HIDE_MS`.
+ * they are. See `AUTO_HIDE_MS`. And it belongs to the hero: scroll past that and
+ * it leaves for the rest of the page view. See `HERO_CLEARANCE_PX`.
  */
 
 /** How long to wait for `/app` before giving the page back. Long enough that a
@@ -60,6 +62,34 @@ const AUTO_HIDE_MS = 10_000;
 
 /** Matches the fade below, so the node leaves after it has finished fading. */
 const FADE_OUT_MS = 300;
+
+/**
+ * How far below the top of the window the hero counts as "scrolled past": the
+ * fixed nav's height (`pt-3` + `h-14`, `pt-4` from `sm`). Once the hero's bottom
+ * edge has gone under the nav, the visitor is reading the page, not the hero.
+ *
+ * The card is the hero's — an offer made on arrival — so leaving the hero
+ * answers it the way reading on does, and it goes **for the rest of this page
+ * view**: scrolling back up doesn't bring it back. Calmer than a card that
+ * blinks in and out at the same scroll line, and like the timeout it isn't a
+ * dismissal (`dismissPrompt()` is the ✕'s), so the next visit offers it again.
+ *
+ * The two cards the timeout spares are spared here too, halfway: `?stay=1` and a
+ * stalled redirect hold the only way out of where the visitor is, so they step
+ * aside while the hero is out of view and come back with it.
+ *
+ * An IntersectionObserver on the hero, not a scroll listener: nothing runs per
+ * scroll frame, only when the hero crosses that line.
+ *
+ * The card waits for the observer's first report before it paints at all (see
+ * `heroKnown`), so a page that opens already past the hero never shows it, not
+ * even for a frame. Measuring the hero in a layout effect instead would be a
+ * frame sooner but wrong after a client-side navigation: Next scrolls the new
+ * page (to the top, or to a `#hash`) in its own layout effect, which runs after
+ * ours, so ours would read the previous page's scroll position. The observer
+ * reports after that scroll has happened.
+ */
+const HERO_CLEARANCE_PX = 72;
 
 export function AppHandoff() {
   const router = useRouter();
@@ -104,6 +134,15 @@ export function AppHandoff() {
   // Focus, on the other hand, is someone tabbing into the card. That's a real
   // interaction with a control, and it stops the timer for good.
   const [engaged, setEngaged] = useState(false);
+  // The hero, as last reported — see `HERO_CLEARANCE_PX`. `heroKnown` is false
+  // until the first report, and the card stays unpainted until then; `heroInView`
+  // is live; `leftHero` latches the first time it goes, for the rest of this page
+  // view; `arrivedPastHero` is a page that opened already scrolled past it (a
+  // reload mid-page, a back navigation, a `#faq` link), where the card never shows.
+  const [heroKnown, setHeroKnown] = useState(false);
+  const [heroInView, setHeroInView] = useState(true);
+  const [leftHero, setLeftHero] = useState(false);
+  const [arrivedPastHero, setArrivedPastHero] = useState(false);
   const coverRef = useRef<HTMLDialogElement>(null);
 
   // Arriving on `?stay=1` is a request for this card, so it outranks a ✕ from
@@ -121,6 +160,51 @@ export function AppHandoff() {
     { ...state, dismissed: state.dismissed || dismissedHere },
     { arrivedWithPreference, stalled },
   );
+
+  // The cards that hold the only way out — see `HERO_CLEARANCE_PX` and the
+  // countdown below. They hide with the hero instead of for good.
+  const holdsWayOut = state.stay || stalled;
+  const goneForGood = leftHero && !holdsWayOut;
+  const watchHero = view === "card" && !timedOut && !goneForGood;
+
+  useEffect(() => {
+    if (!watchHero) return;
+    const hero = document.getElementById(LANDING_HERO_ID);
+    // Nothing to watch: no hero to leave, so the card simply shows — on the next
+    // frame, like the observer's first report would have arrived.
+    if (!hero || typeof IntersectionObserver === "undefined") {
+      const frame = window.requestAnimationFrame(() => setHeroKnown(true));
+      return () => window.cancelAnimationFrame(frame);
+    }
+    let first = true;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        // Out of the shrunk viewport *above* it — the hero is the first thing
+        // on the page, so it's never below.
+        const past = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+        setHeroInView(!past);
+        if (past) setLeftHero(true);
+        if (first) {
+          if (past) setArrivedPastHero(true);
+          setHeroKnown(true);
+        }
+        first = false;
+      },
+      { rootMargin: `-${HERO_CLEARANCE_PX}px 0px 0px 0px` },
+    );
+    observer.observe(hero);
+    return () => observer.disconnect();
+  }, [watchHero]);
+
+  // Gone for good means gone: once the fade has played, the node leaves, the
+  // same way it does after the timeout — rather than sitting at `opacity-0` for
+  // the rest of the visit because a hover or a focus had paused that countdown.
+  useEffect(() => {
+    if (!goneForGood) return;
+    const remove = window.setTimeout(() => setTimedOut(true), FADE_OUT_MS);
+    return () => window.clearTimeout(remove);
+  }, [goneForGood]);
 
   useEffect(() => {
     if (view !== "redirect") return;
@@ -189,21 +273,30 @@ export function AppHandoff() {
     );
   }
 
-  if (view === "hidden" || timedOut) return null;
+  if (view === "hidden" || timedOut || !heroKnown || (arrivedPastHero && !holdsWayOut)) {
+    return null;
+  }
+
+  // Out of the way: timing out, or the hero scrolled away — for good, or (for
+  // the cards that hold the way out) until it's back.
+  const hiding = fadingOut || (holdsWayOut ? !heroInView : leftHero);
 
   return (
     <div
       className={cn(
         "fixed top-24 right-3 z-50 w-[min(20rem,calc(100vw-1.5rem))] sm:right-5",
+        // `motion-safe` only: with reduced motion the card simply goes, and
+        // comes back, without the slide and fade.
         "motion-safe:transition-all motion-safe:duration-300",
-        fadingOut && "pointer-events-none translate-y-1 opacity-0",
+        hiding && "pointer-events-none translate-y-1 opacity-0",
       )}
       // A card on its way out is `inert`, not merely `pointer-events-none`.
       // The class stops the pointer; only `inert` takes "Go to app" and the
       // checkbox out of the tab order and off the accessibility tree as well,
       // so nobody can tab onto a control that renders as nothing. It lifts
-      // with `fadingOut` — see the countdown's cleanup above.
-      inert={fadingOut}
+      // with `fadingOut` — see the countdown's cleanup above — and, for the
+      // cards that come back with the hero, with `heroInView`.
+      inert={hiding}
       // Hover pauses; leaving starts the ten seconds over. Once the fade has
       // begun the card can't be caught halfway and left half-visible — it
       // finishes leaving.

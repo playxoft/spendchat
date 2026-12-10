@@ -1262,6 +1262,96 @@ export const changePlanSchema = z.object({
 export type ChangePlanInput = z.infer<typeof changePlanSchema>;
 
 /* -------------------------------------------------------------------------- */
+/* Promo codes, plan grants and provider discounts (site admin)                */
+/* -------------------------------------------------------------------------- */
+
+/** The longest a grant or a code's plan may run (≈ 10 years); null = no end. */
+export const GRANT_DAYS_MAX = 3650;
+export const ADMIN_NOTE_MAX = 500;
+/** Redemptions one promo code may allow. */
+export const PROMO_CODE_REDEMPTIONS_MAX = 100_000;
+/** The provider's discount codes: 3–16 letters or digits (it uppercases them). */
+export const DISCOUNT_CODE_PATTERN = /^[A-Z0-9]{3,16}$/;
+export const DISCOUNT_CYCLES_MAX = 36;
+export const DISCOUNT_NAME_MAX = 100;
+
+const paidPlanSchema = z.enum(PAID_PERSONAL_PLANS as readonly [PaidPersonalPlan, ...PaidPersonalPlan[]]);
+const grantDaysSchema = z
+  .number()
+  .int("Days must be a whole number")
+  .min(1, "At least one day")
+  .max(GRANT_DAYS_MAX, `At most ${GRANT_DAYS_MAX} days`)
+  .nullable();
+const adminNoteSchema = z
+  .string()
+  .trim()
+  .max(ADMIN_NOTE_MAX, `Notes are up to ${ADMIN_NOTE_MAX} characters`)
+  .optional()
+  .transform((v) => v || null);
+/** A last day (`YYYY-MM-DD`, UTC) — the thing stops at the end of it. */
+const lastDaySchema = z
+  .string()
+  .refine((v) => isCalendarDay(v), "Pick a valid date")
+  .nullable()
+  .optional()
+  .transform((v) => v ?? null);
+
+/** Settings → Billing's "Have a code?" (and the mobile API's, later). Format is checked by `normalizePromoCode`. */
+export const redeemPromoCodeSchema = z.object({
+  code: z.string().trim().min(1, "Enter a code").max(64, "That code isn't valid"),
+});
+export type RedeemPromoCodeInput = z.infer<typeof redeemPromoCodeSchema>;
+
+/** A site admin gives a workspace a plan, for `durationDays` (null = no end). */
+export const adminGrantPlanSchema = z.object({
+  workspaceId: z.string().uuid("That workspace isn't valid"),
+  plan: paidPlanSchema,
+  durationDays: grantDaysSchema,
+  note: adminNoteSchema,
+});
+export type AdminGrantPlanInput = z.input<typeof adminGrantPlanSchema>;
+
+/** A site admin makes a promo code. No `code` = generate one. */
+export const adminCreatePromoCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .max(64)
+    .optional()
+    .transform((v) => v || null),
+  plan: paidPlanSchema,
+  durationDays: grantDaysSchema,
+  maxRedemptions: z
+    .number()
+    .int()
+    .min(1, "At least one use")
+    .max(PROMO_CODE_REDEMPTIONS_MAX, `At most ${PROMO_CODE_REDEMPTIONS_MAX.toLocaleString("en-US")} uses`),
+  lastDay: lastDaySchema,
+  note: adminNoteSchema,
+});
+export type AdminCreatePromoCodeInput = z.input<typeof adminCreatePromoCodeSchema>;
+
+/** A site admin makes a percentage discount code at the payment provider (card still needed). */
+export const adminCreateDiscountSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .refine((v) => v === "" || DISCOUNT_CODE_PATTERN.test(v), "Codes are 3–16 letters or digits")
+    .optional()
+    .transform((v) => v || null),
+  percent: z.number().int().min(1, "At least 1%").max(100, "At most 100%"),
+  /** Billing periods it applies to (a month on monthly, a year on yearly); null = every renewal. */
+  cycles: z.number().int().min(1).max(DISCOUNT_CYCLES_MAX).nullable(),
+  plans: z.array(paidPlanSchema).min(1, "Pick at least one plan"),
+  periods: z.array(z.enum(PERIODS as readonly [Period, ...Period[]])).min(1, "Pick at least one billing period"),
+  usageLimit: z.number().int().min(1).max(PROMO_CODE_REDEMPTIONS_MAX).nullable(),
+  lastDay: lastDaySchema,
+  name: z.string().trim().max(DISCOUNT_NAME_MAX).optional().transform((v) => v || null),
+});
+export type AdminCreateDiscountInput = z.input<typeof adminCreateDiscountSchema>;
+
+/* -------------------------------------------------------------------------- */
 /* Split (groups outside workspaces)                                           */
 /* -------------------------------------------------------------------------- */
 

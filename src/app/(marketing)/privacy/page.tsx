@@ -69,18 +69,18 @@ const PROCESSORS: [string, string, string, string][] = [
   [
     "Cloudflare, Inc.",
     "Hosting of the website, app and API; content delivery and security; file storage (R2); rate-limit counters",
-    "Every request to the Service, including your IP address; the files you upload",
+    "Every request to the Service, including your IP address; the files you upload, and any screenshot you send with feedback",
     "USA (global network)",
   ],
   [
     "Neon (database hosting)",
     "Our Postgres database",
-    "Everything you record and your account, workspace and billing records",
+    "Everything you record; your account, workspace and billing records; feedback and contact-form messages",
     "USA",
   ],
   [
     "Google LLC — Firebase Authentication",
-    "Sign-in, email verification and password reset",
+    "Sign-in, email verification and password reset; turning off sign-in for an account we suspend",
     "Email address, password (held by Google, never by us), name and picture if you use Google sign-in, IP address",
     "USA",
   ],
@@ -103,9 +103,15 @@ const PROCESSORS: [string, string, string, string][] = [
     "USA / EU",
   ],
   [
+    "Telegram Messenger Inc. / Telegram FZ-LLC",
+    "An internal tool for our team (our site admins) to run, secure and support the Service: notifications to our private Telegram chat about new sign-ups, payments and trials, feedback, contact messages, appeals and server errors, so we can respond quickly. Never shared with anyone else, and never sold",
+    "Internal account, workspace, payment and subscription ids; a masked email address (like r•••@g•••.com); country (never city); device type (such as “Mobile · Android”); whether an email address is verified; the site that referred you, any campaign tag and the first page you visited; your answer to “how did you hear about us?” (the choice only — never what you typed under “Other”); plan, amount paid and when a trial ends; a contact message’s reason and subject; a feedback message’s kind, page, browser summary and app version, and whether it has a screenshot; for an appeal, the ground of the suspension; error messages — never a name, a full email address, a screenshot, anything you record in the Service, or the text of a message beyond a contact message’s subject",
+    "United Arab Emirates (data centres in several countries)",
+  ],
+  [
     "Google LLC — Google Analytics; Microsoft Corporation — Clarity",
     "Analytics on the public website, only if you accept analytics cookies",
-    "Pages visited, interactions, device and browser details, approximate location from IP — never on the signed-in app",
+    "Pages visited, interactions, device and browser details, approximate location from IP — never on the signed-in app, and what you type into the contact form is masked out of Clarity’s session recordings",
     "USA",
   ],
 ];
@@ -145,6 +151,7 @@ export default function PrivacyPage() {
           <li>We don’t sell your personal data, don’t share it for advertising, don’t show ads, and don’t use your records to train AI models.</li>
           <li>AI features run only when you use them. Then, what that request needs is sent to our AI provider (currently Google) to produce a result.</li>
           <li>Analytics run only on the public website and only if you accept them. We honour Global Privacy Control.</li>
+          <li>Our team’s admin console shows your name and email address, with counts, dates, your plan and signs of abuse such as duplicate accounts — so we can support you and stop fraud — but never your amounts or what you record. Our team alerts carry only a masked email address, never your name. What you write to us — feedback, contact messages and appeals — is read in full, so we can act on it and reply.</li>
           <li>You can export your data, correct it and delete your account yourself, at any time, from Settings.</li>
           <li>{`${name} is for people ${MIN_AGE} and older — you confirm that with the same tick that accepts these terms. We never ask for your date of birth.`}</li>
         </LegalList>
@@ -180,7 +187,7 @@ export default function PrivacyPage() {
       <LegalSection
         id="data-we-collect"
         title="3. Personal data we collect"
-        summary="Your account details, what you add (records, files, invoices), any optional answers you choose to give us, and a few technical details that keep SpendChat safe."
+        summary="Your account details, what you add (records, files, invoices), what you send us (feedback, contact messages, appeals), any optional answers you choose to give us, and a few technical details that keep SpendChat safe."
       >
         <LegalTable
           head={["Category", "What it includes", "Where it comes from"]}
@@ -226,13 +233,23 @@ export default function PrivacyPage() {
               "You; us",
             ],
             [
+              "Feedback",
+              "If you send feedback from the account menu: whether it’s a bug, an idea or something else; your message; the page you were on (its path only, never the rest of the address); a short summary of your browser, system and window size (for example “Chrome 131 · macOS · 1440×900”, never your browser’s full identifying string); the app version; and the workspace you were in. If you leave “Include screenshot” on, also a picture of the SpendChat page as it was on your screen, taken in your browser — it shows whatever was on that page, amounts included.",
+              "You; your browser",
+            ],
+            [
+              "Contact-form messages",
+              "If you write to us through the contact form: your name, email address and (if you give it) company, the reason you chose, the subject and your message; your account id, if you were signed in; and a one-way hash of your IP address, made with a secret key and changed every day, used only to limit how many messages can be sent from one place and cleared after 2 days — never the address itself.",
+              "You; your device, for the hash",
+            ],
+            [
               "Preferences",
               "Theme, input mode, layout preferences, voice-entry languages and your time zone.",
               "You; your browser",
             ],
             [
               "How you found us",
-              "The website that linked you to us and any campaign tag on that link (hostnames and short tags only), and your answer to the optional “how did you hear about us?” question.",
+              "The website that linked you to us, any campaign tag on that link and the first page of our site you arrived on (hostnames, short tags and page paths only — never a full address), and your answer to the optional “how did you hear about us?” question.",
               "Your browser; you",
             ],
             [
@@ -244,6 +261,16 @@ export default function PrivacyPage() {
               "Email preferences",
               "Whether you said yes to product news emails, and when.",
               "You",
+            ],
+            [
+              "Account activity and status",
+              "Roughly when you last used the app or the API (updated at most once every 10 minutes); and, if a site admin suspends your account, when, the ground we told you (such as “Spam or abuse”), and the admin’s own note of why — that note is for our team and is never shown to you.",
+              "Your use of the Service; us",
+            ],
+            [
+              "Account notices and appeals",
+              "If a site admin suspends your account or warns you — or restores your account and tells you so — the notice, exactly as written: its subject and text, the ground we gave (such as “Spam or abuse”) and any explanation, when it was given, which admin gave it, and whether the email to you went out. If you appeal a suspension, your message, our reply and the outcome.",
+              "Us; you, for an appeal",
             ],
             [
               "Technical data",
@@ -323,6 +350,31 @@ export default function PrivacyPage() {
               "Support you and tell you about changes to the Service or these policies",
               "Account details, communications",
               "Contract (Art. 6(1)(b)); legitimate interests (Art. 6(1)(f))",
+            ],
+            [
+              "Read and act on your feedback — fix what’s broken and decide what to build",
+              "Feedback, including any screenshot you chose to send",
+              "Legitimate interests in fixing and improving the Service (Art. 6(1)(f)) — whether to send feedback, and a screenshot with it, is up to you",
+            ],
+            [
+              "Answer messages sent through the contact form",
+              "Contact-form messages",
+              "Legitimate interests in replying to people who write to us (Art. 6(1)(f)); where your message is about your account, a purchase or a contract you’re considering, contract (Art. 6(1)(b))",
+            ],
+            [
+              "Operate, secure and support the Service: alert our team (our site admins) straight away to new sign-ups, payments and trials, feedback, contact messages, appeals and server errors, so we can respond quickly — an internal tool, never shared with anyone else or sold (through Telegram — section 7)",
+              "Only the limited details listed for Telegram in section 7: internal ids, a masked email address, country, device type, how you found us, plan, amount paid, a contact message’s reason and subject, a feedback message’s kind and page, error messages",
+              "Legitimate interests in operating, securing and supporting the Service (Art. 6(1)(f))",
+            ],
+            [
+              "Run the Service through our admin console: see how many people use it, how much and on which plans; look up an account to support the person behind it; spot and stop fraud and abuse — fake or duplicate accounts, free trials claimed again and again — and suspend accounts that break our Terms",
+              "Account details (your name and email address), account activity and status, how you found us, plans, counts and dates of what an account holds, and warning signs of abuse: other accounts that use the same inbox, whether the email address is at a disposable (“throwaway”) email service, and how many free trials that inbox has started in the last year — never amounts or what you’ve written in your records",
+              "Legitimate interests in supporting the people who use the Service, in preventing fraud and abuse — which the GDPR itself recognises as a legitimate interest (Recital 47) — and in a secure, well-run service and enforcing our Terms (Art. 6(1)(f))",
+            ],
+            [
+              "Moderate accountably: tell you what we did to your account and why when we suspend it or warn you (a statement of reasons), and usually when we restore it; tell you how to appeal a suspension, have a person review and answer your appeal, and keep a record of each notice and appeal",
+              "Account details, account status, account notices and appeals",
+              "Legal obligation where a law requires us to give reasons and handle complaints, such as the EU Digital Services Act (Art. 6(1)(c)); otherwise legitimate interests in fair, accountable moderation and in enforcing our Terms (Art. 6(1)(f))",
             ],
             [
               "Understand who uses SpendChat and what they need, and decide what to build next",
@@ -457,16 +509,80 @@ export default function PrivacyPage() {
       <LegalSection
         id="sharing"
         title="7. Who we share it with"
-        summary="We share data only with the companies that help run SpendChat (hosting, email, payments, AI) and with the people you choose. We never sell it."
+        summary="We share data only with the companies that help run SpendChat (hosting, email, payments, AI, team alerts) and with the people you choose, and we never sell it. Our own team can see your name and email address, to help you and to stop fraud — never your amounts or records."
       >
         <LegalSubsection title="Service providers">
           <p>
             These providers process personal data on our behalf, only on our instructions and
-            under contracts that require them to protect it. None may use it for its own
-            purposes. The country shown is where each is established; providers may also process
-            data in other countries where they operate.
+            under contracts that require them to protect it (for Telegram, its standard terms —
+            see below). None may use it for its own purposes. The country shown is where each is
+            established; providers may also process data in other countries where they operate.
           </p>
           <LegalTable head={["Provider", "Purpose", "Personal data", "Location"]} rows={PROCESSORS} minWidth="44rem" />
+          <p>
+            <Term>Telegram</Term> carries our team’s notifications under its standard terms of
+            service and privacy policy, not data processing terms agreed with us. That is why we
+            send it so little: details chosen so that, on their own, they don’t say who you are —
+            and never anything you record in the Service. The notifications are an internal tool:
+            our site admins use them to run, secure and support the Service, and we never share
+            them with anyone else or sell them. We keep them only as long as they’re useful for
+            that — generally 6 to 12 months, and never more than 12: the team chat deletes its
+            messages on a timer, and we may delete them sooner by hand.
+          </p>
+        </LegalSubsection>
+        <LegalSubsection title="Our team">
+          <p>
+            A small number of people at {op} — our site admins — look after the Service through
+            an admin console. Only the people we have named as site admins can open it. It shows
+            each account’s name and email address, with counts, dates, plans and statuses — such
+            as when the account joined and was last used, how it found us, which plan its
+            workspaces are on, how many workspaces, members, transactions, AI actions and files
+            it has and how much storage they take, how much feedback it has sent, and whether it
+            is suspended. It never shows any amount or
+            balance, anything you have written in your records — notes, merchants, file names,
+            chats — or the names of your workspaces.
+          </p>
+          <p>
+            To help stop fraud and abuse — fake or duplicate accounts, and free trials claimed
+            again and again — the console also shows a few warning signs for each account: other
+            accounts that use the same inbox (we compare addresses with any “+tag” removed and,
+            for Gmail, the dots ignored, because those spellings all reach one inbox); whether the
+            email address is at a known disposable, or “throwaway”, email service; and how many
+            free trials that inbox has started in the last year. These signs don’t decide anything
+            on their own: an admin looks at them, and any suspension follows the notice-and-appeal
+            process below.
+          </p>
+          <p>
+            We show your name and email address so that we can recognise and help you when you
+            need support, and spot one person behind several accounts. We rely on our legitimate
+            interests in supporting you and in preventing fraud and abuse (section 4). Our team
+            alerts are different: they carry only a masked email address (like r•••@g•••.com),
+            never your name or full email address (see Telegram, above).
+          </p>
+          <p>
+            Three things are shown in full, because you wrote them to us: feedback — including
+            any screenshot you chose to send, which shows what was on your screen — contact-form
+            messages, with the name and email address you gave so that we can reply, and any
+            appeal you send against a suspension. Site admins can also suspend an account that
+            breaks our Terms (section 18 of the <In href="/terms">Terms of Service</In>). Every
+            action they take on an account — suspending, warning or restoring it, answering an
+            appeal, giving or taking away a plan, deleting feedback or a contact message — is
+            recorded in an audit log, with the admin who took it.
+          </p>
+          <p>
+            <Term>Notices and appeals.</Term> When a site admin suspends your account, we always
+            give you a notice saying what we did and why — the ground we relied on (such as “Spam
+            or abuse”) and, where helpful, an explanation — sent to the email address on your
+            account, with a link to appeal within 30 days. The page you see while suspended may
+            show the ground too. If you think your account was suspended and you didn’t get that
+            email, contact us at <SupportEmail /> or through the{" "}
+            <In href="/contact">contact form</In>, which works without signing in. A warning is
+            emailed to you the same way, and when we restore your account we will usually email
+            you too. A person reviews every appeal, and we email you our reply. We keep each
+            notice exactly as written, and each appeal with our reply and its outcome, as the
+            record of what we decided and told you. The admin’s own note of why is for our team
+            and is never shown to you.
+          </p>
         </LegalSubsection>
         <LegalSubsection title="Independent organisations">
           <LegalList>
@@ -525,11 +641,11 @@ export default function PrivacyPage() {
       <LegalSection
         id="transfers"
         title="8. International transfers"
-        summary="Some of those companies are in other countries, so we use legal safeguards to protect your data wherever it goes."
+        summary="Some of those companies are in other countries, so we protect your data wherever it goes — with legal safeguards, and by sending as little as we can."
       >
         <p>
           We are based in India, and our service providers operate in the United States, India,
-          the European Union and other countries. Your personal data may therefore be
+          the European Union, the United Arab Emirates and other countries. Your personal data may therefore be
           transferred to and processed in countries other than yours, whose laws may not
           protect it to the same standard. Where we do this, we protect it as follows:
         </p>
@@ -540,7 +656,12 @@ export default function PrivacyPage() {
             Contractual Clauses (with the UK Addendum or the Swiss amendments as needed), or the
             EU-US Data Privacy Framework and its UK and Swiss extensions where a US provider is
             certified under it — together with additional measures where needed. You can ask us
-            for a copy of the relevant safeguards.
+            for a copy of the relevant safeguards. The one exception is Telegram, which carries
+            our team’s notifications from the United Arab Emirates: the UAE has no adequacy
+            decision, and we have no Standard Contractual Clauses with Telegram. There, our
+            safeguard is what we send — only the details listed for it in section 7, never your
+            name, your full email address, your records, a screenshot or what you wrote in a
+            message beyond a contact message’s subject.
           </li>
           <li>
             <Term>From India:</Term> as permitted by section 16 of the DPDP Act — we do not
@@ -549,10 +670,11 @@ export default function PrivacyPage() {
           </li>
           <li>
             <Term>From Australia:</Term> the overseas recipients described in section 7 are
-            likely to be located in the United States, India and member states of the European
-            Union, and in other countries where Cloudflare and Google operate. We take reasonable
-            steps, including contractual commitments, to ensure they handle it consistently with
-            the Australian Privacy Principles.
+            likely to be located in the United States, India, the United Arab Emirates and member
+            states of the European Union, and in other countries where Cloudflare, Google and
+            Telegram operate. We take reasonable steps — contractual commitments and, for
+            Telegram, sending it only the limited details in section 7 — to ensure they handle it
+            consistently with the Australian Privacy Principles.
           </li>
         </LegalList>
       </LegalSection>
@@ -560,7 +682,7 @@ export default function PrivacyPage() {
       <LegalSection
         id="retention"
         title="9. How long we keep it"
-        summary="We keep your data while you have an account. Delete something and it’s gone (some things wait in the trash first); delete your account and we erase it, apart from the few records the law requires."
+        summary="We keep your data while you have an account. Delete something and it’s gone (some things wait in the trash first); delete your account and we erase it, apart from the few records listed below, such as those the law requires."
       >
         <p>
           We keep personal data only for as long as we need it for the purposes in section 4,
@@ -593,7 +715,44 @@ export default function PrivacyPage() {
               "A one-way hash of the email address that started a trial (never the address itself), with its date, for about 13 months — including after the account is deleted, so the trial limit can’t be reset by re-registering.",
             ],
             ["Split-group membership", "While the group exists. Leaving a group marks you as having left; balances stay correct for the others."],
+            ["When you last used the Service", "While your account exists; only the latest time is kept."],
+            [
+              "Account suspension",
+              "While your account exists; cleared when the suspension is lifted. The audit log (below) keeps the record of each suspension and its lifting, with the reason.",
+            ],
+            [
+              "Account notices and appeals",
+              "While your account exists, as the record of what we told you and how any appeal was decided; deleted with your account.",
+            ],
+            // The two "730 days" below are the daily message-retention sweep's
+            // `FEEDBACK_RETENTION_DAYS` (src/services/feedback.ts) and
+            // `CONTACT_RETENTION_DAYS` (src/services/contact.ts); the IP-hash
+            // "2 days" is `CONTACT_IP_HASH_DAYS` there. They're server-only
+            // modules (DB, R2), so they aren't imported here — change the text
+            // with them.
+            [
+              "Feedback, and any screenshot sent with it",
+              "Two years (730 days), then deleted automatically by a daily job — sooner if you delete your account, or if we delete it once it’s dealt with.",
+            ],
+            [
+              "Contact-form messages",
+              <>
+                Two years (730 days), then deleted automatically by a daily job; the hash of your
+                IP address is cleared after 2 days. If you delete your account, the message is
+                unlinked from it but kept until then, because you sent it to get a reply. Ask us
+                at <SupportEmail /> and we’ll delete it sooner.
+              </>,
+            ],
             ["Support emails", "As long as needed to deal with your request, and for a reasonable period after in case it comes up again."],
+            // An operational duty, not code: the owner keeps the Telegram chat's auto-delete timer at 12 months or less.
+            [
+              "Team notifications (Telegram)",
+              "Only as long as they’re useful to run, secure and support the Service — generally 6 to 12 months, and never more than 12 months: messages in our team chat are deleted by the chat’s auto-delete timer, or by hand sooner. They hold only the limited details in section 7.",
+            ],
+            [
+              "Admin audit log",
+              "Kept indefinitely, as the record of what our site admins did and why — such as giving a plan or suspending an account. It names accounts by internal id, never by email address.",
+            ],
             ["Backups", "Deleted data may remain in our database provider’s backups for a limited period until it is overwritten in the normal cycle."],
           ]}
         />
@@ -639,10 +798,11 @@ export default function PrivacyPage() {
         <LegalList>
           <li><Term>Access and portability</Term> — get a copy of your personal data, in a portable format. Every transaction can be downloaded as CSV from the transactions view, and files from the vault; for anything else, write to us.</li>
           <li><Term>Correction</Term> — edit your name, picture and records directly in the app, or ask us.</li>
-          <li><Term>Deletion</Term> — delete your account yourself in Settings → Account. That removes your transactions, the workspaces you own and everything in them (files included), your memberships, chats and settings. Content you added to a workspace someone else owns stays with that workspace. If your sign-in is too old for our authentication provider to delete your credential in the same step, write to us and we will remove it.</li>
+          <li><Term>Deletion</Term> — delete your account yourself in Settings → Account. That removes your transactions, the workspaces you own and everything in them (files included), your memberships, chats, feedback, account notices and appeals, and settings. Content you added to a workspace someone else owns stays with that workspace. If your sign-in is too old for our authentication provider to delete your credential in the same step, write to us and we will remove it.</li>
           <li><Term>Objection and restriction</Term> — object to processing based on legitimate interests, or ask us to restrict processing while a concern is resolved.</li>
           <li><Term>Withdrawing consent</Term> — change your analytics choice at any time on the <In href="/cookie-policy">Cookie Policy</In> page; withdraw consent to processing for the Service by deleting your account. Withdrawal doesn’t affect processing that already took place.</li>
           <li><Term>Human review</Term> — ask a person to review any automated billing decision (section 6).</li>
+          <li><Term>Appealing a suspension</Term> — if we suspend your account, appeal within 30 days through the link in the notice we email you (if it didn’t reach you, contact us — section 7); a person reviews it and we email you our reply. This doesn’t affect your right to go to a court or a regulator.</li>
           <li><Term>Complaint</Term> — complain to us, and to your data-protection authority (see the region sections below).</li>
         </LegalList>
         <p>
@@ -690,7 +850,10 @@ export default function PrivacyPage() {
             processing the personal data described in this policy for those purposes, limited to
             what is necessary for them. Some processing also rests on the “legitimate uses” in
             section 7 of the DPDP Act — for example, data you provide voluntarily for a specific
-            purpose, and compliance with law.
+            purpose, such as feedback or a contact-form message you send us so that we act on it
+            or reply, and compliance with law. The DPDP Act has no “legitimate interests” basis:
+            where the table in section 4 gives that basis under the GDPR, in India the processing
+            rests on your consent or on one of these legitimate uses.
           </li>
           <li>
             <Term>Withdrawing consent.</Term> You can withdraw consent as easily as you gave it: by
@@ -757,10 +920,10 @@ export default function PrivacyPage() {
               ["Identifiers", "Name, email address, internal account ids, IP address"],
               ["Customer records (Cal. Civ. Code § 1798.80(e))", "Name, email address, billing country, bank details you print on your invoices"],
               ["Commercial information", "Plans and top-ups bought; the income and expense records you choose to log"],
-              ["Internet or other electronic network activity", "Request logs, error logs; website analytics only with your consent"],
+              ["Internet or other electronic network activity", "Request logs, error logs, when you last used the app, the page and browser summary sent with feedback; website analytics only with your consent"],
               ["Geolocation data", "Country only, derived from IP address — never precise location"],
-              ["Audio information", "Voice-entry recordings, transcribed and discarded, never stored"],
-              ["Professional or employment-related information", "Business details you put on invoices and quotations; if you tell us, which best describes you (for example student or freelancer) and your team size"],
+              ["Audio and visual information", "Voice-entry recordings, transcribed and discarded, never stored; screenshots you choose to send with feedback"],
+              ["Professional or employment-related information", "Business details you put on invoices and quotations; your company, if you give it on the contact form; if you tell us, which best describes you (for example student or freelancer) and your team size"],
               ["Sensitive personal information", "Account log-in (email address and password, held by Google), used only to sign you in"],
             ]}
           />

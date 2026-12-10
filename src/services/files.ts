@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNull, notExists, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { fileShares, fileTags, files, folders, profiles } from "@/db/schema";
+import { fileShares, fileTags, files, folders, profiles, users } from "@/db/schema";
 import { badRequest, conflict, forbidden, notFound, validationError } from "@/lib/errors";
 import { parseOrThrow } from "@/lib/api-response";
 import { setLogContext } from "@/lib/log-context";
@@ -906,7 +906,9 @@ export async function createFileShare(
  * "Active" is enforced here, not just implied: an expired row still exists (the
  * link is revoked by deleting it, and expiry is a timestamp) but its token no
  * longer resolves — `activeShareByToken` rejects it — so listing it would offer
- * a link that 404s on the share page.
+ * a link that 404s on the share page. The same goes for a link whose maker is
+ * banned (`users.banned_at`, the same left join as `activeShareByToken`): it's
+ * left out while the ban lasts and listed again once it's lifted.
  */
 export async function listFileShares(
   userId: string,
@@ -936,11 +938,18 @@ export async function listFileShares(
 
   const db = getDb();
   const rows = await db
-    .select()
+    .select({ share: fileShares })
     .from(fileShares)
-    .where(and(cond, or(isNull(fileShares.expiresAt), gt(fileShares.expiresAt, new Date()))))
+    .leftJoin(users, eq(users.id, fileShares.userId))
+    .where(
+      and(
+        cond,
+        or(isNull(fileShares.expiresAt), gt(fileShares.expiresAt, new Date())),
+        isNull(users.bannedAt),
+      ),
+    )
     .orderBy(desc(fileShares.createdAt));
-  return rows.map(serializeFileShare);
+  return rows.map((r) => serializeFileShare(r.share));
 }
 
 /** Revoke (delete) a link. False when it isn't reachable in this workspace. */
@@ -1030,7 +1039,10 @@ const toPublicFile = (row: VaultFileRow): SharedFilePublic => ({
 
 /** The share row for a token, or null when unknown, expired, or its profile is
  * in the trash (a link stops working while what it shares is in the trash, and
- * works again once it's restored — the share row itself is kept). */
+ * works again once it's restored — the share row itself is kept). Likewise
+ * while the person who made the link is banned (`users.banned_at`): it answers
+ * like an unknown token, and works again once the ban is lifted. A left join,
+ * so a link whose maker has no row (deleted) is judged as before. */
 async function activeShareByToken(token: string) {
   if (!isShareTokenShape(token)) return null;
   const db = getDb();
@@ -1038,7 +1050,8 @@ async function activeShareByToken(token: string) {
     .select({ share: fileShares })
     .from(fileShares)
     .innerJoin(profiles, eq(profiles.id, fileShares.profileId))
-    .where(and(eq(fileShares.token, token), notTrashed(profiles)))
+    .leftJoin(users, eq(users.id, fileShares.userId))
+    .where(and(eq(fileShares.token, token), notTrashed(profiles), isNull(users.bannedAt)))
     .limit(1);
   const row = found?.share;
   if (!row) return null;

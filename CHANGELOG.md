@@ -18,6 +18,127 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
 
 ## [Unreleased]
 
+## [0.52.0] — 2026-12-10
+
+### Added
+- **An admin console at `/admin`**, open only to the emails in `ADMIN_EMAILS` (everyone else
+  gets a 404; Settings → Admin links to it). It shows how SpendChat is used and who uses it
+  (each account's email and name), but nothing about anyone's money or what they record:
+  - **Overview:** people (new, active, onboarded, banned), workspaces by plan, how many are
+    paid for or given a plan, transactions, AI actions this month, storage, and signups per
+    day for the last 30 days.
+  - **Users** and **Workspaces:** searchable lists with a page for each. You see each
+    account's email and name, plus counts and dates: workspaces, members, transactions, AI
+    actions, files, storage, plan and when they were last seen. You never see an amount, a
+    note, a workspace's name or anything else people record. Search by email, name or id.
+  - **Spotting fake and duplicate accounts:** a flag on accounts that share one inbox (the same
+    address with `+tags` or Gmail dots), a "Possible duplicates" filter, a flag for disposable
+    email services, and how many free trials an inbox has used in the last 12 months.
+  The header names the environment and payment mode ("dev · test payments"), and a plan set
+  by hand in dev is labelled "Set by hand", so test data is never mistaken for customers.
+- **Suspend, warn and restore an account, with a notice that says why.** From a person's page
+  in the admin console you pick a ground (spam or abuse, payment fraud, illegal content, a
+  security risk, impersonation, another breach of the Terms) and a matching email template.
+  You edit the template and send it. The email says what happened, why, that nothing was
+  deleted, and how to appeal within 30 days. The person's name is filled in as it's sent.
+  A suspension can't be silent: its notice is always saved, and emailed whenever the account
+  has an address and email sending is set up. A notice can be resent from the person's page.
+  - A suspension signs the person out everywhere at once and stops them signing in again.
+    It's recorded in our database and, when `FIREBASE_SERVICE_ACCOUNT` is set, the Firebase
+    login is disabled too.
+  - Their data is kept as it is, and their share links stop working until they're restored.
+  - The suspended page says the notice was emailed only when it actually was; otherwise it
+    points to the contact page. Someone whose Firebase login is turned off lands there when
+    they sign in. The mobile API answers 403 `account_suspended`.
+  - Site admins can't be suspended. A private note stays visible to admins only.
+  - You can also send a warning without suspending, or restore an account quietly, with a
+    notice, or with a warning.
+- **Appeals.** The suspension email links to a page where the person explains why they think
+  it was a mistake. Appeals land in Admin → Appeals. From there you reply by email and keep
+  the suspension, restore the account, or restore it with a warning. Every notice is kept
+  exactly as written.
+- **Send feedback from the account menu**, with a screenshot of the page you're on. You
+  pick bug, idea or other and write a message. The screenshot is attached unless you turn
+  it off, and the dialog says that it shows what's on screen, amounts included. Admins read
+  and resolve it under Admin → Feedback. Deleting your account deletes your feedback and
+  its screenshots.
+- **Admins can give a workspace Plus or Pro for free.** Under Admin → Plans (or from a
+  workspace's admin page) you find an account, see each workspace's
+  plan, what it pays for and what it was given, and give it a plan for 1, 3, 6 or 12 months,
+  a set number of days, or with no end. No card or payment is involved, and you can revoke it
+  at any time. When it ends, the workspace goes back to what it pays for or to Free, and
+  nothing in it is deleted.
+- **Promo codes that need no card.** Admins make codes for Plus or Pro. A code can run for
+  a set time or with no end, has a set number of uses, and can have a last day to redeem it.
+  Codes can be typed or generated (16 characters). Anyone who administers a workspace
+  redeems one under **Settings → Billing → Have a code?**. A code works once per workspace
+  and once per person. It isn't accepted for a workspace that already pays, and it's limited
+  to 10 tries an hour. Only a keyed hash of each code is stored, so a new code is shown once.
+- **Discount codes at the payment provider, made from the admin page.** These are for when
+  the card should still be taken: for example, 100% off the first 3 monthly periods, then
+  the full price. Each code is limited to the plans and billing periods you pick. The page
+  lists our codes and can delete them.
+- **An activity log** of every grant, revoke, code, discount, suspension, warning and
+  restore, with which admin did it.
+- **A contact page at `/contact`**, with a form for your name, email, company, topic, subject
+  and message. Topics include help, billing, enterprise and team billing, partnerships,
+  contracts and legal, privacy requests, security reports and press. Messages land in Admin →
+  Contact, with a "Reply by email" button. It needs no account and sets no cookies of its
+  own; like every page of the public site, it loads analytics only if you've accepted them,
+  and the form is masked from Clarity's session recordings. Spam is kept out by a hidden
+  field, a signed form token, and a limit of 5 messages an hour and 20 a day per sender;
+  messages caught by the hidden field are filed as spam rather than dropped.
+- **Telegram alerts for the team** about new sign-ups, payments, trials, feedback, contact
+  messages, appeals and server errors. Each alert is short and links straight to the admin
+  page that has the details. Alerts carry a masked email, the country, ids, plan and amount
+  — never a name, a full email, a screenshot or the text someone wrote, apart from a contact
+  message's subject. Repeats of the same error are grouped into one message every 15 minutes,
+  and past 10 contact messages in an hour the rest arrive batched. Set `TELEGRAM_BOT_TOKEN` and
+  `TELEGRAM_ALERTS_CHAT_ID` to turn them on.
+- **An "Admin" item in the account menu**, shown only to site admins.
+
+### Changed
+- **The repository is now [`playxoft/spendchat`](https://github.com/playxoft/spendchat)**
+  (was `playxoft/SpendChat_Nextjs`). Every GitHub link on the site, in the blog and in the repo
+  points at the new name; GitHub redirects the old URLs, including `git clone` and pushes.
+- **The home page says "Open" when you're signed in**, instead of the sign-up button, in the
+  hero, the top bar and the closing call to action. **`s` and `o` both press it**, whichever
+  word it shows. The "You're signed in" card goes away once you scroll past the top of the
+  page.
+- **The footer lists every feature and every free tool by name**, and they open in a new tab.
+  It's grouped into Product, Features, Free tools, Company and Legal, in slightly larger text,
+  and the Company column links to the new contact page. Signed in, its "Get started" reads
+  "Open app" instead.
+- **Our Privacy Policy covers the new features**, the Terms of Service say how suspension
+  notices and appeals work, and signed-in people are asked to accept the updated terms (dated
+  December 10, 2026) once:
+  - what the admin console shows: your name and email, never your amounts or records;
+  - feedback and its screenshots;
+  - contact messages;
+  - account notices and appeals;
+  - Telegram as a provider, which only ever receives masked, general details; the team chat
+    deletes them within 12 months.
+
+  Feedback and contact messages are deleted after 2 years.
+
+- **A workspace's plan is now the higher of what it pays for and what it was given.** The
+  billing webhook, a grant, a redeemed code and a new daily cron job that ends expired
+  grants all work it out the same way. A payment event can't undo a free plan, and a free
+  plan doesn't stop a subscription from billing.
+- A plan given for free doesn't use up the workspace's trial. Buying a plan later still
+  starts with the 21-day trial on its first paid plan.
+
+### Fixed
+- **The invoice and quotation generators' toolbars no longer spill over.** The bar pinned under
+  the form showed Print, Save a copy, Open a copy, Share and Reset again, and they hung out past
+  its edge. They now live once, in the document's toolbar. That toolbar shows its buttons as
+  icons whenever it's too narrow for their names, so Share and Reset are never cut off.
+
+### Security
+- Error logs no longer include the values bound to a failed database query, so a failing
+  query can't carry a note or an amount into our log provider.
+- Admin searches by email no longer put the address in the page URL.
+
 ## [0.51.1] — 2026-11-24
 
 ### Fixed
@@ -2915,16 +3036,16 @@ chronologically; the work spans 2026-06-17 to 2026-08-14.
 - Documentation corrected to the Firebase stack, and a **Doppler-free setup path** added (`dev:local`, `build:local`, `db:migrate:local`, `db:studio:local`) so the app runs from a plain `.env.local`.
 - Repository metadata, `NOTICE`, and all repo links pointed at `playxoft/SpendChat_Nextjs`.
 
-[Unreleased]: https://github.com/playxoft/SpendChat_Nextjs
-[0.5.6]: https://github.com/playxoft/SpendChat_Nextjs
-[0.5.5]: https://github.com/playxoft/SpendChat_Nextjs
-[0.5.4]: https://github.com/playxoft/SpendChat_Nextjs
-[0.5.3]: https://github.com/playxoft/SpendChat_Nextjs
-[0.5.1]: https://github.com/playxoft/SpendChat_Nextjs
-[0.5.0]: https://github.com/playxoft/SpendChat_Nextjs
-[0.4.1]: https://github.com/playxoft/SpendChat_Nextjs
-[0.4.0]: https://github.com/playxoft/SpendChat_Nextjs
-[0.3.0]: https://github.com/playxoft/SpendChat_Nextjs
-[0.2.1]: https://github.com/playxoft/SpendChat_Nextjs
-[0.2.0]: https://github.com/playxoft/SpendChat_Nextjs
-[0.1.0]: https://github.com/playxoft/SpendChat_Nextjs
+[Unreleased]: https://github.com/playxoft/spendchat
+[0.5.6]: https://github.com/playxoft/spendchat
+[0.5.5]: https://github.com/playxoft/spendchat
+[0.5.4]: https://github.com/playxoft/spendchat
+[0.5.3]: https://github.com/playxoft/spendchat
+[0.5.1]: https://github.com/playxoft/spendchat
+[0.5.0]: https://github.com/playxoft/spendchat
+[0.4.1]: https://github.com/playxoft/spendchat
+[0.4.0]: https://github.com/playxoft/spendchat
+[0.3.0]: https://github.com/playxoft/spendchat
+[0.2.1]: https://github.com/playxoft/spendchat
+[0.2.0]: https://github.com/playxoft/spendchat
+[0.1.0]: https://github.com/playxoft/spendchat

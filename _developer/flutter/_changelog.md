@@ -19,6 +19,31 @@ The **Flutter impact** line tells the app team what, if anything, to change.
 
 ---
 
+## 6.16.0 — 2026-11-25
+
+**Suspended accounts get `403 account_suspended`.**
+
+- A SpendChat admin can now suspend an account. Every authenticated endpoint
+  then answers **`403`** with `error.code = "account_suspended"` and the fixed
+  message "This account has been suspended." — before rate limiting or
+  anything else. The admin's reason is never sent.
+- The ban usually disables the Firebase account too, so the Firebase SDK's
+  next sign-in or token refresh fails with `user-disabled`.
+- New `account_suspended` value in `Error.code`; documented on the shared
+  `Forbidden` response.
+- Share links made by a suspended account stop resolving (404 on the share
+  page and its files/PDF, like an unknown token) and are left out of
+  `GET /file-shares` and `GET /invoices/{id}/shares`; they work again once the
+  account is restored. No shape change.
+
+**Flutter impact:** required to handle well — on a `403 account_suspended`
+from any endpoint, and on Firebase's `user-disabled`, sign the person out
+(`FirebaseAuth.signOut()`, clear local data) and show a suspended screen:
+"This account has been suspended. If you think this is a mistake, contact
+support@spendchat.app". Don't retry or force-refresh the token for it. An app
+that doesn't still stops working for that account; it just shows a generic
+403.
+
 ## 6.15.0 — 2026-11-07
 
 **AI note length is per plan.**

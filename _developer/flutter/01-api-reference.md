@@ -6,7 +6,7 @@ machine-readable spec is **[openapi.yaml](./openapi.yaml)** (OpenAPI 3.1) — yo
 can generate Dart models from it. **Where they differ, this doc reflects the
 actual server code.**
 
-**API spec version: 6.15.0.** Every API change bumps this version and is logged
+**API spec version: 6.16.0.** Every API change bumps this version and is logged
 in **[_changelog.md](./_changelog.md)** — check it to see what the Flutter app
 needs to update.
 
@@ -55,6 +55,7 @@ Every JSON response uses one of two shapes:
 | `bad_request` | 400 | Malformed JSON body; wrong confirm string |
 | `unauthorized` | 401 | Missing/invalid/expired bearer token |
 | `forbidden` | 403 | Email not verified; RBAC role too low; no writable profile |
+| `account_suspended` | 403 | A SpendChat admin has suspended this account. Any authenticated endpoint, before anything else runs. Not retryable — sign the person out and show a suspended screen (§2 · Authentication). Since 6.16.0. |
 | `plan_limit` | 403 | The workspace's **plan** doesn't allow this — a cap is reached or the feature is on a higher plan; also writes into a view-only (extra free) workspace. `details` = `PlanLimitDetails` (see below). Since 6.5.0. |
 | `billing_hold` | 403 | A write into a workspace that **billing** has made view-only: its renewal failed past the grace, or a payment was disputed. No plan lifts it — the message says what to do. `details: { reason: "payment_failed" \| "dispute" }`. Since 6.11.0. |
 | `not_found` | 404 | Resource / workspace / profile not accessible to the caller |
@@ -209,6 +210,15 @@ tokens.
   data — e.g. Google sign-in after an email/password sign-up). If the email is
   **unverified**, every request returns **409** `conflict` "This email is
   already registered with a different sign-in method".
+- **403** `account_suspended` "This account has been suspended." (since
+  6.16.0) — a SpendChat admin has suspended the account. Every authenticated
+  endpoint answers it, before rate limiting or anything else. A token refresh
+  won't change it, so don't retry: **sign out and show a suspended screen**
+  ("This account has been suspended. If you think this is a mistake, contact
+  support@spendchat.app"). A ban usually disables the Firebase account as
+  well, so the SDK's next sign-in or token refresh fails with
+  `user-disabled` — route that to the same screen. The admin's reason is
+  never sent to the app.
 
 **Token lifecycle (Flutter):** ID tokens last ~1 hour; the SDK refreshes
 automatically. Attach `await user.getIdToken()` per request. On a **401**, call
@@ -972,7 +982,7 @@ the debug/about screen so a bug report names the exact deploy, and link
 | `POST /invoices/{id}/mark-paid` | `{ amount?, paidOn?, categoryId? }` | 200 `data: { invoice, transactionId, alreadyPaid }` | Sent invoices only (409 otherwise). One income transaction in the invoice's profile, workspace currency; **422 `amount_required`** when the currencies differ and no `amount`; a second call returns the same transaction (`alreadyPaid: true`). 422 a non-income category. |
 | `POST /invoices/{id}/convert` | — | 201 `data: Invoice` | A quote → a new draft invoice (lines, client, seller, tax; not terms), today, due in 30 days. 409 an invoice or a void quote; **403 `plan_limit` `invoices`**. |
 | `GET /invoices/{id}/pdf[?download=1]` | — | 200 `application/pdf` | The stored copy (finalised) or drawn now (draft). Errors are JSON. |
-| `GET /invoices/{id}/shares` | — | 200 `data: InvoiceShare[]` | Editors only; live links, newest first. |
+| `GET /invoices/{id}/shares` | — | 200 `data: InvoiceShare[]` | Editors only; live links, newest first (a link made by a now-suspended account isn't live and is left out). |
 | `POST /invoices/{id}/shares` | `{ expiresInDays? }` (1–365) | 201 `data: InvoiceShare` | Finalised documents only (409 for a draft). Anyone with `url` can view it and download the PDF — a void document's page says so and its PDF is 404; it stops while the profile is in the trash. |
 | `DELETE /invoices/{id}/shares/{shareId}` | — | 200 `data: { id, deleted: true }` | Revoke; stops at once. |
 | `GET /invoice-clients?profileId=` | — | 200 `data: InvoiceClient[]` | By name. |
@@ -1050,7 +1060,7 @@ characters (422 past that), and blank or `null` means none.
 | `POST /file-tags` | `{ profileId, name, color }` | 201 `data: FileTag` | **Deprecated (6.12.0)**, still works. Editor. 409 duplicate name per profile (case-insensitive); 422 |
 | `PATCH /file-tags/{id}` | `{ name?, color? }` (≥1) | 200 `data: FileTag` | **Deprecated (6.12.0)**, still works. Editor. Every referencing item updates at once. 409; 422; 404 |
 | `DELETE /file-tags/{id}` | — | 200 `data: { id, deleted: true }` | **Deprecated (6.12.0)**, still works. Editor. Detaches from every file/folder first. 422; 404 |
-| `GET /file-shares` | — (query `fileId` **or** `folderId`, exactly one) | 200 `data: FileShare[]` | **Editor** (tokens grant public access). Newest first, **active links only** — an expired one is omitted, since its token no longer opens the share page. 422 neither/both; 404 |
+| `GET /file-shares` | — (query `fileId` **or** `folderId`, exactly one) | 200 `data: FileShare[]` | **Editor** (tokens grant public access). Newest first, **active links only** — an expired one, or one made by an account that is now suspended, is omitted, since its token no longer opens the share page. 422 neither/both; 404 |
 | `POST /file-shares` | `{ fileId? \| folderId?, allowDownload?, expiresInDays? }` | 201 `data: FileShare` | Editor. Exactly one target (422). Folder link shares the whole subtree; 400 predefined folder. Build the link as `<web-origin>` + `sharePath`. `allowDownload: false` is enforced as *no bytes leave except as a preview the browser renders* — the share page serves playable media and previewable documents inline, and 403s anything else (a `.avi`/`.wmv` "preview" would just be a download). |
 | `DELETE /file-shares/{id}` | — | 200 `data: { id, deleted: true }` | Editor. Token stops working immediately. 422; 404 |
 

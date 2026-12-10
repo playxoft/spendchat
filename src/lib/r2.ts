@@ -290,6 +290,94 @@ export async function deleteObjects(keys: readonly (string | null | undefined)[]
   }
 }
 
+/** Keys per ListObjectsV2 page — its documented maximum. */
+const LIST_PAGE_SIZE = 1000;
+/** Pages `listObjectKeys` reads at most: a bound on subrequests, far above any one person's prefix. */
+const MAX_LIST_PAGES = 20;
+
+/** Undo the five XML escapes (and numeric references) in a ListObjectsV2 response value. */
+function xmlUnescape(value: string): string {
+  return value.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi, (m, hex, dec, named) => {
+    if (hex) return String.fromCodePoint(parseInt(hex, 16));
+    if (dec) return String.fromCodePoint(parseInt(dec, 10));
+    return { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[(named as string).toLowerCase()] ?? m;
+  });
+}
+
+/** A prefix it's safe to sweep: a non-empty folder path (`feedback/<id>/`), never the bucket root. */
+function isSweepablePrefix(prefix: string): boolean {
+  return /^[A-Za-z0-9_-]+\/(?:[A-Za-z0-9_.-]+\/)*$/.test(prefix) && !prefix.split("/").includes("..");
+}
+
+/**
+ * Every object key under `prefix` (S3 ListObjectsV2, signed like every other
+ * call), up to `MAX_LIST_PAGES` pages. For finding objects no row points at
+ * any more — bytes that a row-driven sweep can't see. Throws when R2 isn't
+ * configured or a page can't be read; `truncated` says there was more than it
+ * read.
+ */
+export async function listObjectKeys(prefix: string): Promise<{ keys: string[]; truncated: boolean }> {
+  const cfg = requireConfig();
+  const signer = getClient(cfg, SWEEP_RETRIES);
+  const keys: string[] = [];
+  let continuation: string | null = null;
+  for (let page = 0; page < MAX_LIST_PAGES; page++) {
+    const url = new URL(`https://${cfg.accountId}.r2.cloudflarestorage.com/${cfg.bucket}`);
+    url.searchParams.set("list-type", "2");
+    url.searchParams.set("prefix", prefix);
+    url.searchParams.set("max-keys", String(LIST_PAGE_SIZE));
+    if (continuation) url.searchParams.set("continuation-token", continuation);
+    const res = await signer.fetch(url.toString(), { method: "GET" });
+    if (!res.ok) throw new Error(`R2 list of ${prefix} failed with status ${res.status}`);
+    const xml = await res.text();
+    for (const m of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) {
+      const key = xmlUnescape(m[1]!);
+      // Belt and braces: only ever hand back what's under the prefix asked for.
+      if (key.startsWith(prefix)) keys.push(key);
+    }
+    const next = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+      ? /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(xml)?.[1]
+      : undefined;
+    if (!next) return { keys, truncated: false };
+    continuation = xmlUnescape(next);
+  }
+  return { keys, truncated: true };
+}
+
+/**
+ * Best-effort delete of everything under a folder prefix (`feedback/<userId>/`)
+ * — for erasure, where an object no row points at (an upload whose row was
+ * never written, or was deleted while the bucket was down) must go too.
+ * Returns how many objects it submitted for deletion. Never throws, and
+ * refuses a prefix that isn't a plain non-empty folder path, so a bad
+ * argument can't become "the whole bucket".
+ */
+export async function deleteObjectsUnderPrefix(prefix: string): Promise<number> {
+  if (!readConfig()) return 0;
+  if (!isSweepablePrefix(prefix)) {
+    logger.warn(`R2 refused to sweep a prefix that isn't a plain folder path`, { event: "r2.sweep_refused" });
+    return 0;
+  }
+  let listed: { keys: string[]; truncated: boolean };
+  try {
+    listed = await listObjectKeys(prefix);
+  } catch (err) {
+    logger.warn(`R2 couldn't list ${prefix} to sweep it: ${describeError(err)}`, {
+      event: "r2.list_failed",
+      error: err,
+    });
+    return 0;
+  }
+  if (listed.truncated) {
+    logger.warn(`R2 sweep of ${prefix} stopped after ${listed.keys.length} objects; the rest stay for now`, {
+      event: "r2.sweep_truncated",
+      objects: listed.keys.length,
+    });
+  }
+  await deleteObjects(listed.keys);
+  return listed.keys.length;
+}
+
 /**
  * A short-lived **presigned GET URL** for a private object, signed with SigV4
  * query auth (`aws4fetch` `signQuery`). Unlike `avatarPublicUrl`, this never

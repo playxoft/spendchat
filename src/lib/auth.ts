@@ -9,8 +9,12 @@ import {
   hasVerifiedEmail,
   refreshFirebaseIdToken,
   verifyFirebaseIdToken,
+  type FirebaseTokenClaims,
 } from "@/lib/firebase-verify";
 import { resolveUser } from "@/lib/identity";
+import { ApiError, isAccountSuspended } from "@/lib/errors";
+import { FIREBASE_USER_DISABLED_CODE, SUSPENDED_PATH } from "@/lib/auth-errors";
+import { logger } from "@/lib/logger";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/session-cookie";
 import { detectSettingsDefaults } from "./geo.server";
 import { findUserById } from "./directory";
@@ -36,7 +40,33 @@ export type SessionUser = {
 };
 
 /**
- * Current user or null. Deduped per request with React `cache()` so the (app)
+ * What the browser's session cookies amount to: a signed-in user, an account a
+ * site admin has suspended (`users.banned_at` — `resolveUser` refuses it — or
+ * a Firebase login the ban disabled), or no session at all. `getCurrentUser`
+ * folds the middle case into null; `requireUser` tells it apart, so a
+ * suspended person lands on `/suspended` instead of a sign-in form that can't
+ * let them in.
+ */
+export type SessionState =
+  | { status: "active"; user: SessionUser }
+  | {
+      status: "suspended";
+      /**
+       * Whose session it was (a verified token's uid and verified email), so
+       * `/suspended` can show them their own ground — null when the server
+       * couldn't tell. Nothing to authorise with.
+       */
+      account: { firebaseUid: string; email: string | null } | null;
+    }
+  | { status: "none" };
+
+const NO_SESSION: SessionState = { status: "none" };
+
+/** The session cookie lives 30 days; an expired token in it is read (for `/suspended` only) up to that age. */
+const EXPIRED_SESSION_GRACE_SECONDS = 31 * 86_400;
+
+/**
+ * The session state, deduped per request with React `cache()` so the (app)
  * layout and the page it renders resolve the session once, not twice.
  *
  * Reads the httpOnly `__session` cookie (a Firebase ID token, written by
@@ -50,42 +80,90 @@ export type SessionUser = {
  * sign-in an hour after they close the app. We can't persist the fresh cookie
  * here (Next forbids cookie writes during render); the browser's `AuthBridge`
  * re-sets it on load. Cookie writes only happen in `/api/auth/session`.
+ *
+ * A suspended account stops here: it never falls through to the refresh
+ * token, which would only resolve the same banned account again (and spend a
+ * call to Google doing it). And when the refresh is refused because the ban
+ * disabled the Firebase login (`USER_DISABLED`), that's suspended too, not
+ * signed out — whose session it was is then read from the expired token
+ * still in the cookie.
  */
-export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+export const getSessionState = cache(async (): Promise<SessionState> => {
   const store = await cookies();
 
   const token = store.get(SESSION_COOKIE)?.value;
   if (token) {
+    let claims: FirebaseTokenClaims | null = null;
     try {
-      const claims = await verifyFirebaseIdToken(token);
+      claims = await verifyFirebaseIdToken(token);
       // Same verified-email gate as the session route / API — a cookie minted
       // before verification (or with the claim missing) must not grant access.
-      if (hasVerifiedEmail(claims)) return await resolveUser(claims);
-      return null;
-    } catch {
+      if (!hasVerifiedEmail(claims)) return NO_SESSION;
+      return { status: "active", user: await resolveUser(claims) };
+    } catch (err) {
+      if (isAccountSuspended(err)) return suspended(claims);
       // Expired/invalid ID token — fall through to the refresh token below.
     }
   }
 
   const refresh = store.get(REFRESH_COOKIE)?.value;
   if (refresh) {
+    let claims: FirebaseTokenClaims | null = null;
     try {
       const fresh = await refreshFirebaseIdToken(refresh);
-      const claims = await verifyFirebaseIdToken(fresh.idToken);
-      return hasVerifiedEmail(claims) ? await resolveUser(claims) : null;
-    } catch {
-      return null;
+      claims = await verifyFirebaseIdToken(fresh.idToken);
+      if (!hasVerifiedEmail(claims)) return NO_SESSION;
+      return { status: "active", user: await resolveUser(claims) };
+    } catch (err) {
+      if (isAccountSuspended(err)) return suspended(claims);
+      if (err instanceof ApiError && err.code === FIREBASE_USER_DISABLED_CODE) {
+        return suspended(token ? await expiredSessionClaims(token) : null);
+      }
+      return NO_SESSION;
     }
   }
 
-  return null;
+  return NO_SESSION;
 });
 
-/** Current user, redirecting to sign-in when absent. Use in protected routes. */
+/** Expected, not an error: the person was banned and is still holding a cookie. */
+function suspended(claims: FirebaseTokenClaims | null): SessionState {
+  logger.info("A suspended account's web session was refused", { event: "auth.suspended" });
+  const account =
+    claims && hasVerifiedEmail(claims)
+      ? { firebaseUid: claims.sub, email: typeof claims.email === "string" ? claims.email : null }
+      : null;
+  return { status: "suspended", account };
+}
+
+/** The claims of the session cookie's expired (but Google-signed) token, or null. */
+async function expiredSessionClaims(token: string): Promise<FirebaseTokenClaims | null> {
+  try {
+    return await verifyFirebaseIdToken(token, { expiredGraceSeconds: EXPIRED_SESSION_GRACE_SECONDS });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Current user or null — null for a suspended account too. Deduped per request
+ * (see `getSessionState`).
+ */
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+  const state = await getSessionState();
+  return state.status === "active" ? state.user : null;
+});
+
+/**
+ * Current user, redirecting when absent: to `/suspended` for a suspended
+ * account, otherwise to sign-in. Use in protected routes (and server actions,
+ * where the redirect becomes a client navigation).
+ */
 export async function requireUser(): Promise<SessionUser> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/sign-in");
-  return user;
+  const state = await getSessionState();
+  if (state.status === "suspended") redirect(SUSPENDED_PATH);
+  if (state.status !== "active") redirect("/sign-in");
+  return state.user;
 }
 
 /** "<name>'s Workspace", from the best identity evidence available. Kept within

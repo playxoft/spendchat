@@ -27,7 +27,6 @@ import {
   failedPaymentHold,
   isFailingStatus,
   isLiveStatus,
-  workspacePlanFor,
   type CancelWanted,
 } from "@/lib/billing-rules";
 import {
@@ -46,6 +45,8 @@ import { setLogContext } from "@/lib/log-context";
 import { TOPUP } from "@/lib/plans";
 import { verifyStandardWebhook } from "@/lib/webhook-signature";
 import { cancelLater, trialLedgerKey } from "@/services/billing";
+import { notifyPaymentReceived, notifyTrialStarted } from "@/services/ops-alerts";
+import { lockWorkspaceBilling, settleWorkspacePlan } from "@/services/workspace-plan";
 
 /**
  * The payment provider's webhooks — **the only place a workspace's plan
@@ -105,15 +106,24 @@ export class RetryLater extends Error {
   }
 }
 
-/** Advisory-lock namespace for one workspace's billing changes (see the list in `email-quota.ts`). */
-const BILLING_LOCK_NAMESPACE = 90;
-
 /** How old a checkout may be and still claim a subscription through its metadata. */
 const SESSION_CLAIM_MS = 3 * 24 * 60 * 60 * 1000;
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 
-type Ctx = { tx: Tx; config: BillingConfig; event: DodoEvent; eventId: string; eventAt: Date };
+/**
+ * `afterCommit` collects what may only happen once the event's transaction
+ * has committed — the ops alerts (a payment, a trial). Dropped with the
+ * transaction when it rolls back (a 503 retry), so a retried event alerts once.
+ */
+type Ctx = {
+  tx: Tx;
+  config: BillingConfig;
+  event: DodoEvent;
+  eventId: string;
+  eventAt: Date;
+  afterCommit: (() => void)[];
+};
 
 const respond = (status: number) =>
   new Response(null, { status, headers: { "Cache-Control": "no-store" } });
@@ -203,6 +213,7 @@ export async function handleDodoWebhook(rawBody: string, headers: Pick<Headers, 
   }
 
   try {
+    const afterCommit: (() => void)[] = [];
     const applied = await db.transaction(async (tx) => {
       // Two copies of one delivery racing: the second waits on this insert and
       // then finds it taken, so it applies nothing.
@@ -212,9 +223,10 @@ export async function handleDodoWebhook(rawBody: string, headers: Pick<Headers, 
         .onConflictDoNothing()
         .returning({ id: billingWebhookEvents.id });
       if (!claimed) return false;
-      await dispatch({ tx, config, event, eventId, eventAt });
+      await dispatch({ tx, config, event, eventId, eventAt, afterCommit });
       return true;
     });
+    if (applied) for (const run of afterCommit) run();
     if (!applied) {
       logger.info(`Billing webhook ${event.type} was applied by a parallel delivery`, {
         event: "billing.webhook_duplicate",
@@ -367,10 +379,8 @@ async function dispatch(ctx: Ctx): Promise<void> {
   });
 }
 
-/** Serialize one workspace's billing changes (two events for it at once). */
-async function lockWorkspace(tx: Tx, workspaceId: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(${BILLING_LOCK_NAMESPACE}, hashtext(${workspaceId}))`);
-}
+/** Serialize one workspace's billing changes (two events for it at once, or an event and a grant). */
+const lockWorkspace = lockWorkspaceBilling;
 
 // ── Subscriptions ──────────────────────────────────────────────────────────
 
@@ -440,27 +450,31 @@ function orphanFallback(sub: DodoSubscription, eventId: string): (() => Promise<
   const workspaceId = metaString(sub.metadata, "workspace_id");
   if (!workspaceId || !isUuid(workspaceId)) return undefined;
   return async () => {
-    const db = getDb();
-    const [ws] = await db.select({ plan: workspaces.plan }).from(workspaces).where(eq(workspaces.id, workspaceId));
-    if (!ws || ws.plan === "free") return;
-    const [live] = await db
-      .select({ id: workspaceSubscriptions.id })
-      .from(workspaceSubscriptions)
-      .where(
-        and(
-          eq(workspaceSubscriptions.workspaceId, workspaceId),
-          inArray(workspaceSubscriptions.status, [...LIVE_STATUSES]),
-          isNull(workspaceSubscriptions.supersededAt),
-        ),
-      )
-      .limit(1);
-    if (live) return;
-    await db.update(workspaces).set({ plan: "free", updatedAt: new Date() }).where(eq(workspaces.id, workspaceId));
-    logger.warn("A paid workspace had no subscription behind it — settled it to Free", {
-      event: "billing.orphan_settled",
-      eventId,
-      workspaceId,
-      from: ws.plan,
+    await getDb().transaction(async (tx) => {
+      await lockWorkspace(tx, workspaceId);
+      const [live] = await tx
+        .select({ id: workspaceSubscriptions.id })
+        .from(workspaceSubscriptions)
+        .where(
+          and(
+            eq(workspaceSubscriptions.workspaceId, workspaceId),
+            inArray(workspaceSubscriptions.status, [...LIVE_STATUSES]),
+            isNull(workspaceSubscriptions.supersededAt),
+          ),
+        )
+        .limit(1);
+      if (live) return;
+      // With nothing paying, the plan is whatever it was given (an admin
+      // grant, a promo code) — or Free.
+      const change = await settleWorkspacePlan(tx, workspaceId);
+      if (!change) return;
+      logger.warn(`A paid workspace had no subscription behind it — settled it to ${change.to}`, {
+        event: "billing.orphan_settled",
+        eventId,
+        workspaceId,
+        from: change.from,
+        to: change.to,
+      });
     });
   };
 }
@@ -655,6 +669,7 @@ async function applySubscription(ctx: Ctx, sub: DodoSubscription): Promise<void>
   // B1: every trial that started goes in the ledger the account can't delete.
   if (entitlesPlan(status) && row.trialDays > 0 && !current?.activatedAt) {
     await recordTrial(tx, row);
+    ctx.afterCommit.push(() => notifyTrialStarted(row.subscriptionId));
   }
   await settleWorkspace(ctx, placed.workspaceId);
   logger.info(`Subscription is now ${status} on ${plan} (${period})`, {
@@ -685,17 +700,19 @@ async function recordTrial(tx: Tx, row: WorkspaceSubscription): Promise<void> {
 }
 
 /**
- * Bring the workspace row in line with its live subscription: the plan (Free
- * without an entitled one — limits gate adding only, nothing is deleted), and
- * the payment hold of B3 — set when the renewal finally fails (`on_hold`),
- * lifted once it's paid or the plan has ended. A dispute hold is left alone:
- * only the dispute's outcome lifts it.
+ * Bring the workspace row in line with its live subscription: the plan —
+ * through `settleWorkspacePlan`, the one writer of `workspaces.plan` (what it
+ * pays for lifted by anything it was given; Free with neither — limits gate
+ * adding only, nothing is deleted) — and the payment hold of B3: set when the
+ * renewal finally fails (`on_hold`), lifted once it's paid or the plan has
+ * ended. A dispute hold is left alone: only the dispute's outcome lifts it.
+ * Every caller holds the workspace's billing lock, as `settleWorkspacePlan`
+ * requires.
  */
 async function settleWorkspace(ctx: Ctx, workspaceId: string): Promise<void> {
   const { tx, eventAt } = ctx;
   const [ws] = await tx
     .select({
-      plan: workspaces.plan,
       billingHold: workspaces.billingHold,
       paymentGraceUsedAt: workspaces.paymentGraceUsedAt,
     })
@@ -709,8 +726,11 @@ async function settleWorkspace(ctx: Ctx, workspaceId: string): Promise<void> {
     });
     return;
   }
+  // Logs the change itself (`plan.settled`).
+  await settleWorkspacePlan(tx, workspaceId);
+
   const [live] = await tx
-    .select({ status: workspaceSubscriptions.status, plan: workspaceSubscriptions.plan })
+    .select({ status: workspaceSubscriptions.status })
     .from(workspaceSubscriptions)
     .where(
       and(
@@ -720,10 +740,8 @@ async function settleWorkspace(ctx: Ctx, workspaceId: string): Promise<void> {
       ),
     )
     .limit(1);
-  const plan = workspacePlanFor(live ?? null);
 
-  const patch: Partial<typeof workspaces.$inferInsert> = {};
-  if (plan !== ws.plan) patch.plan = plan;
+  const patch: Partial<Pick<typeof workspaces.$inferInsert, "billingHold" | "billingHoldFrom" | "paymentGraceUsedAt">> = {};
   if (live?.status === "on_hold") {
     if (!ws.billingHold) {
       const { holdFrom, graceGranted } = failedPaymentHold(eventAt, ws.paymentGraceUsedAt);
@@ -747,14 +765,6 @@ async function settleWorkspace(ctx: Ctx, workspaceId: string): Promise<void> {
     .update(workspaces)
     .set({ ...patch, updatedAt: new Date() })
     .where(eq(workspaces.id, workspaceId));
-  if (patch.plan) {
-    logger.info(`Workspace plan changed from ${ws.plan} to ${patch.plan}`, {
-      event: "billing.plan_changed",
-      eventId: ctx.eventId,
-      from: ws.plan,
-      to: patch.plan,
-    });
-  }
 }
 
 // ── Payments ───────────────────────────────────────────────────────────────
@@ -817,7 +827,7 @@ async function applyPayment(ctx: Ctx, p: DodoPayment): Promise<void> {
   // An older event than the newest applied never rolls the status back
   // (deliveries arrive out of order, and a replay may be days late).
   const [known] = await tx
-    .select({ statusEventAt: billingPayments.statusEventAt })
+    .select({ statusEventAt: billingPayments.statusEventAt, status: billingPayments.status })
     .from(billingPayments)
     .where(eq(billingPayments.paymentId, p.payment_id))
     .limit(1);
@@ -869,6 +879,8 @@ async function applyPayment(ctx: Ctx, p: DodoPayment): Promise<void> {
       .where(eq(billingCheckoutSessions.id, session.id));
   }
   if (event.type !== "payment.succeeded") return;
+  // The ops chat hears of a payment once — its first success, even if the event is reprocessed.
+  if (p.total_amount > 0 && known?.status !== "succeeded") ctx.afterCommit.push(() => notifyPaymentReceived(p.payment_id));
   if (session && !session.paymentId) {
     await tx
       .update(billingCheckoutSessions)

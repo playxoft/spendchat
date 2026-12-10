@@ -11,6 +11,7 @@ import {
   invoiceShares,
   invoices,
   profiles,
+  users,
   type InvoiceRow,
   type InvoiceSellerRow,
 } from "@/db/schema";
@@ -1188,20 +1189,27 @@ export async function createInvoiceShare(
   return serializeShare(share!);
 }
 
-/** The document's live links, newest first (editors only — a token is access). */
+/**
+ * The document's live links, newest first (editors only — a token is access).
+ * Live as `activeShare` judges it: not expired, and not made by someone who's
+ * banned (`users.banned_at` — such a link answers like an unknown token, so
+ * it's left out until the ban is lifted, and "Send as link" makes a new one).
+ */
 export async function listInvoiceShares(userId: string, workspaceId: string, id: unknown): Promise<InvoiceShareDTO[]> {
   const row = await requireInvoiceForWrite(userId, workspaceId, id);
   const rows = await getDb()
-    .select()
+    .select({ share: invoiceShares })
     .from(invoiceShares)
+    .leftJoin(users, eq(users.id, invoiceShares.userId))
     .where(
       and(
         eq(invoiceShares.invoiceId, row.id),
         or(isNull(invoiceShares.expiresAt), gt(invoiceShares.expiresAt, new Date())),
+        isNull(users.bannedAt),
       ),
     )
     .orderBy(desc(invoiceShares.createdAt));
-  return rows.map(serializeShare);
+  return rows.map((r) => serializeShare(r.share));
 }
 
 /** Revoke a link (delete it). False when it isn't one of this invoice's. */
@@ -1251,7 +1259,9 @@ export type SharedInvoice = {
  * The live share row for a token, its invoice and the invoice's profile —
  * null when the token is unknown, expired, the profile is in the trash (a link
  * stops while its document is in the trash, and works again once restored),
- * or the document is a draft.
+ * the person who made the link is banned (`users.banned_at` — it works again
+ * once the ban is lifted; a left join, so a maker with no row is judged as
+ * before), or the document is a draft.
  */
 async function activeShare(token: unknown) {
   if (!isShareTokenShape(token)) return null;
@@ -1260,7 +1270,8 @@ async function activeShare(token: unknown) {
     .from(invoiceShares)
     .innerJoin(invoices, eq(invoices.id, invoiceShares.invoiceId))
     .innerJoin(profiles, and(eq(profiles.id, invoiceShares.profileId), notTrashed(profiles)))
-    .where(eq(invoiceShares.token, token))
+    .leftJoin(users, eq(users.id, invoiceShares.userId))
+    .where(and(eq(invoiceShares.token, token), isNull(users.bannedAt)))
     .limit(1);
   if (!found) return null;
   if (found.share.expiresAt && found.share.expiresAt.getTime() < Date.now()) return null;

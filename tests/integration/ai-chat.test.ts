@@ -6,6 +6,7 @@ vi.mock("@/lib/r2", () => ({
   uploadObject: vi.fn(async () => {}),
   deleteObject: vi.fn(async () => {}),
   deleteObjects: vi.fn(async () => {}),
+  deleteObjectsUnderPrefix: vi.fn(async () => 0),
   signedGetUrl: vi.fn(async () => "https://signed.example/object"),
 }));
 

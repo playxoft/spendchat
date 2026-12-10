@@ -218,3 +218,32 @@ export const STALE_PENDING_HOURS = 24;
 export function workspacePlanFor(sub: { status: string; plan: PersonalPlan } | null): PersonalPlan {
   return sub && entitlesPlan(sub.status) ? sub.plan : "free";
 }
+
+/** The higher of two plans. */
+export function higherPlan(a: PersonalPlan, b: PersonalPlan): PersonalPlan {
+  return planAtLeast(a, b) ? a : b;
+}
+
+/** A plan grant that counts at `now`: not revoked, and with no end or an end still ahead. */
+export function grantIsActive(grant: { revokedAt: Date | null; endsAt: Date | null }, now: Date = new Date()): boolean {
+  return !grant.revokedAt && (!grant.endsAt || grant.endsAt.getTime() > now.getTime());
+}
+
+/** The best plan among a workspace's grants at `now` (Free with none active). */
+export function grantedPlan(
+  grants: readonly { plan: PersonalPlan; revokedAt: Date | null; endsAt: Date | null }[],
+  now: Date = new Date(),
+): PersonalPlan {
+  return grants.filter((g) => grantIsActive(g, now)).reduce<PersonalPlan>((best, g) => higherPlan(best, g.plan), "free");
+}
+
+/**
+ * The plan the trial rule (B1) judges a checkout by. A plan that's only there
+ * because it was given away (an admin grant or a promo code) isn't a paid
+ * plan: the workspace still gets its first paid plan's trial. Checkout already
+ * refuses a workspace with a live subscription, so when the workspace's plan
+ * equals its granted plan, the grant is all there is.
+ */
+export function trialBasisPlan(workspacePlan: PersonalPlan, granted: PersonalPlan): PersonalPlan {
+  return granted !== "free" && granted === workspacePlan ? "free" : workspacePlan;
+}

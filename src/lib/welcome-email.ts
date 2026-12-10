@@ -6,6 +6,7 @@ import { redactEmail, sendEmail } from "@/lib/email";
 import { welcomeEmail, type MoneyFormat } from "@/lib/email-templates";
 import { logger } from "@/lib/logger";
 import { siteConfig } from "@/lib/site";
+import { notifySignup } from "@/services/ops-alerts";
 
 /**
  * Send the welcome email to an account exactly once.
@@ -29,11 +30,16 @@ import { siteConfig } from "@/lib/site";
  * `money` is the currency/locale they just confirmed, so the example amounts
  * in the email are in the currency the person is about to use.
  *
+ * The claim is also what makes this the account's **signup** for the ops chat
+ * (`notifySignup`): exactly once, when onboarding is done. `signup.country` is
+ * the country they confirmed (none from the mobile API's bootstrap).
+ *
  * Returns whether this call was the one that sent.
  */
 export async function sendWelcomeEmailOnce(
   userId: string,
   money?: MoneyFormat,
+  signup?: { country?: string | null },
 ): Promise<boolean> {
   const db = getDb();
   const [claimed] = await db
@@ -53,5 +59,6 @@ export async function sendWelcomeEmailOnce(
     event: "email.welcome_queued",
     userId,
   });
+  notifySignup(userId, { country: signup?.country });
   return true;
 }

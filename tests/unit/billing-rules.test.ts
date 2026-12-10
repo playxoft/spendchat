@@ -7,9 +7,13 @@ import {
   disputeHolds,
   entitlesPlan,
   failedPaymentHold,
+  grantIsActive,
+  grantedPlan,
+  higherPlan,
   isLiveStatus,
   planChangeKind,
   planChangeRequest,
+  trialBasisPlan,
   trialDaysFor,
   workspacePlanFor,
 } from "@/lib/billing-rules";
@@ -140,5 +144,57 @@ describe("checkout country and methods", () => {
   it("offers UPI only for rupees, always with cards as the fallback", () => {
     expect(paymentMethodTypes("INR")).toEqual(["upi_intent", "credit", "debit"]);
     expect(paymentMethodTypes("EUR")).toEqual(["credit", "debit"]);
+  });
+});
+
+describe("plans given away (grants)", () => {
+  const now = new Date("2026-11-11T12:00:00Z");
+  const later = new Date(now.getTime() + DAY);
+  const earlier = new Date(now.getTime() - DAY);
+
+  it("higherPlan picks the bigger plan", () => {
+    expect(higherPlan("free", "plus")).toBe("plus");
+    expect(higherPlan("pro", "plus")).toBe("pro");
+    expect(higherPlan("plus", "plus")).toBe("plus");
+  });
+
+  it("a grant counts until it's revoked or its end passes", () => {
+    expect(grantIsActive({ revokedAt: null, endsAt: null }, now)).toBe(true);
+    expect(grantIsActive({ revokedAt: null, endsAt: later }, now)).toBe(true);
+    expect(grantIsActive({ revokedAt: null, endsAt: now }, now)).toBe(false);
+    expect(grantIsActive({ revokedAt: earlier, endsAt: null }, now)).toBe(false);
+  });
+
+  it("the granted plan is the best active grant, Free with none", () => {
+    expect(grantedPlan([], now)).toBe("free");
+    expect(
+      grantedPlan(
+        [
+          { plan: "pro", revokedAt: earlier, endsAt: null },
+          { plan: "pro", revokedAt: null, endsAt: earlier },
+          { plan: "plus", revokedAt: null, endsAt: later },
+        ],
+        now,
+      ),
+    ).toBe("plus");
+    expect(
+      grantedPlan(
+        [
+          { plan: "plus", revokedAt: null, endsAt: null },
+          { plan: "pro", revokedAt: null, endsAt: later },
+        ],
+        now,
+      ),
+    ).toBe("pro");
+  });
+
+  it("B1: a plan that's only there because it was given doesn't cost the first paid plan its trial", () => {
+    expect(trialBasisPlan("plus", "plus")).toBe("free");
+    expect(trialBasisPlan("pro", "pro")).toBe("free");
+    // Nothing given: judged as before.
+    expect(trialBasisPlan("free", "free")).toBe("free");
+    expect(trialBasisPlan("plus", "free")).toBe("plus");
+    // A plan higher than the grant comes from somewhere else (a paid one).
+    expect(trialBasisPlan("pro", "plus")).toBe("pro");
   });
 });

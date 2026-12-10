@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SpendChat Mobile API
-  version: "6.15.0"
+  version: "6.16.0"
   description: |
     REST API for the SpendChat mobile (Flutter) client, versioned under `/api/v1`
     and served by the same Next.js app as the web UI.
@@ -40,6 +40,16 @@ info:
     account (same data). With an **unverified** email, any request returns
     `409 conflict` ("already registered with a different sign-in method").
 
+    **Suspended accounts (6.16.0).** An account a SpendChat admin has
+    suspended gets **`403 account_suspended`** ("This account has been
+    suspended.") on **every** authenticated endpoint, before anything else
+    runs (it isn't rate-counted). It isn't about the request, so retrying —
+    or refreshing the token — won't help: sign the person out and show a
+    suspended screen. The ban usually disables the Firebase account too, so
+    the next sign-in (and the next token refresh) fails in the SDK with
+    `user-disabled`; show the same screen for that. The message is fixed —
+    the admin's reason is never sent.
+
     ## Workspaces
     Profiles live in workspaces. Select one with the `X-Workspace-Id` header
     (optional). If omitted, the server uses the user's `lastWorkspaceId`, else
@@ -58,7 +68,8 @@ info:
       `404` (unknown/inaccessible `X-Workspace-Id`) — both are listed per
       path. Any endpoint that reads a JSON body can return `400` (malformed
       JSON). The account-linking `409` above can surface on any endpoint, and
-      so can `429 rate_limited` (see Rate limits).
+      so can `429 rate_limited` (see Rate limits) and, for a suspended
+      account, `403 account_suspended` (see Authentication).
     - **Money** is integer minor units (`amountMinor`). Each transaction also
       returns `amount` (major-unit string). One currency **per workspace**;
       `meta.currency`/`workspace.currencyDetail` give the `decimals`.
@@ -1318,8 +1329,9 @@ paths:
         Passing neither or **both** is a 422 — a two-target query is answered
         for neither, never silently for one of them.
 
-        Only **active** links are returned: a link whose `expiresAt` has passed
-        is omitted, because its token no longer resolves on the share page.
+        Only **active** links are returned: a link whose `expiresAt` has passed,
+        or one made by an account that is now suspended, is omitted, because its
+        token no longer resolves on the share page.
       parameters:
         - $ref: "#/components/parameters/workspaceHeader"
         - name: fileId
@@ -4408,18 +4420,25 @@ components:
         Email not verified, or RBAC role too low for the action. A write into
         a view-only workspace (an extra free workspace whose owner has an
         older free one) is answered with code `plan_limit` and `details.limit:
-        "freeWorkspaces"` instead — see `ForbiddenOrPlanLimit`.
+        "freeWorkspaces"` instead — see `ForbiddenOrPlanLimit`. On any
+        endpoint, a suspended account gets code `account_suspended` (since
+        6.16.0) — sign the person out and show a suspended screen.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          example: { error: { code: forbidden, message: "Email not verified" } }
+          examples:
+            forbidden:
+              value: { error: { code: forbidden, message: "Email not verified" } }
+            account_suspended:
+              value: { error: { code: account_suspended, message: "This account has been suspended." } }
     ForbiddenOrPlanLimit:
       description: >
         Either `forbidden` (email not verified, role too low) or `plan_limit`
         — the workspace's plan doesn't allow this (a cap is reached, or the
         feature belongs to a higher plan). Branch on `error.code`; for
         `plan_limit`, `details` is a `PlanLimitDetails` and the message is
-        safe to display as-is.
+        safe to display as-is. (`account_suspended` — see `Forbidden` — can
+        come from here too.)
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -4530,7 +4549,7 @@ components:
           properties:
             code:
               type: string
-              enum: [unauthorized, forbidden, plan_limit, bad_request, not_found,
+              enum: [unauthorized, forbidden, account_suspended, plan_limit, bad_request, not_found,
                      conflict, validation_error, rate_limited, payload_too_large,
                      storage_quota_exceeded, ai_unavailable, ai_failed,
                      storage_unavailable, split_group_full, settle_first,

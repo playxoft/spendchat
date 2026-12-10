@@ -5,12 +5,15 @@ import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import { Logo } from "@/components/logo";
 import { getFirebaseAuth, syncSession } from "@/lib/firebase";
+import { SUSPENDED_PATH, isFirebaseUserDisabled } from "@/lib/auth-errors";
 
 /**
  * Sign-in landing page. With Firebase's popup flow the popup itself completes
  * sign-in, so this page is now just a safety net for any stray links: once
  * Firebase restores the signed-in user it syncs the session cookie and enters
- * the app; otherwise it sends the visitor to sign in.
+ * the app; otherwise it sends the visitor to sign in. A suspended account —
+ * refused by the server, or a login Firebase reports disabled — goes to
+ * `/suspended`.
  */
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -20,11 +23,14 @@ export default function AuthCallbackPage() {
     return onAuthStateChanged(getFirebaseAuth(), async (user) => {
       if (done.current) return;
       done.current = true;
-      if (user) {
-        await syncSession();
-        router.replace("/app");
-      } else {
+      if (!user) {
         router.replace("/sign-in");
+        return;
+      }
+      try {
+        router.replace((await syncSession()) === "suspended" ? SUSPENDED_PATH : "/app");
+      } catch (err) {
+        router.replace(isFirebaseUserDisabled(err) ? SUSPENDED_PATH : "/sign-in");
       }
     });
   }, [router]);

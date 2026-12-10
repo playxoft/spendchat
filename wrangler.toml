@@ -213,7 +213,12 @@ new_sqlite_classes = ["RateLimiter"]
 # AI_PARSE_MODEL_CURRENT, AI_TRANSCRIBE_MODEL_CURRENT, AI_CHAT_MODEL_CURRENT,
 # AI_PROXY_KEY,
 # DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_WEBHOOK_KEY, DODO_PAYMENTS_LIVE_MODE,
-# DODO_PRODUCTS, DODO_BRAND_ID):
+# DODO_PRODUCTS, DODO_BRAND_ID, ADMIN_EMAILS, FIREBASE_SERVICE_ACCOUNT,
+# CONTACT_FORM_SECRET, APPEAL_TOKEN_SECRET (both optional — each falls back to
+# an existing secret; see .env.example), PROMO_CODE_SECRET (optional too, but set
+# it before the first promo code: changing it invalidates every code made),
+# TELEGRAM_BOT_TOKEN, TELEGRAM_ALERTS_CHAT_ID (your Telegram user id, or a private
+# group's id) — without both, no ops alerts):
 #
 # Anything missing from that list fails *quietly* in the worker — the AI ones in
 # particular just make the composer's AI mode answer "not available" (the

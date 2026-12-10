@@ -1,3 +1,34 @@
+/**
+ * A suspended account (a site admin's ban): where the web app sends it, the
+ * code the server answers with (`accountSuspended()` in `errors.ts`, on the
+ * session route and the REST API), and the one message the person sees. Kept
+ * here, free of server imports, so the browser's sign-in code can share them.
+ * The admin's reason is never part of it.
+ */
+export const SUSPENDED_PATH = "/suspended";
+export const ACCOUNT_SUSPENDED_CODE = "account_suspended";
+export const ACCOUNT_SUSPENDED_MESSAGE = "This account has been suspended.";
+
+/**
+ * A ban's second lock is a disabled Firebase login (`services/admin-bans.ts`).
+ * The server's refresh of an expired session then fails with this code
+ * (`refreshFirebaseIdToken`), which `getSessionState` reads as suspended.
+ */
+export const FIREBASE_USER_DISABLED_CODE = "firebase_user_disabled";
+
+/**
+ * Whether a Firebase Auth error is the disabled-login one (`auth/user-disabled`)
+ * — a sign-in screen sends it to `SUSPENDED_PATH` instead of showing an error.
+ */
+export function isFirebaseUserDisabled(err: unknown): boolean {
+  return (
+    !!err &&
+    typeof err === "object" &&
+    "code" in err &&
+    (err as { code?: unknown }).code === "auth/user-disabled"
+  );
+}
+
 /** Extract a human-readable message from a thrown error or a returned error object. */
 export function getAuthErrorMessage(
   err: unknown,
@@ -27,8 +58,9 @@ export function firebaseAuthErrorMessage(
       return "Incorrect email or password.";
     case "auth/invalid-email":
       return "That doesn't look like a valid email address.";
+    // A ban disables the Firebase account too (`services/admin-bans.ts`).
     case "auth/user-disabled":
-      return "This account has been disabled.";
+      return ACCOUNT_SUSPENDED_MESSAGE;
     case "auth/too-many-requests":
       return "Too many attempts. Please wait a moment and try again.";
     case "auth/email-already-in-use":

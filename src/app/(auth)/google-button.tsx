@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { getAdditionalUserInfo, signInWithPopup, signOut } from "firebase/auth";
 import { Button } from "@/components/ui/button";
 import { getFirebaseAuth, googleProvider, syncSession } from "@/lib/firebase";
-import { firebaseAuthErrorMessage } from "@/lib/auth-errors";
+import { SUSPENDED_PATH, firebaseAuthErrorMessage, isFirebaseUserDisabled } from "@/lib/auth-errors";
 import { TermsConsentDialog } from "@/components/legal/terms-consent";
 import type { TermsChoices } from "@/lib/legal";
 
@@ -79,12 +79,21 @@ export function GoogleSignInButton({
       askTermsIfNew: terms === "if-new",
     });
     if (outcome === "terms_required") return false;
+    if (outcome === "suspended") {
+      router.replace(SUSPENDED_PATH);
+      return true;
+    }
     router.push(next ?? "/app");
     router.refresh();
     return true;
   }
 
   function fail(err: unknown) {
+    // A login the ban disabled: the suspended page says what happened and where to ask.
+    if (isFirebaseUserDisabled(err)) {
+      router.replace(SUSPENDED_PATH);
+      return;
+    }
     const code =
       err && typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code) : "";
     // A user closing the popup isn't an error worth shouting about.

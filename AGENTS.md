@@ -1,6 +1,6 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
@@ -121,9 +121,10 @@ Authentication, secrets via Doppler.
   from `src/lib/billing-catalog.ts`); unset = 503 `billing_unavailable`, never a crash. Every
   provider call goes through `src/lib/dodo.ts` (mocked in tests) and counts against a per-person
   hourly cap (`reserveBillingCall`). Rules a change must keep:
-  **a workspace's plan changes only in the webhook** (`services/billing-webhook.ts`, route
+  **what a workspace pays for changes only in the webhook** (`services/billing-webhook.ts`, route
   `/api/webhooks/dodo`) — never on checkout, the return page or a change request (those only ask
-  the provider); webhooks are **signature-verified, applied once** (`billing_webhook_events`, in
+  the provider) — and `workspaces.plan` is written only by `settleWorkspacePlan` (see the next
+  bullet); webhooks are **signature-verified, applied once** (`billing_webhook_events`, in
   the same transaction as the change) and **placed through our rows** (the checkout session we
   recorded, or the known subscription/payment), never through metadata alone; **another brand's events
   are a 200 and dropped** (`isOurs` — the provider account sells for other brands too and endpoints
@@ -158,6 +159,89 @@ Authentication, secrets via Doppler.
   (**C4**). Billing rows have no FK to `workspaces` except `ai_topups`; `deleteAccount` stops every
   plan the person pays for (cancel at period end — reversible — before erasing; not-running ones
   after) and nulls the buyer instead of deleting rows of surviving workspaces.
+- **Plans given away: site admins and promo codes.** `workspaces.plan` is the **higher of** the
+  live subscription's plan and the best active `plan_grants` row (not revoked, `ends_at` null or
+  ahead), decided in one place — `settleWorkspacePlan` (`services/workspace-plan.ts`), under the
+  workspace's billing lock (namespace 90, shared with the webhook). The webhook's settle and
+  orphan fallback, an admin grant/revoke, a redemption and the daily grant sweep
+  (`/api/internal/cron/plan-grants`, `settleEndedGrants` — a grant ends up to a day late) all go
+  through it; never write `workspaces.plan` anywhere else. **Site admins** are `ADMIN_EMAILS`
+  (Doppler + Worker secret, never wrangler.toml — the repo is public), matched to the signed-in
+  account's verified email (`lib/admin.ts`); `/admin` and every `services/admin*.ts` function
+  answer 404 to anyone else (`assertAdmin` *inside* the service, so a future caller can't skip
+  it), and every change lands in `admin_audit_log` in the same transaction. **Promo codes**
+  (`services/promo-codes.ts`, pure rules in `lib/promo-codes.ts`) give a plan with **no card and
+  no provider**: stored as a keyed hash only (shown once), redeemed by a workspace admin, once per code
+  per workspace and per person (partial unique indexes on `plan_grants`), never for a workspace
+  with a live subscription or already on that plan or higher, `CODE_ATTEMPTS_PER_HOUR` (10) tries
+  per person, one `promo_code_invalid` answer for missing/disabled/expired/used up.
+  `redeemPromoCode(userId, workspaceId, input)` is shaped for the mobile API's future
+  `POST /billing/redeem` — adding that route is an API change (bump the spec). **Provider discount
+  codes** (`lib/discounts.ts`, admin page) are the *card-required* way: restricted to our plan
+  products and marked `metadata.app`, listed/deleted only when ours. Don't make them card-free
+  at the provider (its card-optional $0 subscriptions go `on_hold` when the discount runs out,
+  which trips B3) — card-free is what promo codes are for. **B1:** a given plan doesn't cost the
+  first paid plan its trial (`trialBasisPlan`).
+- **The site admin console (`/admin`) shows people, never their money.** Top-level route with its
+  own layout (`requireAdminPage` — 404 for anyone else); the old `/app/admin` redirects. Reads live
+  in `services/admin-monitor.ts`, whose doc comment is the **privacy contract** — keep it when you
+  add a field (the repo is public, and the Privacy Policy describes exactly this view): site admins
+  see an account's **real email and name** (the owner's decision 2026-12-01, for support and to
+  catch fake/duplicate accounts and trial abuse — abuse signals: same inbox via `emailKey`,
+  disposable domains in `lib/disposable-email.ts`, trials used per inbox), plus counts, dates,
+  plans and statuses; **no money** (no amounts, balances, budget or invoice totals, prices),
+  nothing anyone records (notes, titles, file names, chats) and no workspace/space/profile names —
+  except what people *send to us*: feedback, appeals and contact messages. Search takes an id or a
+  partial email/name; anything containing `@` goes through a server action
+  (`actions/admin-search.ts`), so an address never sits in a URL. **Telegram stays masked** (see the alerts bullet). **Bans** (`services/admin-bans.ts`) are two locks: `users.banned_at`
+  — `resolveUser` refuses it on every session path with 403 `account_suspended` (web → `/suspended`,
+  which signs the browser out) — and, with `FIREBASE_SERVICE_ACCOUNT` set, the Firebase login
+  disabled + refresh tokens revoked through Identity Toolkit (`lib/firebase-admin.ts`, `fetch` +
+  `jose`, no firebase-admin). The DB lock alone is enough; Firebase failing is shown and retried,
+  never rolled back. Site admins and yourself can't be banned; nothing in the account is deleted
+  or changed (its share links just stop resolving until it's restored).
+  `users.last_seen_at` is stamped by the session route and the REST API (`lib/last-seen.ts`, at most
+  every 10 minutes, the throttle in the UPDATE's WHERE) — don't stamp it anywhere hotter.
+  **Feedback** (`feedback` table, `services/feedback.ts`, `POST /api/feedback`) is private to its
+  sender and the admins; the optional screenshot is taken in the browser (`modern-screenshot`) and
+  stored in R2 under `feedback/` — not workspace storage — and `deleteAccount` deletes them.
+- **Account notices and appeals.** Terms §11 promises we say what we restricted and why, so a
+  suspension carries a person-facing ground (`users.ban_ground`, `BAN_GROUNDS` in
+  `lib/account-notices.ts`) and a notice from an admin-edited template
+  (`{{name}}` is filled server-side at send, so the stored notice keeps the words the admin wrote).
+  A suspension or warning notice is always recorded, and emailed when the account has an address
+  and mail is set up; the suspended page says "we've emailed you" only then, else points to
+  `/contact` — what the Privacy Policy and Terms §11/§18 promise. A restore may be quiet. Every
+  notice — suspension, warning, reinstatement, appeal reply — is stored exactly as written in
+  `account_notices`. A suspended person appeals through the signed, 30-day link in that email
+  (`lib/appeal-token.ts`, `/appeal/<token>`, `account_appeals`), since they can't sign in; admins answer at
+  `/admin/appeals` (uphold / restore / restore with a warning). `ban_reason` stays admin-only.
+  While an owner is suspended their share links resolve as not found.
+- **Contact form (`/contact`, `services/contact.ts`, `POST /api/contact`)** is public — no account,
+  and it sets no cookies itself; consented analytics (GA4, Clarity) load there like on any
+  marketing page, and the form is masked from Clarity's recordings. Spam layers: a honeypot (a
+  hit with a valid token is stored as `spam`, not dropped), a signed form token
+  (`lib/contact-guard.ts`, ≥ 3 s old, valid 2 hours, **single-use** — the spent id is claimed in
+  `ops_alert_log` as `contact-form:<id>` in the insert's transaction; `CONTACT_FORM_SECRET` optional),
+  5/hour + 20/day per sender (`ip_hash` = HMAC of the IP — IPv6 by /48 — + UTC day, cleared after
+  2 days; advisory-lock namespace 97) and 100/hour site-wide; bodies are read with `readBodyCapped`
+  (`lib/read-body.ts`), never `request.text()`, on every public route; a dropped message still answers 200. `/admin/contact` shows the sender's
+  name and email so we can reply. Contact messages and feedback are
+  deleted after 730 days by the daily `messageRetention` cron job; `deleteAccount` unlinks contact
+  messages and erases feedback.
+- **Telegram ops alerts (`services/ops-alerts.ts`, `lib/telegram.ts`, builders in
+  `lib/ops-alert-messages.ts`)** go to a private chat (`TELEGRAM_BOT_TOKEN`, and
+  `TELEGRAM_ALERTS_CHAT_ID` = the owner's own Telegram user id, so the bot DMs them — or a private
+  group's id; unset = off, and blank in `vitest.config.ts` so tests never send).
+  **Content rule (the owner's decision, in the Privacy Policy):** ids, `maskEmail`, country (never
+  city), device type, referrer host, first page, plan, amount and a link to `/admin/...` — never a
+  name, full email, screenshot or typed text (a contact subject is the one exception). A new alert
+  follows the same rule. The policy's "kept at most 12 months" is the chat's auto-delete timer,
+  set by the owner — an operational duty, not code. Every notify* runs after the response and never throws. Signup fires on
+  the welcome-email claim, payment/trial only for webhook events actually applied (after commit),
+  every `logger.error` alerts (warns only on an allowlist or `alert: true`), deduped per
+  `error:<event>` (plus method + scrubbed route for `api.error`/`request.error`) for 15 minutes
+  through `ops_alert_log`; past 10 contact messages an hour, one hourly summary replaces them.
 - **Split groups live outside workspaces.** ("Split bills" in the UI — nav, titles, copy;
   routes, files, code, tables and the API keep `split`, like Ask.) `split_groups` and everything under them
   are user-scoped: no `workspace_id`, no plan (50 people per group, the creator included,

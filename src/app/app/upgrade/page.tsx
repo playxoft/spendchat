@@ -11,6 +11,7 @@ import { PlanCards, PricingExtras } from "@/components/pricing/plan-cards";
 import { PricingStateProvider } from "@/components/pricing/pricing-state";
 import { PlanBadge } from "@/components/app/plan-badge";
 import { AccountControls } from "@/components/app/account-controls";
+import { trialBasisFor } from "@/services/billing";
 import { UsageStrip } from "./_components/usage-strip";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,8 @@ export default async function UpgradePage() {
   const [{ workspace }, country] = await Promise.all([getAppContext(), requestCountry()]);
   const usage = await getUsage(workspace.id);
   const plan = usage.plan;
+  // A plan only given away (a grant, a promo code) still gets the first paid plan's trial (B1).
+  const trialBasis = await trialBasisFor(workspace.id, plan);
   const hero = upgradeHero(workspace.name);
 
   return (
@@ -74,7 +77,7 @@ export default async function UpgradePage() {
             <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{PLAN_PITCH.plus.story}</p>
           ) : null}
           <div className="mt-6">
-            <PlanCards currentPlan={plan} />
+            <PlanCards currentPlan={plan} trialBasis={trialBasis} />
             <PricingExtras currentPlan={plan} />
           </div>
         </section>

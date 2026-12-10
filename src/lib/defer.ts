@@ -31,11 +31,18 @@ import { runWithRequestCache } from "@/lib/request-cache";
  * Every error is caught and logged — the write it follows has already
  * succeeded and must stay that way.
  *
- * When `after()` isn't available (it throws outside a request scope) the task
- * is **dropped**, with a `defer.unavailable` warning — never queued somewhere
- * nobody drains. The one exception is the test runner (`VITEST`, and no
- * Cloudflare context), where it queues and runs when `settleDeferred()` is
- * called; the integration suite drains the queue after every test.
+ * When `after()` isn't available — it throws outside Next's request scope,
+ * and Next calls `onRequestError` (the catch-all that logs, and so alerts,
+ * every unhandled route error) after that scope is gone — the task is never
+ * dropped and never queued somewhere nobody drains:
+ *  - on a Worker it's handed to the request's own `ctx.waitUntil`, so it
+ *    belongs to the same request (and its Hyperdrive pool) and the runtime
+ *    keeps it alive past the response;
+ *  - anywhere else (a script, `next dev` outside a request) it's started at
+ *    once and not awaited, the way `logger.ship()` sends a log line.
+ * The one exception is the test runner (`VITEST`, and no Cloudflare context),
+ * where it queues and runs when `settleDeferred()` is called; the integration
+ * suite drains the queue after every test. None of this ever throws.
  */
 
 const queue: (() => Promise<void>)[] = [];
@@ -73,16 +80,39 @@ export function afterResponse(name: string, task: () => Promise<void>): void {
   };
   try {
     after(run);
-  } catch (err) {
-    if (process.env.VITEST && !hadCloudflare) {
-      queue.push(run);
-      return;
-    }
-    logger.warn(`The ${name} was dropped because after() isn't available here: ${describeError(err)}`, {
-      event: "defer.unavailable",
-      task: name,
-    });
+    return;
+  } catch {
+    // Outside Next's request scope — handled below.
   }
+  if (process.env.VITEST && !hadCloudflare) {
+    queue.push(run);
+    return;
+  }
+  if (hadCloudflare && waitUntil(run)) return;
+  // `run` catches everything itself; this only keeps a rejection from going unhandled.
+  void run().catch(() => {});
+}
+
+/**
+ * Start `task` under the current Worker request's `ctx.waitUntil`. False when
+ * there's no such context or it has no `waitUntil` — nothing was started then.
+ */
+function waitUntil(task: () => Promise<void>): boolean {
+  let ctx: { waitUntil?: (promise: Promise<unknown>) => void } | undefined;
+  try {
+    ctx = getCloudflareContext().ctx as typeof ctx;
+  } catch {
+    return false;
+  }
+  if (typeof ctx?.waitUntil !== "function") return false;
+  const started = task().catch(() => {});
+  try {
+    ctx.waitUntil(started);
+  } catch {
+    // A context whose request has fully ended refuses new work; the task is
+    // already running, so it carries on unowned rather than starting twice.
+  }
+  return true;
 }
 
 /** Run every task queued outside a request, in order — the test runner only. */

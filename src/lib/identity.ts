@@ -1,9 +1,10 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
-import { conflict } from "@/lib/errors";
+import { accountSuspended, conflict } from "@/lib/errors";
 import type { FirebaseTokenClaims } from "@/lib/firebase-verify";
+import { setLogContext } from "@/lib/log-context";
 import type { AttributionInput } from "@/lib/attribution";
 import type { SessionUser } from "@/lib/auth";
 
@@ -25,21 +26,52 @@ function isUniqueViolation(err: unknown): boolean {
   return false;
 }
 
+/** The columns every lookup here returns: the session user, plus the ban. */
+const sessionColumns = {
+  id: users.id,
+  email: users.email,
+  name: users.name,
+  bannedAt: users.bannedAt,
+};
+
+/**
+ * The account a lookup reached, or a 403 `account_suspended` when a site admin
+ * has banned it (`users.banned_at`). Every path out of `resolveUser` comes
+ * through here, so no session — web cookie, refresh, or API bearer — can
+ * belong to a banned account. The user id is stamped on the request's logs
+ * first, so the refusal's own log line says whose it was.
+ */
+function admit(row: { id: string; email: string | null; name: string | null; bannedAt: Date | null }): SessionUser {
+  if (row.bannedAt) {
+    setLogContext({ userId: row.id });
+    throw accountSuspended();
+  }
+  return { id: row.id, email: row.email, name: row.name };
+}
+
 /**
  * Attach `firebaseUid` to the existing account with this (already normalized)
  * email, returning it — or null when no such account exists. A single UPDATE
  * keyed on `lower(email)` (unique), so concurrent linkers can't duplicate.
+ *
+ * A banned account is returned (so the caller refuses it) but **not**
+ * relinked: the `CASE` keeps its `firebase_uid`, which is the Firebase account
+ * the ban disabled. Relinking would move the ban's Firebase lock off the login
+ * it was put on, and unbanning would then re-enable the wrong one.
  */
 async function linkAccountByEmail(
   firebaseUid: string,
   email: string,
-): Promise<SessionUser | null> {
+): Promise<(SessionUser & { bannedAt: Date | null }) | null> {
   const db = getDb();
   const [row] = await db
     .update(users)
-    .set({ firebaseUid, updatedAt: new Date() })
+    .set({
+      firebaseUid: sql`case when ${users.bannedAt} is null then ${firebaseUid} else ${users.firebaseUid} end`,
+      updatedAt: new Date(),
+    })
     .where(sql`lower(${users.email}) = ${email}`)
-    .returning({ id: users.id, email: users.email, name: users.name });
+    .returning(sessionColumns);
   return row ?? null;
 }
 
@@ -80,11 +112,11 @@ export async function resolveUser(
   const firebaseUid = claims.sub;
 
   const existing = await db
-    .select({ id: users.id, email: users.email, name: users.name })
+    .select(sessionColumns)
     .from(users)
     .where(eq(users.firebaseUid, firebaseUid))
     .limit(1);
-  if (existing[0]) return existing[0];
+  if (existing[0]) return admit(existing[0]);
 
   const email = normalizeEmail(claims.email);
   const name = (claims.name as string | undefined) ?? null;
@@ -94,7 +126,7 @@ export async function resolveUser(
   // Same email, different provider: link rather than insert a duplicate.
   if (email && emailVerified) {
     const linked = await linkAccountByEmail(firebaseUid, email);
-    if (linked) return linked;
+    if (linked) return admit(linked);
   }
 
   // First sign-in: create the row. onConflictDoUpdate keeps it safe if two
@@ -104,8 +136,8 @@ export async function resolveUser(
       .insert(users)
       .values({ firebaseUid, email, name, image, acquisition: options.acquisition ?? null })
       .onConflictDoUpdate({ target: users.firebaseUid, set: { updatedAt: new Date() } })
-      .returning({ id: users.id, email: users.email, name: users.name });
-    return row!;
+      .returning(sessionColumns);
+    return admit(row!);
   } catch (err) {
     if (!isUniqueViolation(err)) throw err;
     // The email index rejected the insert: either we lost a race with a
@@ -113,7 +145,7 @@ export async function resolveUser(
     // and already belongs to an account it must not claim.
     if (email && emailVerified) {
       const linked = await linkAccountByEmail(firebaseUid, email);
-      if (linked) return linked;
+      if (linked) return admit(linked);
     }
     throw conflict("This email is already registered with a different sign-in method");
   }
@@ -159,6 +191,14 @@ export async function accountExistsFor(claims: FirebaseTokenClaims): Promise<boo
  * avatar (`users.image` pointing at our R2 bucket) survives the hourly refresh
  * instead of being overwritten by the Google `name`/`picture` claim. The very
  * first seed still happens: `resolveUser` sets them on the initial INSERT.
+ *
+ * A banned account is refused here too (403 `account_suspended`) — the
+ * session route takes this path instead of `resolveUser` for every existing
+ * account, so it's the gate there. Its row is **not** rewritten: the UPDATE
+ * only matches unbanned rows, so a suspended account keeps the email/name it
+ * had when it was banned (what the ban and any appeal refer to). When the
+ * UPDATE matches nothing, one more lookup tells "banned" (refused) from "no
+ * row yet" (null) — only on that rare path, so the hot refresh stays one query.
  */
 export async function syncUserProfile(claims: FirebaseTokenClaims): Promise<string | null> {
   const db = getDb();
@@ -172,7 +212,13 @@ export async function syncUserProfile(claims: FirebaseTokenClaims): Promise<stri
       image: sql`coalesce(${users.image}, ${image})`,
       updatedAt: new Date(),
     })
+    .where(and(eq(users.firebaseUid, claims.sub), isNull(users.bannedAt)))
+    .returning(sessionColumns);
+  if (row) return admit(row).id;
+  const [held] = await db
+    .select(sessionColumns)
+    .from(users)
     .where(eq(users.firebaseUid, claims.sub))
-    .returning({ id: users.id });
-  return row?.id ?? null;
+    .limit(1);
+  return held ? admit(held).id : null;
 }

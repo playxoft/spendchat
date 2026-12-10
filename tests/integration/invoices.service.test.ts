@@ -15,6 +15,7 @@ vi.mock("@/lib/r2", () => ({
   deleteObjects: vi.fn(async (keys: (string | null)[]) => {
     for (const k of keys) if (k) bucket.delete(k);
   }),
+  deleteObjectsUnderPrefix: vi.fn(async () => 0),
   signedGetUrl: vi.fn(async () => "https://signed.example/object"),
 }));
 
@@ -28,6 +29,7 @@ import {
   profiles,
   spaceMembers,
   transactions,
+  users,
   workspaceMembers,
   workspaces,
   type SpaceRole,
@@ -48,6 +50,7 @@ import {
   finaliseInvoice,
   getInvoice,
   getInvoicePdf,
+  getSharedInvoiceLogo,
   getSharedInvoicePdf,
   importInvoiceDraft,
   listSellers,
@@ -694,6 +697,27 @@ describe("share links", () => {
     const vw = await member("vw", "viewer", "viewer");
     await expectApiError(createInvoiceShare(vw, W, sent.id), 403);
     await expectApiError(listInvoiceShares(vw, W, sent.id), 403);
+  });
+
+  it("a link stops while its maker is banned — like an unknown token — and works again once unbanned", async () => {
+    const { share } = await sendInvoiceAsLink(A(), W, (await newDraft()).id);
+    const ban = (on: boolean) =>
+      db()
+        .update(users)
+        .set({ bannedAt: on ? new Date() : null, banReason: on ? "spam" : null })
+        .where(eq(users.id, A()));
+
+    await ban(true);
+    expect(await resolveInvoiceShare(share.token)).toBeNull();
+    expect(await getSharedInvoicePdf(share.token)).toBeNull();
+    expect(await getSharedInvoiceLogo(share.token)).toBeNull();
+    // Not listed as live either (the service doesn't check the caller's own ban; the session layer does).
+    expect(await listInvoiceShares(A(), W, share.invoiceId)).toEqual([]);
+
+    await ban(false);
+    expect(await resolveInvoiceShare(share.token)).not.toBeNull();
+    expect(await getSharedInvoicePdf(share.token)).not.toBeNull();
+    expect((await listInvoiceShares(A(), W, share.invoiceId)).map((s) => s.id)).toEqual([share.id]);
   });
 });
 

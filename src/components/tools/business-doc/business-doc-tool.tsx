@@ -131,6 +131,23 @@ const PRINT_CSS = `
 }
 `;
 
+/**
+ * Secondary toolbar labels (Preview, Save to SpendChat, New, Invoice) fold to
+ * icons by the width of the toolbar they sit in, not the screen: beside the
+ * editor the document column is narrow even on a wide screen, and a label that
+ * doesn't fit pushed the action chip out of view. Two toolbars share these
+ * buttons — the document's (`@container/doc`) and the bar pinned under the form
+ * (`@container/form`) — each with the width its own row needs with labels.
+ * Download keeps its label; every folded button keeps its name in a tooltip
+ * and for screen readers (`sr-only`).
+ */
+const FOLD_LABEL = {
+  // Measured with every label showing: the invoice toolbar needs 596px, the
+  // quotation one (an extra "Invoice" button) more; the form bar 368px of content (23.25rem leaves a hair of room).
+  invoice: "max-sm:sr-only @max-[38rem]/doc:sr-only @max-[23.25rem]/form:sr-only",
+  quotation: "max-sm:sr-only @max-[44rem]/doc:sr-only @max-[23.25rem]/form:sr-only",
+} as const;
+
 const VIEW_OPTIONS = [
   { value: "edit", label: "Edit" },
   { value: "preview", label: "Preview" },
@@ -517,7 +534,7 @@ export function BusinessDocTool({ kind }: { kind: DocKind }) {
       onClick={() => setFullScreen(true)}
       title="See the whole page full screen"
     >
-      <Expand /> <span className="max-sm:sr-only">Preview</span>
+      <Expand /> <span className={FOLD_LABEL[kind]}>Preview</span>
     </Button>
   );
   // "Save to SpendChat": sign up and bring this draft into the app's invoices.
@@ -531,7 +548,7 @@ export function BusinessDocTool({ kind }: { kind: DocKind }) {
         data-track-event="cta_click"
         data-track-params={JSON.stringify({ location: `${labels.slug}_toolbar`, label: "save_to_spendchat" })}
       >
-        <CloudUpload /> <span className="max-sm:sr-only">Save to SpendChat</span>
+        <CloudUpload /> <span className={FOLD_LABEL[kind]}>Save to SpendChat</span>
       </Link>
     </Button>
   );
@@ -851,13 +868,14 @@ export function BusinessDocTool({ kind }: { kind: DocKind }) {
             </label>
           </EditorSection>
 
-          {/* Pinned to the bottom of the form while it scrolls: Download and
-              the rest shouldn't be a trip back to the top away. */}
-          <div className="sticky bottom-3 z-20 flex items-center gap-1 rounded-2xl border bg-background/90 p-1.5 shadow-lg backdrop-blur-md">
+          {/* Pinned to the bottom of the form while it scrolls: Download
+              shouldn't be a trip back to the top away. Only the main three —
+              Print, the .json copies, Share and Reset live once, in the
+              document's toolbar (they overflowed this narrower bar). */}
+          <div className="@container/form sticky bottom-3 z-20 flex items-center gap-1 rounded-2xl border bg-background/90 p-1.5 shadow-lg backdrop-blur-md">
             {downloadButton}
             {previewButton}
             {saveToAppButton}
-            {actionChip}
           </div>
         </ToolPanel>
 
@@ -871,10 +889,11 @@ export function BusinessDocTool({ kind }: { kind: DocKind }) {
             view === "edit" && "max-lg:hidden",
           )}
         >
-          {/* One thin row, whatever the width: labels fold down to icons before
-              anything wraps. The icon-only buttons carry their name in
-              `aria-label` and a tooltip. */}
-          <div className="flex h-9 shrink-0 flex-nowrap items-center gap-1 overflow-x-auto">
+          {/* One thin row, whatever the width: labels fold down to icons (by
+              the row's own width — the column is narrow beside the editor)
+              before anything wraps or is cut off. The icon-only buttons carry
+              their name in `aria-label` and a tooltip. */}
+          <div className="@container/doc flex h-9 shrink-0 flex-nowrap items-center gap-1 overflow-x-auto">
             {downloadButton}
             {previewButton}
             {saveToAppButton}
@@ -887,7 +906,7 @@ export function BusinessDocTool({ kind }: { kind: DocKind }) {
               title={labels.newDoc}
               aria-label={labels.newDoc}
             >
-              <FilePlus2 /> <span className="max-sm:sr-only">New</span>
+              <FilePlus2 /> <span className={FOLD_LABEL[kind]}>New</span>
             </Button>
             {kind === "quotation" && (
               <Button
@@ -898,7 +917,7 @@ export function BusinessDocTool({ kind }: { kind: DocKind }) {
                 onClick={convertToInvoice}
                 title="Turn this quotation into an invoice"
               >
-                <ArrowRight /> <span className="max-sm:sr-only">Invoice</span>
+                <ArrowRight /> <span className={FOLD_LABEL[kind]}>Invoice</span>
               </Button>
             )}
             {actionChip}

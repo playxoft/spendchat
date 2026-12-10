@@ -21,7 +21,9 @@ export default {
   // Daily (`[triggers] crons` in wrangler.toml): runs each job through the
   // app's own fetch handler, in-process, on its token-guarded internal route.
   async scheduled(_controller, env, ctx) {
-    ctx.waitUntil(dispatchCronJob(handler.fetch, env, ctx, env.APP_ORIGIN, CRON_JOBS.trashPurge));
+    for (const job of Object.values(CRON_JOBS)) {
+      ctx.waitUntil(dispatchCronJob(handler.fetch, env, ctx, env.APP_ORIGIN, job));
+    }
   },
 } satisfies ExportedHandler<CloudflareEnv>;
 

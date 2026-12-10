@@ -65,6 +65,12 @@ vi.mock("next/navigation", () => ({
     err.url = url;
     throw err;
   },
+  // Mirrors Next's notFound(): throws the 404 control-flow error.
+  notFound: () => {
+    const err = new Error("NEXT_HTTP_ERROR_FALLBACK;404") as Error & { digest: string };
+    err.digest = "NEXT_HTTP_ERROR_FALLBACK;404";
+    throw err;
+  },
 }));
 
 // Web (cookie) and mobile (bearer) auth both verify a Firebase token then map

@@ -386,6 +386,41 @@
       "when": 1793939336124,
       "tag": "0054_news_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1794399201824,
+      "tag": "0055_plan_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795600368955,
+      "tag": "0056_admin_bans_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795934025671,
+      "tag": "0057_contact_ops_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795938272579,
+      "tag": "0058_account_notices_appeals",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796903254288,
+      "tag": "0059_admin_read_indexes",
+      "breakpoints": true
     }
   ]
 }

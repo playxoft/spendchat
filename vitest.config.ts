@@ -19,8 +19,10 @@ export default defineConfig({
   test: {
     globals: true,
     // Tests never reach the AI proxy: an AI_PROXY_KEY from the shell (`doppler
-    // run`) would switch every AI test's URLs onto it. Tests that want it stub it.
-    env: { AI_PROXY_KEY: "" },
+    // run`) would switch every AI test's URLs onto it. Nor the ops chat: with
+    // the Telegram pair from the shell, every logged error in the suite would be
+    // sent as a real message. Tests that want either stub it.
+    env: { AI_PROXY_KEY: "", TELEGRAM_BOT_TOKEN: "", TELEGRAM_ALERTS_CHAT_ID: "" },
     // Two suites, both Node: pure logic (fast, no I/O) and DB-backed integration.
     projects: [
       {

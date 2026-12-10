@@ -1,3 +1,5 @@
+import { ACCOUNT_SUSPENDED_CODE, ACCOUNT_SUSPENDED_MESSAGE } from "@/lib/auth-errors";
+
 /**
  * A single error currency shared by the service layer and the REST API.
  *
@@ -34,6 +36,23 @@ export function unauthorized(message = "Authentication required"): ApiError {
 /** 403 — authenticated, but the caller's role doesn't permit this. */
 export function forbidden(message = "You don't have permission to do that"): ApiError {
   return new ApiError(403, "forbidden", message);
+}
+
+/**
+ * 403 `account_suspended` — a site admin has suspended this account
+ * (`users.banned_at`, `services/admin-bans.ts`). Thrown by `resolveUser`, so
+ * every session path refuses it: the web app sends the person to `/suspended`,
+ * the session route clears its cookies, and the REST API answers this code so
+ * the mobile app can sign out. The message is fixed on purpose — the admin's
+ * reason is never shown to the person.
+ */
+export function accountSuspended(): ApiError {
+  return new ApiError(403, ACCOUNT_SUSPENDED_CODE, ACCOUNT_SUSPENDED_MESSAGE);
+}
+
+/** A suspended account's refusal (`accountSuspended()`), however it was thrown. */
+export function isAccountSuspended(err: unknown): boolean {
+  return err instanceof ApiError && err.code === ACCOUNT_SUSPENDED_CODE;
 }
 
 /** 404 — the resource does not exist or is not owned by the caller. */

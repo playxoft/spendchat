@@ -1,0 +1,39 @@
+import { redirect } from "next/navigation";
+import { requireAdminPage } from "@/lib/admin";
+import { adminSearchHref, isAddressSearch } from "@/lib/admin-monitor-rules";
+import { resolveAdminSearch } from "@/services/admin-monitor";
+
+export const dynamic = "force-dynamic";
+
+/** The old one-page console's tabs → the `/admin` console's pages. */
+const TAB_PATHS: Record<string, string> = {
+  accounts: "/admin/plans",
+  codes: "/admin/codes",
+  discounts: "/admin/discounts",
+  activity: "/admin/activity",
+};
+
+/**
+ * `/app/admin` was the site admin's console before it moved to `/admin`. Old
+ * links and bookmarks land on the matching page (`?tab=…`, and an Accounts
+ * search keeps its `q` — anything with an "@" resolved on the server first, so
+ * an address isn't carried into the new URL). Still a 404 to anyone who isn't
+ * a site admin, so the redirect doesn't reveal where the console went.
+ */
+export default async function LegacyAdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const user = await requireAdminPage();
+  const sp = await searchParams;
+  const tab = typeof sp.tab === "string" ? sp.tab : "";
+  const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 200) : "";
+  // Own keys only: `?tab=constructor` must not find `Object.prototype.constructor`.
+  const tabPath = Object.hasOwn(TAB_PATHS, tab) ? TAB_PATHS[tab] : undefined;
+  // The old page opened on Accounts, so a bare `?q=` was an Accounts search.
+  const target = tabPath ?? (q ? TAB_PATHS.accounts! : "/admin");
+  if (!q || target !== TAB_PATHS.accounts) redirect(target);
+  if (isAddressSearch(q)) redirect(adminSearchHref("/admin/plans", await resolveAdminSearch(user, q)));
+  redirect(`${target}?${new URLSearchParams({ q })}`);
+}
