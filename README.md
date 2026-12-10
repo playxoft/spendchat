@@ -1,6 +1,6 @@
 # SpendChat
 
-[![CI](https://github.com/playxoft/SpendChat_Nextjs/actions/workflows/ci.yml/badge.svg)](https://github.com/playxoft/SpendChat_Nextjs/actions/workflows/ci.yml)
+[![CI](https://github.com/playxoft/spendchat/actions/workflows/ci.yml/badge.svg)](https://github.com/playxoft/spendchat/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](./LICENSE)
 [![Made with Next.js](https://img.shields.io/badge/Next.js-16-black.svg)](https://nextjs.org)
 

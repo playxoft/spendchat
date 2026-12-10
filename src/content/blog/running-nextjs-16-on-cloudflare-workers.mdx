@@ -23,7 +23,7 @@ export const meta = {
   ],
 };
 
-SpendChat is a Next.js 16 App Router application, deployed to Cloudflare Workers with OpenNext, talking to Postgres on Neon, with Firebase for sign-in and R2 for receipts. It is [open source](https://github.com/playxoft/SpendChat_Nextjs), so everything below links to the actual file. This is the list we wish we had read before moving there: five things that broke, what each one turned out to mean, and the change that fixed it.
+SpendChat is a Next.js 16 App Router application, deployed to Cloudflare Workers with OpenNext, talking to Postgres on Neon, with Firebase for sign-in and R2 for receipts. It is [open source](https://github.com/playxoft/spendchat), so everything below links to the actual file. This is the list we wish we had read before moving there: five things that broke, what each one turned out to mean, and the change that fixed it.
 
 ## Why Workers in the first place
 
@@ -35,13 +35,13 @@ The deploy itself is unremarkable, which is the point. `opennextjs-cloudflare bu
 
 Next's route protection story is middleware. Next 16's middleware runs on the Node.js runtime, and on Workers it simply never executes. The first sign is not an error but a protected page that renders for a logged-out visitor.
 
-The fix was to stop wanting middleware. Every authenticated route lives under one route group, and [its layout](https://github.com/playxoft/SpendChat_Nextjs/blob/master/src/app/app/layout.tsx) calls `requireUser()` before it renders a single child. A page cannot forget to opt in, because there is nothing to opt into; being under the layout is the protection. It is less flexible than a matcher, and we have not missed the flexibility once.
+The fix was to stop wanting middleware. Every authenticated route lives under one route group, and [its layout](https://github.com/playxoft/spendchat/blob/master/src/app/app/layout.tsx) calls `requireUser()` before it renders a single child. A page cannot forget to opt in, because there is nothing to opt into; being under the layout is the protection. It is less flexible than a matcher, and we have not missed the flexibility once.
 
 ## 2. firebase-admin is Node-only
 
 Verifying a Firebase ID token server-side normally means `firebase-admin`, which needs Node APIs the Workers runtime does not have. What a Firebase ID token actually is, though, is an RS256 JWT signed by Google's Secure Token service, and verifying one of those needs nothing more than the public keys.
 
-So [`firebase-verify.ts`](https://github.com/playxoft/SpendChat_Nextjs/blob/master/src/lib/firebase-verify.ts) uses `jose`: fetch Google's JWKS (cached and rotated by `createRemoteJWKSet`), pin `alg` to RS256, pin the issuer and the audience to our project, and read the claims. There is no session server and no admin SDK. The browser posts each fresh token to one route that stores it in an httpOnly cookie, along with the refresh token that lets the server re-mint an ID token after the hour is up. Sign-out clears the cookies; revoking refresh tokens server-side needs admin credentials the Worker does not hold, and the code says so in a comment rather than pretending otherwise.
+So [`firebase-verify.ts`](https://github.com/playxoft/spendchat/blob/master/src/lib/firebase-verify.ts) uses `jose`: fetch Google's JWKS (cached and rotated by `createRemoteJWKSet`), pin `alg` to RS256, pin the issuer and the audience to our project, and read the claims. There is no session server and no admin SDK. The browser posts each fresh token to one route that stores it in an httpOnly cookie, along with the refresh token that lets the server re-mint an ID token after the hour is up. Sign-out clears the cookies; revoking refresh tokens server-side needs admin credentials the Worker does not hold, and the code says so in a comment rather than pretending otherwise.
 
 One rule fell out of this that we now apply everywhere: the Firebase UID becomes our own internal id in exactly one function, and every table stores the internal id. Nothing downstream ever sees a provider identifier.
 
@@ -49,7 +49,7 @@ One rule fell out of this that we now apply everywhere: the Firebase UID becomes
 
 The usual Node pattern, a module-level connection pool that every request shares, breaks on Workers: the runtime forbids reusing a socket across requests. The symptom is intermittent and ugly, so it is worth knowing in advance.
 
-[`db/index.ts`](https://github.com/playxoft/SpendChat_Nextjs/blob/master/src/db/index.ts) creates a node-postgres pool per request, keyed on the request's execution context, which is unique per request and unreachable once the request ends, so the pool and its sockets go with it. That would be expensive against a database directly, which is what Hyperdrive is for: the Worker connects to Hyperdrive, and Hyperdrive keeps a warm pool to Neon. Locally, in tests and for migrations, the same module falls back to a direct connection string, so nothing else in the codebase knows which world it is in.
+[`db/index.ts`](https://github.com/playxoft/spendchat/blob/master/src/db/index.ts) creates a node-postgres pool per request, keyed on the request's execution context, which is unique per request and unreachable once the request ends, so the pool and its sockets go with it. That would be expensive against a database directly, which is what Hyperdrive is for: the Worker connects to Hyperdrive, and Hyperdrive keeps a warm pool to Neon. Locally, in tests and for migrations, the same module falls back to a direct connection string, so nothing else in the codebase knows which world it is in.
 
 Hyperdrive can also cache query results. We turned that off when creating the config, and the decision is recorded in `wrangler.toml` so it survives the next person. A tracker whose balance is occasionally stale for a few seconds after you add a transaction is broken in the way users notice most.
 
@@ -57,15 +57,15 @@ Hyperdrive can also cache query results. We turned that off when creating the co
 
 React's `cache()` deduplicates a call for the duration of one server render, and we leaned on it: the session lookup, the workspace, the settings, all wrapped so a layout and its page resolve them once. Then the timing logs showed server actions running the same reads two and three times.
 
-Outside an RSC render, `cache()` hands you a throwaway map per call. It does not warn. So [`request-cache.ts`](https://github.com/playxoft/SpendChat_Nextjs/blob/master/src/lib/request-cache.ts) is a per-request memo built on `AsyncLocalStorage`, established at the two entry seams the app has (the REST handler and the server-action runner), and the reads that matter go through it. The same scope carries the request's identity, so every log line gets the request id, which in production is Cloudflare's `cf-ray`, plus the user, workspace and profile ids, without anyone passing them by hand.
+Outside an RSC render, `cache()` hands you a throwaway map per call. It does not warn. So [`request-cache.ts`](https://github.com/playxoft/spendchat/blob/master/src/lib/request-cache.ts) is a per-request memo built on `AsyncLocalStorage`, established at the two entry seams the app has (the REST handler and the server-action runner), and the reads that matter go through it. The same scope carries the request's identity, so every log line gets the request id, which in production is Cloudflare's `cf-ray`, plus the user, workspace and profile ids, without anyone passing them by hand.
 
 ## 5. An index that fooled EXPLAIN
 
 This one is not about Workers, and it cost the most time. The tracker feed is a keyset-paginated list ordered by date, created time and id, all descending. Drizzle's `.desc()` on an index emits `DESC NULLS LAST`. Postgres reads a plain `ORDER BY x DESC` as `DESC NULLS FIRST`, and the planner will not match an index to a sort with the other null ordering.
 
-The trap is that `EXPLAIN` still showed the index being used. It was, for the range scan; then Postgres sorted the result anyway. The migration that fixed it recreates the index with explicit `NULLS FIRST` on every column, and the read went from tens of thousands of buffers to a couple of hundred. The comment on [migration 0028](https://github.com/playxoft/SpendChat_Nextjs/blob/master/src/db/migrations/0028_optimal_thena.sql) is longer than the SQL, on purpose.
+The trap is that `EXPLAIN` still showed the index being used. It was, for the range scan; then Postgres sorted the result anyway. The migration that fixed it recreates the index with explicit `NULLS FIRST` on every column, and the read went from tens of thousands of buffers to a couple of hundred. The comment on [migration 0028](https://github.com/playxoft/spendchat/blob/master/src/db/migrations/0028_optimal_thena.sql) is longer than the SQL, on purpose.
 
-A cousin of it lives in [migration 0029](https://github.com/playxoft/SpendChat_Nextjs/blob/master/src/db/migrations/0029_transactions_timestamps_ms.sql). The feed cursor round-trips through the client as a JavaScript `Date`, which holds milliseconds, while `created_at` held microseconds. The cursor therefore named an instant fractionally earlier than the row it came from, and any row tying with it was skipped on the next page. A bulk import shares its `created_at` to the microsecond across the batch, so importing a spreadsheet could quietly drop most of it from the feed. The columns are now `timestamptz(3)`, and a test pins the precision, because PGlite's millisecond `now()` meant the suite could never have caught it by accident.
+A cousin of it lives in [migration 0029](https://github.com/playxoft/spendchat/blob/master/src/db/migrations/0029_transactions_timestamps_ms.sql). The feed cursor round-trips through the client as a JavaScript `Date`, which holds milliseconds, while `created_at` held microseconds. The cursor therefore named an instant fractionally earlier than the row it came from, and any row tying with it was skipped on the next page. A bulk import shares its `created_at` to the microsecond across the batch, so importing a spreadsheet could quietly drop most of it from the feed. The columns are now `timestamptz(3)`, and a test pins the precision, because PGlite's millisecond `now()` meant the suite could never have caught it by accident.
 
 ## What we would tell you before you start
 
@@ -78,4 +78,4 @@ A cousin of it lives in [migration 0029](https://github.com/playxoft/SpendChat_N
 
 Workers gave us one deploy and a fast round trip, and took away middleware, the admin SDK, and long-lived sockets. Each replacement ended up simpler than the thing it replaced: a layout instead of a matcher, a JWKS check instead of a session server, a per-request pool behind Hyperdrive. The two database traps were not Cloudflare's fault at all, and they are the ones we would warn anyone about first.
 
-The app is free to use at [spendchat.app](/), and the [repository](https://github.com/playxoft/SpendChat_Nextjs) has the tests, the migrations and the deploy scripts if you want to see any of this in context.
+The app is free to use at [spendchat.app](/), and the [repository](https://github.com/playxoft/spendchat) has the tests, the migrations and the deploy scripts if you want to see any of this in context.
