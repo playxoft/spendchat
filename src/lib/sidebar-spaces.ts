@@ -69,6 +69,28 @@ export function moveSpace<T extends { id: string }>(
 }
 
 /**
+ * The spaces after a drag: `activeId` lifted out and put where `overId`
+ * stands — the sortable list's own move, so the drop lands where the rows made
+ * room. Null when nothing moves: no target, dropped on itself, or either id
+ * isn't a space in the list (a stale drag). Spaces only ever change places;
+ * there is no "into" — they don't nest.
+ */
+export function spaceOrderAfterDrag<T extends { id: string }>(
+  spaces: readonly T[],
+  activeId: string,
+  overId: string | null | undefined,
+): T[] | null {
+  if (!overId || activeId === overId) return null;
+  const from = spaces.findIndex((s) => s.id === activeId);
+  const to = spaces.findIndex((s) => s.id === overId);
+  if (from < 0 || to < 0) return null;
+  const next = [...spaces];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved!);
+  return next;
+}
+
+/**
  * The workspace's full profile order after reordering one space's profiles:
  * spaces in sidebar order, `reordered` standing in for that space's list.
  * `reorderProfiles` takes the whole list, so a drag inside one space still

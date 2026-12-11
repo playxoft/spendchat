@@ -57,9 +57,11 @@ const ALL_SECTIONS: readonly (Section & { id: SidebarNavId })[] = [...navItems, 
 const SECTIONS = {} as Record<SidebarNavId, Section>;
 for (const item of ALL_SECTIONS) SECTIONS[item.id] = item;
 
+// A fixed 32px row: the shortest that still makes a comfortable target and
+// fits the 22px shortcut chip, so a row with a chip is no taller than one without.
 function rowClass(active: boolean) {
   return cn(
-    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+    "flex h-8 items-center gap-3 rounded-lg px-3 text-sm transition-colors",
     active ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
   );
 }
@@ -277,7 +279,7 @@ export function SidebarNav({
       onDragCancel={onDragCancel}
     >
       {/* The product tour's "other pages" stop (the bottom bar on a phone). */}
-      <nav aria-label="Sections" data-tour="nav" className="shrink-0 space-y-1 px-3 py-2">
+      <nav aria-label="Sections" data-tour="nav" className="shrink-0 space-y-0.5 px-3 py-1.5">
         <SortableContext items={layout.main} strategy={verticalListSortingStrategy}>
           {layout.main.map((id) =>
             id === MORE_ID ? (

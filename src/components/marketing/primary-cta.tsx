@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,8 +65,10 @@ export function CtaContents({
 
 /**
  * A page's primary CTA button: its own signed-out wording ("Start tracking
- * free", "Create your free account") to `/sign-up`, and "Open" to `/app` for a
- * visitor this browser says is signed in. See `lib/landing-cta.ts`.
+ * free", "Create your free account") to `/sign-up`, and "Open app" to `/app` for a
+ * visitor this browser says is signed in. See `lib/landing-cta.ts`. Every
+ * "start free" button on the marketing site is one of these, so a signed-in
+ * visitor is never sent round through `/sign-up` to reach the app.
  *
  * Tracked through the delegated `data-track-*` attributes, like the rest of the
  * landing page, with a different `label` per state.
@@ -77,6 +79,7 @@ export function PrimaryCtaButton({
   location,
   icon,
   className,
+  variant,
   reserveWidth = true,
 }: {
   /** The signed-out label. */
@@ -88,12 +91,14 @@ export function PrimaryCtaButton({
   /** Drawn after the label in both states, e.g. an arrow. */
   icon?: ReactNode;
   className?: string;
+  /** The button's look; the default (filled) when omitted. */
+  variant?: ComponentProps<typeof Button>["variant"];
   reserveWidth?: boolean;
 }) {
   const signedIn = useSignedInHint();
   const cta = primaryCta(signedIn);
   return (
-    <Button asChild className={className}>
+    <Button asChild variant={variant} className={className}>
       <Link
         href={cta.href}
         data-track-event="cta_click"

@@ -108,8 +108,13 @@ export default async function AdminOverviewPage() {
               href={`/admin/workspaces?plan=${p}`}
             />
           ))}
-          <StatTile label="Subscribed" value={formatCount(w.subscribed)} hint="A live paid subscription" />
-          <StatTile label="Granted" value={formatCount(w.granted)} hint="An admin or promo-code plan" href="/admin/plans" />
+          <StatTile label="Subscribed" value={formatCount(w.subscribed)} hint="A live paid subscription" href="/admin/plans" />
+          <StatTile
+            label="Granted"
+            value={formatCount(w.granted)}
+            hint="An admin or promo-code plan"
+            href="/admin/plans?tab=given"
+          />
           <StatTile label="On billing hold" value={formatCount(w.onHold)} hint="View-only now — not counting a grace still running" />
         </Grid>
       </AdminSection>

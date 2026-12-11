@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { GithubIcon } from "@/components/icons/github";
 import { siteConfig } from "@/lib/site";
 import { marketingCta } from "@/lib/marketing";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
 export const metadata = createMetadata({
   title: "About",
@@ -181,11 +182,13 @@ export default function AboutPage() {
 
       {/* CTA */}
       <div className="mt-10 flex flex-wrap justify-center gap-3">
-        <Button asChild className={marketingCta}>
-          <Link href="/sign-up">
-            Start tracking free <ArrowRight />
-          </Link>
-        </Button>
+        <PrimaryCtaButton
+          label="Start tracking free"
+          trackLabel="start_tracking_free"
+          location="about_footer"
+          icon={<ArrowRight />}
+          className={marketingCta}
+        />
         <Button asChild variant="outline" className={marketingCta}>
           <Link href="/features">See features</Link>
         </Button>

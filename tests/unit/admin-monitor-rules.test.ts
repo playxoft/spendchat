@@ -13,6 +13,7 @@ import {
   parseAdminQuery,
   planSourceOf,
   publicAuditDetails,
+  purchaseState,
 } from "@/lib/admin-monitor-rules";
 import { pageRange } from "@/components/admin/admin-ui";
 import { AUDIT_ACTION_LABEL, auditActionLabel } from "@/components/admin/audit-labels";
@@ -176,6 +177,27 @@ describe("planSourceOf", () => {
     expect(planSourceOf("plus", "free", "plus")).toBe("grant");
     // Set by hand with nothing behind it.
     expect(planSourceOf("pro", "free", "free")).toBe("manual");
+  });
+});
+
+describe("purchaseState", () => {
+  const state = (status: string, over: { superseded?: boolean; cancelAtPeriodEnd?: boolean; inTrial?: boolean } = {}) =>
+    purchaseState({ status, superseded: false, cancelAtPeriodEnd: false, inTrial: false, ...over });
+
+  it("void beats everything, then ended, then the live statuses", () => {
+    expect(state("active", { superseded: true, inTrial: true })).toBe("void");
+    expect(state("cancelled", { superseded: true })).toBe("void");
+    for (const status of ["cancelled", "expired", "failed", "something_new"]) expect(state(status), status).toBe("ended");
+    expect(state("pending")).toBe("pending");
+    expect(state("paused")).toBe("paused");
+    expect(state("on_hold", { cancelAtPeriodEnd: true })).toBe("on_hold");
+    expect(state("past_due", { cancelAtPeriodEnd: true })).toBe("failing");
+  });
+
+  it("an active one is cancelling, trialing or plain active — a cancellation said before a trial", () => {
+    expect(state("active", { cancelAtPeriodEnd: true, inTrial: true })).toBe("cancelling");
+    expect(state("active", { inTrial: true })).toBe("trialing");
+    expect(state("active")).toBe("active");
   });
 });
 

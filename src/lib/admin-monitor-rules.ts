@@ -1,4 +1,5 @@
 import type { Acquisition } from "@/lib/attribution";
+import { isFailingStatus, isLiveStatus } from "@/lib/billing-rules";
 import type { PersonalPlan } from "@/lib/plans";
 
 /**
@@ -200,6 +201,54 @@ export function planSourceOf(plan: PersonalPlan, paid: PersonalPlan, granted: Pe
   if (paid === plan) return "subscription";
   if (granted === plan) return "grant";
   return "manual";
+}
+
+/**
+ * Plans → Purchased's status filter. Each is a predicate on the subscription
+ * row (`purchaseFilterSql` in `services/admin-monitor.ts`), so one row can
+ * match two — a trial that won't renew is both trialing and cancelling. `live`
+ * is `LIVE_STATUSES` and not void; `ended` is everything else, void included;
+ * `live` + `ended` = `all`.
+ */
+export const PURCHASE_FILTERS = ["live", "trialing", "cancelling", "failing", "ended", "all"] as const;
+export type PurchaseFilter = (typeof PURCHASE_FILTERS)[number];
+
+/**
+ * A subscription's one-word state on Plans → Purchased, the most pressing
+ * first: void (superseded — it never entitles anything), ended (no longer a
+ * live status), then the live ones — pending (not paid yet), paused, on hold
+ * (every retry failed, B3), failing (`past_due`, the provider is retrying),
+ * cancelling (ends at the period's end), trialing (`inTrialNow`), active.
+ * The list shows a trial or a cancellation the state doesn't name beside it.
+ */
+export type PurchaseState =
+  | "void"
+  | "ended"
+  | "pending"
+  | "paused"
+  | "on_hold"
+  | "failing"
+  | "cancelling"
+  | "trialing"
+  | "active";
+
+export function purchaseState(sub: {
+  status: string;
+  /** `superseded_at` is set. */
+  superseded: boolean;
+  cancelAtPeriodEnd: boolean;
+  /** `inTrialNow` (`services/billing.ts`). */
+  inTrial: boolean;
+}): PurchaseState {
+  if (sub.superseded) return "void";
+  if (!isLiveStatus(sub.status)) return "ended";
+  if (sub.status === "pending") return "pending";
+  if (sub.status === "paused") return "paused";
+  if (sub.status === "on_hold") return "on_hold";
+  if (isFailingStatus(sub.status)) return "failing";
+  if (sub.cancelAtPeriodEnd) return "cancelling";
+  if (sub.inTrial) return "trialing";
+  return "active";
 }
 
 /** The last `n` UTC days ending on `now`'s, oldest first, as `YYYY-MM-DD`. */

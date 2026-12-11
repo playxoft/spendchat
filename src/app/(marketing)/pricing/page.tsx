@@ -15,6 +15,7 @@ import { PERSONAL_PLANS, PLAN_NAMES, lowestPlanWith } from "@/lib/plans";
 import { checkoutCurrencies, checkoutCurrency, currencyChoiceAllowed } from "@/lib/checkout";
 import { STUDENT_DISCOUNT, TRIAL_DAYS, pct } from "@/lib/pricing";
 import { createMetadata, faqJsonLd } from "@/lib/seo";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
 /**
  * The pricing page — Free, Plus and Pro, priced per workspace. Limits come
@@ -181,15 +182,13 @@ export default async function PricingPage() {
               before.
             </p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Button asChild className={marketingCta}>
-                <Link
-                  href="/sign-up"
-                  data-track-event="cta_click"
-                  data-track-params={JSON.stringify({ location: "pricing_bottom_cta", label: "get_started" })}
-                >
-                  Start free <ArrowRight />
-                </Link>
-              </Button>
+              <PrimaryCtaButton
+                label="Start free"
+                trackLabel="get_started"
+                location="pricing_bottom_cta"
+                icon={<ArrowRight />}
+                className={marketingCta}
+              />
               <Button asChild variant="outline" className={marketingCta}>
                 <Link
                   href="/docs#self-hosting"

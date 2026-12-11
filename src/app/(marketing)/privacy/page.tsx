@@ -536,7 +536,11 @@ export default function PrivacyPage() {
             an admin console. Only the people we have named as site admins can open it. It shows
             each account’s name and email address, with counts, dates, plans and statuses — such
             as when the account joined and was last used, how it found us, which plan its
-            workspaces are on, how many workspaces, members, transactions, AI actions and files
+            workspaces are on and, for a plan bought from us, its billing period, its status and
+            dates (a free trial, the next renewal, a scheduled change, a cancellation, a failed
+            renewal), how many of its payments went through, whether one was disputed and our
+            payment provider’s reference for it, any plan given to it for free (by us or with a
+            promo code), how many workspaces, members, transactions, AI actions and files
             it has and how much storage they take, how much feedback it has sent, and whether it
             is suspended. It never shows any amount or
             balance, anything you have written in your records — notes, merchants, file names,

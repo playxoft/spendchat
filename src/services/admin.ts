@@ -119,7 +119,11 @@ const GRANTS_SHOWN = 10;
 /** Grants shown on a workspace's own page (newest first). */
 const WORKSPACE_GRANTS_SHOWN = 50;
 
-function toAdminGrant(g: typeof planGrants.$inferSelect, now: Date): AdminGrant {
+/** A grant as the console shows it (also Plans → Given away, `listGivenPlans` in `services/admin-monitor.ts`). */
+export function toAdminGrant(
+  g: Pick<typeof planGrants.$inferSelect, "id" | "plan" | "source" | "note" | "endsAt" | "revokedAt" | "createdAt">,
+  now: Date,
+): AdminGrant {
   return {
     id: g.id,
     plan: g.plan,

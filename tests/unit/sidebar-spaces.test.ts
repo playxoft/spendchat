@@ -5,6 +5,7 @@ import {
   moveSpace,
   profileOrderAfterReorder,
   profileShortcut,
+  spaceOrderAfterDrag,
   toggleCollapsed,
 } from "@/lib/sidebar-spaces";
 import { SIDEBAR_COLLAPSED_MAX } from "@/lib/validation";
@@ -80,6 +81,29 @@ describe("moveSpace", () => {
     expect(moveSpace(list, "a", -1)).toBeNull();
     expect(moveSpace(list, "c", 1)).toBeNull();
     expect(moveSpace(list, "zz", 1)).toBeNull();
+  });
+});
+
+describe("spaceOrderAfterDrag", () => {
+  const list = [space("a", 0), space("b", 1), space("c", 2), space("d", 3)];
+  const ids = (l: { id: string }[] | null) => l?.map((s) => s.id) ?? null;
+  it("moves the dragged space to where the target stands, down or up", () => {
+    expect(ids(spaceOrderAfterDrag(list, "a", "c"))).toEqual(["b", "c", "a", "d"]);
+    expect(ids(spaceOrderAfterDrag(list, "d", "b"))).toEqual(["a", "d", "b", "c"]);
+    expect(ids(spaceOrderAfterDrag(list, "b", "a"))).toEqual(["b", "a", "c", "d"]);
+    expect(ids(spaceOrderAfterDrag(list, "a", "d"))).toEqual(["b", "c", "d", "a"]);
+  });
+  it("keeps every space exactly once and leaves the input alone", () => {
+    const next = spaceOrderAfterDrag(list, "c", "a");
+    expect(ids(next)?.slice().sort()).toEqual(["a", "b", "c", "d"]);
+    expect(ids(list)).toEqual(["a", "b", "c", "d"]);
+  });
+  it("is null when nothing moves: no target, itself, or an id that isn't listed", () => {
+    expect(spaceOrderAfterDrag(list, "a", null)).toBeNull();
+    expect(spaceOrderAfterDrag(list, "a", undefined)).toBeNull();
+    expect(spaceOrderAfterDrag(list, "b", "b")).toBeNull();
+    expect(spaceOrderAfterDrag(list, "zz", "a")).toBeNull();
+    expect(spaceOrderAfterDrag(list, "a", "zz")).toBeNull();
   });
 });
 

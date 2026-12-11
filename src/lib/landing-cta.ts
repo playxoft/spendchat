@@ -3,7 +3,7 @@
  * that press it.
  *
  * A stranger is offered "Get started" (`/sign-up`); someone this browser says is
- * signed in is offered "Open" (`/app`). "Says" is the session-hint cookie read on
+ * signed in is offered "Open app" (`/app`). "Says" is the session-hint cookie read on
  * the client (`lib/app-redirect.ts`) — the marketing pages are statically
  * rendered, so the server always renders the signed-out state and the label
  * swaps after hydration. It's a hint for the UI only: `/app` does the real check
@@ -45,7 +45,7 @@ export type PrimaryCta = {
 };
 
 /** What every primary CTA says to a signed-in visitor. */
-export const SIGNED_IN_LABEL = "Open";
+export const SIGNED_IN_LABEL = "Open app";
 
 const SIGNED_OUT: PrimaryCta = {
   href: "/sign-up",

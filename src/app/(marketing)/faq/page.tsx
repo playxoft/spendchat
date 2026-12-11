@@ -1,11 +1,10 @@
 import { createMetadata, faqJsonLd } from "@/lib/seo";
-import Link from "next/link";
 import { FaqSection } from "@/components/marketing/faq-section";
-import { Button } from "@/components/ui/button";
 import { JsonLd } from "@/components/json-ld";
 import { faqs } from "@/lib/faq";
 import { marketingCta } from "@/lib/marketing";
 import { siteConfig } from "@/lib/site";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
 export const metadata = createMetadata({
   title: "FAQ",
@@ -42,9 +41,13 @@ export default function FaqPage() {
           </a>
           .
         </p>
-        <Button asChild variant="outline" className={`mt-4 ${marketingCta}`}>
-          <Link href="/sign-up">Just try it — it&apos;s free</Link>
-        </Button>
+        <PrimaryCtaButton
+          label="Just try it — it's free"
+          trackLabel="just_try_it"
+          location="faq_footer"
+          variant="outline"
+          className={`mt-4 ${marketingCta}`}
+        />
       </div>
     </div>
   );

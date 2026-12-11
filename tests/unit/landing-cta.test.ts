@@ -41,7 +41,7 @@ describe("primaryCta", () => {
 
   it("offers the app to a signed-in visitor, under `o`", () => {
     expect(primaryCta(true)).toMatchObject({ href: "/app", label: SIGNED_IN_LABEL, key: "o" });
-    expect(SIGNED_IN_LABEL).toBe("Open");
+    expect(SIGNED_IN_LABEL).toBe("Open app");
   });
 
   it("tells the two states apart in analytics", () => {

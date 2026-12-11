@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   ArrowRight,
   Building2,
@@ -70,6 +69,7 @@ import { createMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
 import { marketingCta } from "@/lib/marketing";
 import { cn } from "@/lib/utils";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
 export const metadata = createMetadata({
   title: "Features",
@@ -351,18 +351,13 @@ export default function FeaturesPage() {
           personal finance — quick to use, easy to trust, and open source.
         </p>
         <div className="mt-8 flex justify-center">
-          <Button asChild className={marketingCta}>
-            <Link
-              href="/sign-up"
-              data-track-event="cta_click"
-              data-track-params={JSON.stringify({
-                location: "features_header",
-                label: "start_tracking_free",
-              })}
-            >
-              Start tracking free <ArrowRight />
-            </Link>
-          </Button>
+          <PrimaryCtaButton
+            label="Start tracking free"
+            trackLabel="start_tracking_free"
+            location="features_header"
+            icon={<ArrowRight />}
+            className={marketingCta}
+          />
         </div>
       </div>
 
@@ -490,18 +485,13 @@ export default function FeaturesPage() {
           It&apos;s all open source.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Button asChild className={marketingCta}>
-            <Link
-              href="/sign-up"
-              data-track-event="cta_click"
-              data-track-params={JSON.stringify({
-                location: "features_footer",
-                label: "get_started",
-              })}
-            >
-              Get started <ArrowRight />
-            </Link>
-          </Button>
+          <PrimaryCtaButton
+            label="Get started"
+            trackLabel="get_started"
+            location="features_footer"
+            icon={<ArrowRight />}
+            className={marketingCta}
+          />
           <Button asChild variant="outline" className={marketingCta}>
             <a
               href={siteConfig.links.github}

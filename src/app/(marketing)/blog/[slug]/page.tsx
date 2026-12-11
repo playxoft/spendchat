@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { JsonLd } from "@/components/json-ld";
 import { getPost, formatPostDate, socialCoverAlt } from "@/lib/blog";
 import { Breadcrumbs } from "@/components/marketing/breadcrumbs";
@@ -11,6 +9,7 @@ import { FaqSection } from "@/components/marketing/faq-section";
 import { absoluteImage, breadcrumbJsonLd, faqJsonLd, ogImage } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
 import { marketingCta } from "@/lib/marketing";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -177,11 +176,13 @@ export default async function BlogPostPage({ params }: Params) {
         <p className="mx-auto mt-2 max-w-sm text-muted-foreground">
           Start on the free plan. It&apos;s private and open source, and set up takes under a minute.
         </p>
-        <Button asChild className={`mt-6 ${marketingCta}`}>
-          <Link href="/sign-up">
-            Get started <ArrowRight />
-          </Link>
-        </Button>
+        <PrimaryCtaButton
+          label="Get started"
+          trackLabel="get_started"
+          location="blog_post_footer"
+          icon={<ArrowRight />}
+          className={`mt-6 ${marketingCta}`}
+        />
       </div>
     </article>
   );

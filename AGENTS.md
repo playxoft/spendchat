@@ -191,7 +191,12 @@ Authentication, secrets via Doppler.
   disposable domains in `lib/disposable-email.ts`, trials used per inbox), plus counts, dates,
   plans and statuses; **no money** (no amounts, balances, budget or invoice totals, prices),
   nothing anyone records (notes, titles, file names, chats) and no workspace/space/profile names —
-  except what people *send to us*: feedback, appeals and contact messages. Search takes an id or a
+  except what people *send to us*: feedback, appeals and contact messages. **Plans** (`/admin/plans`)
+  lists every purchase (`listPurchases`: buyer, workspace id, plan, period, one status label from
+  `purchaseState`, dates, succeeded-payment count, a dispute flag, the provider subscription id) and
+  every plan given away (`listGivenPlans`) — never an amount, currency, tax, refund, invoice link or
+  customer/product id; `tests/integration/admin-purchases.test.ts` walks every row for money keys.
+  Search takes an id or a
   partial email/name; anything containing `@` goes through a server action
   (`actions/admin-search.ts`), so an address never sits in a URL. **Telegram stays masked** (see the alerts bullet). **Bans** (`services/admin-bans.ts`) are two locks: `users.banned_at`
   — `resolveUser` refuses it on every session path with 403 `account_suspended` (web → `/suspended`,
