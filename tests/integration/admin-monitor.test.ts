@@ -1,4 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import type * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { eq } from "drizzle-orm";
 import {
   adminAuditLog,
@@ -35,7 +37,15 @@ import AdminWorkspacesPage from "@/app/admin/workspaces/page";
 import AdminPlansPage from "@/app/admin/plans/page";
 import LegacyAdminPage from "@/app/app/admin/page";
 import AdminWorkspacePage from "@/app/admin/workspaces/[id]/page";
+import AdminUserRedirect from "@/app/admin/users/[id]/page";
+import AdminContactRedirect from "@/app/admin/contact/[id]/page";
+import AdminAppealRedirect from "@/app/admin/appeals/[id]/page";
 import AdminFeedbackPage from "@/app/admin/feedback/page";
+import { AdminDetailPanel } from "@/components/admin/detail-panel";
+import { DetailNotFound } from "@/components/admin/details/parts";
+import { FeedbackDetail } from "@/components/admin/details/feedback-detail";
+import { UserDetail } from "@/components/admin/details/user-detail";
+import { WorkspaceDetail } from "@/components/admin/details/workspace-detail";
 import { FeedbackList } from "@/components/admin/feedback-list";
 import * as admin from "@/services/admin";
 import { firstProfileId, insertTxn, registerUser, workspaceIdOf } from "./helpers/seed";
@@ -576,12 +586,22 @@ describe("search — an address never sits in a URL", () => {
       return "no redirect";
     };
     signInAs("boss");
+    // What an id search found opens in the side panel: the account, or the workspace.
     expect(await go({ path: "/admin/users", q: ZED_EMAIL, filter: "active", sort: "lastSeen" })).toBe(
-      `/admin/users?q=${zed.id}&filter=active&sort=lastSeen`,
+      `/admin/users?q=${zed.id}&filter=active&sort=lastSeen&view=user:${zed.id}`,
     );
-    expect(await go({ path: "/admin/workspaces", q: ZED_EMAIL, plan: "free" })).toBe(`/admin/workspaces?q=${zed.id}&plan=free`);
+    expect(await go({ path: "/admin/workspaces", q: ZED_EMAIL, plan: "free" })).toBe(
+      `/admin/workspaces?q=${zed.id}&plan=free&view=user:${zed.id}`,
+    );
+    expect(await go({ path: "/admin/workspaces", q: zed.W.toUpperCase() })).toBe(
+      `/admin/workspaces?q=${zed.W}&view=workspace:${zed.W}`,
+    );
+    // An id that's neither an account nor a workspace: the list's own no-rows answer, no panel.
+    expect(await go({ path: "/admin/users", q: "0195f3a2-0000-7000-8000-00000000abcd" })).toBe(
+      "/admin/users?q=0195f3a2-0000-7000-8000-00000000abcd",
+    );
     // Plans' form carries `tab=give`, so every search — an empty one too — lands back on Give a plan.
-    expect(await go({ path: "/admin/plans", q: zed.W, tab: "give" })).toBe(`/admin/plans?q=${zed.W}&tab=give`);
+    expect(await go({ path: "/admin/plans", q: zed.W, tab: "give" })).toBe(`/admin/plans?q=${zed.W}&tab=give&view=workspace:${zed.W}`);
     expect(await go({ path: "/admin/plans", q: "nobody@example.com", tab: "give" })).toBe("/admin/plans?nomatch=1&tab=give");
     expect(await go({ path: "/admin/plans", q: "", tab: "give" })).toBe("/admin/plans?tab=give");
     expect(await go({ path: "/admin/users", q: "" })).toBe("/admin/users");
@@ -595,14 +615,16 @@ describe("search — an address never sits in a URL", () => {
       await go({ path: "/admin/users", q: "nobody@privatemail.test" }),
     ];
     expect(addressHrefs).toEqual([
-      `/admin/users?q=${zed.id}`,
-      `/admin/workspaces?q=${zed.id}`,
+      `/admin/users?q=${zed.id}&view=user:${zed.id}`,
+      `/admin/workspaces?q=${zed.id}&view=user:${zed.id}`,
       "/admin/users?q=nn&filter=active",
       "/admin/users?nomatch=1",
     ]);
     for (const href of addressHrefs) expect(href).not.toContain("@");
     // A param that isn't a plain word (it could be an address) is dropped; an unknown path falls back.
-    expect(await go({ path: "https://evil.test/", q: zed.id, sort: "x@y.z" })).toBe(`/admin/users?q=${zed.id}`);
+    expect(await go({ path: "https://evil.test/", q: zed.id, sort: "x@y.z" })).toBe(
+      `/admin/users?q=${zed.id}&view=user:${zed.id}`,
+    );
 
     signInAs("eve");
     expect(await go({ path: "/admin/users", q: ZED_EMAIL })).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
@@ -620,11 +642,15 @@ describe("search — an address never sits in a URL", () => {
       }
       return "rendered";
     };
-    expect(await visit(AdminUsersPage, { q: ZED_EMAIL, sort: "lastSeen" })).toBe(`/admin/users?q=${zed.id}&sort=lastSeen`);
-    expect(await visit(AdminWorkspacesPage, { q: ZED_EMAIL, plan: "free" })).toBe(`/admin/workspaces?q=${zed.id}&plan=free`);
+    expect(await visit(AdminUsersPage, { q: ZED_EMAIL, sort: "lastSeen" })).toBe(
+      `/admin/users?q=${zed.id}&sort=lastSeen&view=user:${zed.id}`,
+    );
+    expect(await visit(AdminWorkspacesPage, { q: ZED_EMAIL, plan: "free" })).toBe(
+      `/admin/workspaces?q=${zed.id}&plan=free&view=user:${zed.id}`,
+    );
     expect(await visit(AdminPlansPage, { q: "nobody@example.com" })).toBe("/admin/plans?nomatch=1&tab=give");
-    expect(await visit(AdminPlansPage, { q: "@privatemail.test" })).toBe(`/admin/plans?q=${zed.id}&tab=give`);
-    expect(await visit(AdminUsersPage, { q: `<${ZED_EMAIL}>` })).toBe(`/admin/users?q=${zed.id}`);
+    expect(await visit(AdminPlansPage, { q: "@privatemail.test" })).toBe(`/admin/plans?q=${zed.id}&tab=give&view=user:${zed.id}`);
+    expect(await visit(AdminUsersPage, { q: `<${ZED_EMAIL}>` })).toBe(`/admin/users?q=${zed.id}&view=user:${zed.id}`);
     // The old Accounts tab is Plans → Give a plan now, with a search or without.
     expect(await visit(LegacyAdminPage, { q: ZED_EMAIL })).toBe(`/admin/plans?q=${zed.id}&tab=give`);
     expect(await visit(LegacyAdminPage, { q: "zebulon.quixotic@privatemail" })).toBe(`/admin/plans?q=${zed.id}&tab=give`);
@@ -655,17 +681,71 @@ describe("console pages", () => {
     }
   };
 
-  it("a workspace id the page can't find is a 404 — never an error from the grants read", async () => {
+  it("a workspace id the panel can't find says so — never an error from the grants read", async () => {
     const zed = await seedZed();
     signInAs("boss");
-    const open = (id: string) => visit(() => AdminWorkspacePage({ params: Promise.resolve({ id }) }));
+    const open = (id: string) => visit(() => WorkspaceDetail({ admin: BOSS, id }));
     // Uuid-shaped but not RFC 9562 (zod's `uuid()` refuses its variant), unknown, nil, and not an id at all.
     for (const id of ["11111111-1111-1111-1111-111111111111", "0195f3a2-0000-7000-8000-00000000abcd", "00000000-0000-0000-0000-000000000000", "not-an-id"]) {
-      expect(await open(id), id).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
+      expect(findElement(await open(id), DetailNotFound), id).not.toBeNull();
     }
-    expect(typeof (await open(zed.W.toUpperCase()))).toBe("object");
+    const found = await open(zed.W.toUpperCase());
+    expect(typeof found).toBe("object");
+    expect(findElement(found, DetailNotFound)).toBeNull();
     expect(await codeOf(admin.listWorkspaceGrants(BOSS, "00000000-0000-0000-0000-00000000000g"))).toBe("not_found");
     expect(await admin.listWorkspaceGrants(BOSS, "11111111-1111-1111-1111-111111111111")).toEqual([]);
+    setSession(null);
+  });
+
+  it("the old detail URLs open the list with the item in the side panel — 404 for a non-id or a non-admin", async () => {
+    const zed = await seedZed();
+    const [fb] = await db().select({ id: feedback.id }).from(feedback).where(eq(feedback.userId, zed.id));
+    const go = (run: () => Promise<unknown>) =>
+      visit(async () => {
+        await run();
+        return "rendered";
+      }).then((r) => (typeof r === "string" && r.startsWith("NEXT_REDIRECT;") ? r.split(";")[2] : r));
+    const params = (id: string) => ({ params: Promise.resolve({ id }) });
+    signInAs("boss");
+    expect(await go(() => AdminUserRedirect(params(zed.id.toUpperCase())))).toBe(`/admin/users?view=user:${zed.id}`);
+    expect(await go(() => AdminWorkspacePage(params(zed.W)))).toBe(`/admin/workspaces?view=workspace:${zed.W}`);
+    expect(await go(() => AdminContactRedirect(params(zed.id)))).toBe(`/admin/contact?view=contact:${zed.id}`);
+    expect(await go(() => AdminAppealRedirect(params(zed.id)))).toBe(`/admin/appeals?view=appeal:${zed.id}`);
+    expect(await go(() => AdminFeedbackPage({ searchParams: Promise.resolve({ id: fb!.id }) }))).toBe(
+      `/admin/feedback?view=feedback:${fb!.id}`,
+    );
+    // A malformed feedback id lands on the inbox, not in the URL.
+    expect(await go(() => AdminFeedbackPage({ searchParams: Promise.resolve({ id: "nope" }) }))).toBe("/admin/feedback");
+    for (const page of [AdminUserRedirect, AdminWorkspacePage, AdminContactRedirect, AdminAppealRedirect]) {
+      expect(await go(() => page(params("not-an-id")))).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
+    }
+    signInAs("eve");
+    expect(await go(() => AdminUserRedirect(params(zed.id)))).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
+    expect(await go(() => AdminFeedbackPage({ searchParams: Promise.resolve({ id: fb!.id }) }))).toBe(
+      "NEXT_HTTP_ERROR_FALLBACK;404",
+    );
+    setSession(null);
+  });
+
+  it("every list page renders the side panel for its ?view=, and none without one", async () => {
+    const zed = await seedZed();
+    signInAs("boss");
+    const panelOf = async (tree: unknown) => {
+      const el = findElement(tree, AdminDetailPanel);
+      return el ? (el.props as { view: unknown }).view : "no panel";
+    };
+    const view = `user:${zed.id}`;
+    const sp = (extra: Record<string, string> = {}) => ({ searchParams: Promise.resolve({ view, ...extra }) });
+    expect(await panelOf(await AdminUsersPage(sp()))).toBe(view);
+    expect(await panelOf(await AdminWorkspacesPage(sp()))).toBe(view);
+    expect(await panelOf(await AdminPlansPage(sp({ tab: "given" })))).toBe(view);
+    expect(await panelOf(await AdminFeedbackPage(sp({ user: zed.id })))).toBe(view);
+    // The panel itself: nothing for no view or a bad one, the account for a good one.
+    expect(AdminDetailPanel({ admin: BOSS, view: undefined })).toBeNull();
+    expect(AdminDetailPanel({ admin: BOSS, view: `user:${zed.id}@x` })).toBeNull();
+    expect(AdminDetailPanel({ admin: BOSS, view })).not.toBeNull();
+    const body = await UserDetail({ admin: BOSS, id: zed.id });
+    expect(findElement(body, DetailNotFound)).toBeNull();
     setSession(null);
   });
 
@@ -798,5 +878,22 @@ describe("privacy", () => {
     }
     // The acting admin's email on the audit trail.
     expect(JSON.stringify(results[4])).toContain(BOSS.email);
+
+    // The side panels, rendered as the admin sees them: the same rule, and every link stays in the panel.
+    const [fb] = await db().select({ id: feedback.id }).from(feedback).where(eq(feedback.userId, zed.id));
+    for (const [name, body] of [
+      ["account", await UserDetail({ admin: BOSS, id: zed.id })],
+      ["workspace", await WorkspaceDetail({ admin: BOSS, id: zed.W })],
+      ["feedback", await FeedbackDetail({ admin: BOSS, id: fb!.id })],
+    ] as const) {
+      const html = renderToStaticMarkup(body as React.ReactElement);
+      expect(html, name).toContain(ZED_EMAIL);
+      expect(html, name).toContain("view=");
+      expect(html, name).not.toMatch(/href="\/admin\/(users|workspaces|contact|appeals)\//);
+      // The feedback panel shows what they sent, as typed; nothing else does.
+      for (const word of forbidden.filter((w) => name !== "feedback" || w !== ZED_FEEDBACK)) {
+        expect(html, `the ${name} panel leaks ${word}`).not.toContain(word);
+      }
+    }
   });
 });

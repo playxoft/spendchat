@@ -2,16 +2,11 @@
 
 import { useState } from "react";
 import { Check, ChevronDown, Eraser, Hash, Plus } from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { TAGS_PER_TRANSACTION_MAX } from "@/lib/validation";
+import { TAG_NAME_MAX, TAGS_PER_TRANSACTION_MAX } from "@/lib/validation";
+import { searchByName } from "@/lib/picker-search";
 import type { TxnTagDTO } from "@/lib/tags";
 import { cn } from "@/lib/utils";
 import { FittedTagList } from "./fitted-tag-list";
@@ -19,21 +14,25 @@ import { TagChip } from "./tag-chip";
 import { TagFormDialog } from "./tag-form-dialog";
 import { useCreatedTags } from "./use-created-tags";
 import { LimitTooltip, LockGlyph, useAddLock } from "../limit-lock";
+import { PickerSearchInput, usePickerSearch } from "../picker-search";
 
 /**
  * Pick several tags from the workspace's list — the transactions page's filter,
  * the edit dialog's tag field, the composer's "#" and the AI review rows' tag
  * field are the same control with different triggers.
  *
- * A `DropdownMenu` rather than a `Popover`, for the reason the vault's picker
- * already documents: it dismisses on any outside click, including while nested
- * inside a modal dialog, which is exactly where the edit-dialog copy lives.
+ * It opens with a search box (`usePickerSearch`): type to filter, ↓/↑ to move,
+ * Enter or Tab to tick or untick the highlighted tag. The list stays open and
+ * the box clears after a pick, so the next name can be typed straight away;
+ * with `canCreate`, a name that matches nothing offers "Create" as the last
+ * row, so Enter on a new name makes it.
  *
- * No search box inside the list, deliberately. The fast way to reach a tag by
- * name is the composer's "#" picker, which is type-ahead by construction; this
- * one is a browse-and-tick list capped at `TAGS_PER_WORKSPACE_MAX`, and it
- * matches the vault picker beside it. A filter box here is a small addition if
- * workspaces turn out to live near the ceiling.
+ * A modal popover with outside-click dismissal — what the `DropdownMenu` it
+ * replaced gave for free. It used to be a menu so it would close on any
+ * outside click even nested in the edit dialog; a menu also steals focus to
+ * its rows on hover and runs its own type-ahead, which a search box can't
+ * live with. Modal for the dialog's sake: a non-modal popover sits outside the
+ * dialog's scroll lock, and its list wouldn't scroll with a wheel.
  */
 export function TagSelect({
   tags,
@@ -91,6 +90,15 @@ export function TagSelect({
   onOpenChange?: (v: boolean) => void;
 }) {
   const [creating, setCreating] = useState(false);
+  // The name typed into the search box when "Create" was picked from it.
+  const [createName, setCreateName] = useState("");
+  // Controlled when the caller passes `open` (the composer's "+N" opens it).
+  const [ownOpen, setOwnOpen] = useState(false);
+  const isOpen = open ?? ownOpen;
+  function setOpen(next: boolean) {
+    if (open === undefined) setOwnOpen(next);
+    onOpenChange?.(next);
+  }
   // Tags created from this control, until the server list carries them.
   const created = useCreatedTags(tags);
   const all = created.known;
@@ -108,10 +116,45 @@ export function TagSelect({
     else if (!atMax) onChange([...value, id]);
   }
 
+  const search = usePickerSearch({ open: isOpen });
+  // Taken apart up front: `bindList` goes to `ref`, and reading the rest off
+  // the same object after that would count as reading a ref during render.
+  const { bindList, listId, onOpenAutoFocus, query, setQuery, nav } = search;
+  const typed = query.trim();
+  const results = searchByName(all, query);
+  // "Create" only for a name nothing has yet — compared the way the database's
+  // `lower(name)` unique index does, or the form would promise a clash.
+  const creatable =
+    canCreate &&
+    !atMax &&
+    typed.length > 0 &&
+    !all.some((t) => t.name.toLowerCase() === typed.toLowerCase());
+  const optionCount = results.length + (creatable ? 1 : 0);
+
+  function openCreate(name: string) {
+    setCreateName(name.slice(0, TAG_NAME_MAX));
+    setOpen(false);
+    setCreating(true);
+  }
+
+  function pick(i: number) {
+    if (i === results.length) {
+      openCreate(typed);
+      return;
+    }
+    const tag = results[i];
+    if (!tag || (!value.includes(tag.id) && atMax)) return;
+    toggle(tag.id);
+    // A search was for this tag; clear it so the next name starts fresh. A
+    // pick made by arrowing through the whole list keeps its place instead.
+    if (query) setQuery("");
+  }
+  const { active, onKeyDown, optionProps } = nav(optionCount, pick);
+
   return (
     <>
-      <DropdownMenu open={open} onOpenChange={onOpenChange}>
-        <DropdownMenuTrigger asChild>
+      <Popover open={isOpen} onOpenChange={setOpen} modal>
+        <PopoverTrigger asChild>
           {compact ? (
             <Button
               type="button"
@@ -192,122 +235,165 @@ export function TagSelect({
             <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground" />
           </Button>
           )}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align={align} className="min-w-64">
-          {all.length === 0 ? (
-            <p className="px-2 py-2 text-sm text-muted-foreground">
-              {canCreate ? "No tags yet — create the first one." : "No tags in this workspace yet."}
-            </p>
-          ) : (
-            <div className="max-h-56 overflow-y-auto">
-              {all.map((tag) => {
-                const active = value.includes(tag.id);
-                return (
-                  <DropdownMenuItem
-                    key={tag.id}
-                    // A checkable row, not a command: without the role and
-                    // `aria-checked` a screen reader reads "Travel, menu item"
-                    // whether or not it is applied — and in the filter there is
-                    // no other way to know what is selected.
-                    role="menuitemcheckbox"
-                    aria-checked={active}
-                    aria-disabled={!active && atMax}
-                    // Keep the menu open while multi-selecting.
-                    onSelect={(e) => {
-                      e.preventDefault();
-                      toggle(tag.id);
-                    }}
-                    // An unticked row is dead while the cap is reached — say so
-                    // by graying it, rather than letting the click do nothing.
-                    className={cn("gap-2 py-1.5", !active && atMax && "opacity-50")}
+        </PopoverTrigger>
+        <PopoverContent
+          align={align}
+          closeOnOutsideClick
+          onOpenAutoFocus={onOpenAutoFocus}
+          className="min-w-64 gap-0 overflow-hidden p-0"
+        >
+          <PickerSearchInput
+            search={search}
+            active={active}
+            onKeyDown={onKeyDown}
+            placeholder={canCreate ? "Search or create a tag…" : "Search tags…"}
+            label={canCreate ? "Search or create a tag" : "Search tags"}
+          />
+          <div
+            ref={bindList}
+            id={listId}
+            role="listbox"
+            aria-multiselectable
+            aria-label="Tags"
+            className="max-h-56 overflow-y-auto p-1"
+          >
+            {all.length === 0 && !creatable ? (
+              <p className="px-2 py-2 text-sm text-muted-foreground">
+                {canCreate
+                  ? "No tags yet — type a name to create the first one."
+                  : "No tags in this workspace yet."}
+              </p>
+            ) : results.length === 0 && !creatable ? (
+              <p className="px-2 py-2 text-sm text-muted-foreground">
+                No tag matches “{typed}”
+              </p>
+            ) : null}
+            {results.map((tag, i) => {
+              const checked = value.includes(tag.id);
+              const dead = !checked && atMax;
+              return (
+                <button
+                  key={tag.id}
+                  type="button"
+                  role="option"
+                  {...optionProps(i)}
+                  // A checkable row: in the filter there is no other way to
+                  // know what is selected.
+                  aria-selected={checked}
+                  aria-disabled={dead || undefined}
+                  onClick={() => pick(i)}
+                  // An unticked row is dead while the cap is reached — say so
+                  // by graying it, rather than letting the click do nothing.
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none",
+                    i === active && "bg-accent text-accent-foreground",
+                    dead && "opacity-50",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex size-4 shrink-0 items-center justify-center rounded border",
+                      checked && "border-transparent",
+                    )}
+                    style={checked ? { backgroundColor: tag.color } : undefined}
                   >
-                    <span
-                      className={cn(
-                        "flex size-4 shrink-0 items-center justify-center rounded border",
-                        active && "border-transparent",
-                      )}
-                      style={active ? { backgroundColor: tag.color } : undefined}
-                    >
-                      {active ? <Check className="size-3 text-white" aria-hidden /> : null}
-                    </span>
-                    <TagChip tag={tag} className="text-xs" />
-                  </DropdownMenuItem>
-                );
-              })}
-            </div>
-          )}
+                    {checked ? <Check className="size-3 text-white" aria-hidden /> : null}
+                  </span>
+                  <TagChip tag={tag} className="text-xs" />
+                </button>
+              );
+            })}
+            {creatable ? (
+              <button
+                type="button"
+                role="option"
+                {...optionProps(results.length)}
+                aria-selected={false}
+                onClick={() => pick(results.length)}
+                className={cn(
+                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none",
+                  results.length === active && "bg-accent text-accent-foreground",
+                )}
+              >
+                <Plus className="size-4 shrink-0" aria-hidden />
+                <span className="min-w-0 truncate">
+                  Create “{typed.slice(0, TAG_NAME_MAX)}”
+                </span>
+                {tagLock ? <LockGlyph className="ml-auto" /> : null}
+              </button>
+            ) : null}
+          </div>
 
           {atMax ? (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground">
+            <p className="px-3 py-1.5 text-xs text-muted-foreground">
               {max} tags is the limit — untick one to pick another.
             </p>
           ) : null}
 
-          <DropdownMenuSeparator />
           {/* Clearing is always on screen and disabled while there's nothing
               to clear. It used to appear only once a tag was ticked, so the
-              menu's footer grew a row under the pointer mid-selection, and the
-              way to clear wasn't there to find before you needed it. Clearing
-              keeps the menu open, like ticking does: the list is the
-              confirmation that it worked. */}
-          {canCreate ? (
-            <div className="flex items-center gap-1">
-              {/* Disabled at the cap, rather than opening a form whose result
-                  can't be applied: it used to create the tag, close, and
-                  silently not attach it — the work looked lost. */}
-              <LimitTooltip lock={atMax ? null : tagLock} side="left">
-                <DropdownMenuItem
-                  disabled={atMax}
-                  onSelect={() => setCreating(true)}
-                  className="flex-1 py-1.5"
-                >
-                  <Plus className="size-4" /> Create new tag
-                  {tagLock && !atMax && <LockGlyph className="ml-auto" />}
-                </DropdownMenuItem>
-              </LimitTooltip>
-              <Tooltip>
-                {/* The trigger is a wrapper, not the item: a disabled menu item
-                    takes no pointer events, and the tooltip is how anyone
-                    finds out what an unlabelled eraser does. */}
-                <TooltipTrigger asChild>
-                  <span className="shrink-0">
-                    <DropdownMenuItem
-                      disabled={value.length === 0}
-                      onSelect={(e) => {
-                        e.preventDefault();
-                        onChange([]);
-                      }}
-                      aria-label="Clear all tags"
-                      className="size-8 justify-center p-0"
-                    >
-                      <Eraser className="size-4" />
-                    </DropdownMenuItem>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="top">
-                  {value.length === 0 ? "No tags to clear" : "Clear all tags"}
-                </TooltipContent>
-              </Tooltip>
-            </div>
-          ) : (
-            <DropdownMenuItem
-              disabled={value.length === 0}
-              onSelect={(e) => {
-                e.preventDefault();
-                onChange([]);
-              }}
-              className="py-1.5"
-            >
-              Clear selection
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+              footer grew a row under the pointer mid-selection, and the way to
+              clear wasn't there to find before you needed it. Clearing keeps
+              the list open, like ticking does: the list is the confirmation
+              that it worked. */}
+          <div className="border-t p-1">
+            {canCreate ? (
+              <div className="flex items-center gap-1">
+                {/* Disabled at the cap, rather than opening a form whose result
+                    can't be applied: it used to create the tag, close, and
+                    silently not attach it — the work looked lost. */}
+                <LimitTooltip lock={atMax ? null : tagLock} side="left">
+                  <button
+                    type="button"
+                    disabled={atMax}
+                    onClick={() => openCreate(typed)}
+                    className="flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                  >
+                    <Plus className="size-4" /> Create new tag
+                    {tagLock && !atMax && <LockGlyph className="ml-auto" />}
+                  </button>
+                </LimitTooltip>
+                <Tooltip>
+                  {/* The trigger is a wrapper, not the button: a disabled
+                      button takes no pointer events, and the tooltip is how
+                      anyone finds out what an unlabelled eraser does. */}
+                  <TooltipTrigger asChild>
+                    <span className="shrink-0">
+                      <button
+                        type="button"
+                        disabled={value.length === 0}
+                        onClick={() => onChange([])}
+                        aria-label="Clear all tags"
+                        className="flex size-8 items-center justify-center rounded-md outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                      >
+                        <Eraser className="size-4" />
+                      </button>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    {value.length === 0 ? "No tags to clear" : "Clear all tags"}
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={value.length === 0}
+                onClick={() => onChange([])}
+                className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-50"
+              >
+                Clear selection
+              </button>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
 
       {canCreate ? (
         <TagFormDialog
           open={creating}
           onOpenChange={setCreating}
+          initialName={createName}
           onSaved={(tag) => {
             created.add(tag);
             onCreated?.(tag);

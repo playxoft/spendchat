@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { AppEntryLink } from "@/components/app-entry-link";
+import { enterApp } from "@/lib/app-entry";
 import { ChevronDown, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -195,7 +197,7 @@ export function SiteNav({
       trackEvent("cta_click", { location: "nav_shortcut", label: cta.trackLabel, key });
       // `/sign-up` already redirects a signed-in visitor to `/app`, so this only
       // skips a round-trip through a page they'd never see.
-      router.push(cta.href);
+      enterApp(cta.href, router);
     },
     [router, cta],
   );
@@ -298,7 +300,7 @@ export function SiteNav({
           {/* The bar's one action — see the header comment on why "Sign in" no
               longer sits beside it, and on the label it wears. */}
           <Button asChild className="h-10 gap-2 rounded-full px-4 sm:px-5">
-            <Link
+            <AppEntryLink
               href={cta.href}
               aria-keyshortcuts={CTA_SHORTCUTS}
               onClick={() =>
@@ -310,7 +312,7 @@ export function SiteNav({
                 signedOut={<CtaLabel cta={primaryCta(false)} />}
                 signedInContent={<CtaLabel cta={primaryCta(true)} />}
               />
-            </Link>
+            </AppEntryLink>
           </Button>
 
           {/* Mobile / tablet menu */}
@@ -409,14 +411,14 @@ export function SiteNav({
                     width — there's nothing on screen yet to push about. */}
                 <SheetClose asChild>
                   <Button asChild className="h-11 rounded-full">
-                    <Link
+                    <AppEntryLink
                       href={cta.href}
                       onClick={() =>
                         trackEvent("cta_click", { location: "nav_mobile", label: cta.trackLabel })
                       }
                     >
                       {signedIn ? cta.label : "Get started free"}
-                    </Link>
+                    </AppEntryLink>
                   </Button>
                 </SheetClose>
               </div>

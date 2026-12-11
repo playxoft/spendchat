@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import Link from "next/link";
+import { AppEntryLink } from "@/components/app-entry-link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, Home, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -91,16 +91,16 @@ export function NotFoundExperience() {
           Go back
         </Button>
         <Button asChild size="lg" className="h-10 px-5">
-          <Link href="/">
+          <AppEntryLink href="/">
             <Home />
             Back to home
-          </Link>
+          </AppEntryLink>
         </Button>
         <Button asChild variant="outline" size="lg" className="h-10 px-5">
-          <Link href="/app">
+          <AppEntryLink href="/app">
             <MessageSquare />
             Open the tracker
-          </Link>
+          </AppEntryLink>
         </Button>
       </div>
     </div>

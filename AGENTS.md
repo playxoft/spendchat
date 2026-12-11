@@ -183,7 +183,11 @@ Authentication, secrets via Doppler.
   which trips B3) — card-free is what promo codes are for. **B1:** a given plan doesn't cost the
   first paid plan its trial (`trialBasisPlan`).
 - **The site admin console (`/admin`) shows people, never their money.** Top-level route with its
-  own layout (`requireAdminPage` — 404 for anyone else); the old `/app/admin` redirects. Reads live
+  own layout (`requireAdminPage` — 404 for anyone else); the old `/app/admin` redirects. An item
+  (account, workspace, appeal, contact message, feedback) never gets a page of its own: it opens in
+  a non-modal side panel over the list, `?view=<kind>:<id>` on whatever console page is open
+  (`lib/admin-view.ts`, `components/admin/detail-panel.tsx`; links via `AdminViewLink` /
+  `ClickableRow`), and the old detail URLs redirect there. Reads live
   in `services/admin-monitor.ts`, whose doc comment is the **privacy contract** — keep it when you
   add a field (the repo is public, and the Privacy Policy describes exactly this view): site admins
   see an account's **real email and name** (the owner's decision 2026-12-01, for support and to
@@ -199,6 +203,11 @@ Authentication, secrets via Doppler.
   `where` condition only, never selected); `tests/integration/admin-purchases.test.ts` walks every
   row and the rendered tables for money. The overview tiles and the Plans tiles count with the same
   predicates as the lists they link to (`payingSubscription()`, grant rows) — keep them in step.
+  **Tab badges** (`lib/admin-attention.ts`, `services/admin-attention.ts`): Feedback/Contact/Appeals
+  count what's still waiting (`new`/`new`/`open`); Users/Workspaces/Plans count rows created since
+  this browser last opened the tab (stamps in `localStorage`, sent as action arguments — not a
+  cookie, which would re-render the page on every poll). The numbers come from
+  `services/attention-counts.ts`, which the Telegram alerts read too, so the two agree.
   Search takes an id or a
   partial email/name; anything containing `@` goes through a server action
   (`actions/admin-search.ts`), so an address never sits in a URL. **Telegram stays masked** (see the alerts bullet). **Bans** (`services/admin-bans.ts`) are two locks: `users.banned_at`
@@ -247,7 +256,8 @@ Authentication, secrets via Doppler.
   follows the same rule. The policy's "kept at most 12 months" is the chat's auto-delete timer,
   set by the owner — an operational duty, not code. Every notify* runs after the response and never throws. Signup fires on
   the welcome-email claim, payment/trial only for webhook events actually applied (after commit),
-  every `logger.error` alerts (warns only on an allowlist or `alert: true`), deduped per
+  feedback/contact/appeal alerts carry the waiting count and a signup alert today's signups
+  (`services/attention-counts.ts`, the admin tabs' numbers), every `logger.error` alerts (warns only on an allowlist or `alert: true`), deduped per
   `error:<event>` (plus method + scrubbed route for `api.error`/`request.error`) for 15 minutes
   through `ops_alert_log`; past 10 contact messages an hour, one hourly summary replaces them.
 - **Split groups live outside workspaces.** ("Split bills" in the UI — nav, titles, copy;
@@ -421,6 +431,12 @@ Authentication, secrets via Doppler.
   makes code-mixed speech work. Whisper-style hosts take a single language code,
   so the same list degrades to a vocabulary hint there; don't add a `language`
   parameter to that adapter, since pinning one language transliterates the rest.
+  **The mic header is app-wide:** `Permissions-Policy: microphone=(self)` on `/app` and
+  everything under it, `microphone=()` everywhere else (`next.config.ts`). A policy belongs to
+  the *document*, so a client navigation keeps the first page's — which is why every way into
+  the app from outside it is a full page load (`AppEntryLink` / `enterApp`, `lib/app-entry.ts`;
+  never `<Link>` or `router.push` to `/app…` from marketing, auth or admin), and
+  `MicPolicyReload` in the app layout reloads once if a closed policy still got in.
 - **SpendChat AI** (`/app/ask`, `c`; "Ask" in code — routes, tables, actions and
   file names keep that name, only the text people see says SpendChat AI) answers
   questions about the workspace's money. The

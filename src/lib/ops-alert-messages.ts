@@ -72,6 +72,16 @@ function yesNo(value: boolean): string {
   return value ? "yes" : "no";
 }
 
+/**
+ * The running count an alert carries — the same number as the admin console's
+ * tab badge (`services/attention-counts.ts`), e.g. "3 new feedback". Null (the
+ * count couldn't be read) drops the line rather than guessing.
+ */
+function tally(n: number | null | undefined, noun: string): string | null {
+  if (n === null || n === undefined || !Number.isFinite(n) || n < 0) return null;
+  return `${n} ${noun}`;
+}
+
 /** "IN" → "India"; an unknown or missing code → "unknown". */
 export function countryName(code: string | null | undefined): string {
   const c = code?.trim().toUpperCase();
@@ -182,6 +192,8 @@ export type SignupAlertInput = Base & {
   device: string | null;
   /** ISO country code (the one they confirmed at onboarding). */
   country: string | null;
+  /** Accounts created today (UTC), this one included; null drops the line. */
+  today?: number | null;
 };
 
 export function signupAlert(i: SignupAlertInput): string {
@@ -198,6 +210,7 @@ export function signupAlert(i: SignupAlertInput): string {
     ["Campaign", tags.length > 0 ? tags.join(" / ") : null],
     ["Ref", a?.ref ?? null],
     ["First page", a?.landing ?? "—"],
+    ["Today", tally(i.today, i.today === 1 ? "signup (UTC)" : "signups (UTC)")],
     ["Open", link(i.origin, `/admin/users/${enc(i.userId)}`), 400],
   ]);
 }
@@ -284,6 +297,8 @@ export type FeedbackAlertInput = Base & {
   appVersion: string | null;
   senderEmail: string | null;
   senderUserId: string;
+  /** Feedback still `new`, this one included — the Feedback tab's badge. */
+  waiting?: number | null;
 };
 
 /**
@@ -301,6 +316,7 @@ export function feedbackAlert(i: FeedbackAlertInput): string {
     ["App version", i.appVersion ?? "—"],
     ["From", maskEmail(i.senderEmail)],
     ["User ID", i.senderUserId],
+    ["Waiting", tally(i.waiting, "new feedback")],
     ["Open", link(i.origin, `/admin/feedback?id=${enc(i.id)}`), 400],
   ]);
 }
@@ -328,6 +344,8 @@ export type ContactAlertMessageInput = Base & {
   subject: string;
   senderEmail: string;
   signedIn: boolean;
+  /** Contact messages still `new`, this one included — the Contact tab's badge. */
+  waiting?: number | null;
 };
 
 /** The name, company and message body are never inputs. */
@@ -337,6 +355,7 @@ export function contactAlert(i: ContactAlertMessageInput): string {
     ["Subject", i.subject || "—", 160],
     ["From", maskEmail(i.senderEmail)],
     ["Signed in", yesNo(i.signedIn)],
+    ["Waiting", tally(i.waiting, "unanswered")],
     ["Open", link(i.origin, `/admin/contact/${enc(i.id)}`), 400],
   ]);
 }
@@ -346,6 +365,8 @@ export type ContactBurstAlertInput = Base & {
   lastHour: number;
   /** Messages since the previous summary that got no alert of their own. */
   suppressed: number;
+  /** Contact messages still `new` — the Contact tab's badge. */
+  waiting?: number | null;
 };
 
 /**
@@ -357,6 +378,7 @@ export function contactBurstAlert(i: ContactBurstAlertInput): string {
   return render(i.environment, "📨 Many Contact Messages", [
     ["Last hour", `${i.lastHour} messages`],
     ["Not alerted", i.suppressed > 0 ? `${i.suppressed} more since the last summary` : null],
+    ["Waiting", tally(i.waiting, "unanswered")],
     ["Open", link(i.origin, "/admin/contact"), 400],
   ]);
 }
@@ -369,6 +391,8 @@ export type AppealAlertInput = Base & {
   ground: string | null;
   senderEmail: string | null;
   userId: string;
+  /** Appeals still `open`, this one included — the Appeals tab's badge. */
+  waiting?: number | null;
 };
 
 /** The appeal's text is never an input: it's what the person typed. */
@@ -377,6 +401,7 @@ export function appealAlert(i: AppealAlertInput): string {
     ["Ground", banGroundLabel(i.ground) ?? "unknown"],
     ["From", maskEmail(i.senderEmail)],
     ["User ID", i.userId],
+    ["Waiting", tally(i.waiting, i.waiting === 1 ? "open appeal" : "open appeals")],
     ["Open", link(i.origin, `/admin/appeals/${enc(i.id)}`), 400],
   ]);
 }

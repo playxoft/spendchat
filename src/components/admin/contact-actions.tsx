@@ -19,6 +19,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { useAdminViewHref } from "./view-link";
 
 const STATUS_ICON: Record<ContactStatus, React.ComponentType<{ className?: string }>> = {
   new: CircleDot,
@@ -31,7 +32,8 @@ const ORDER: ContactStatus[] = ["new", "replied", "closed", "spam"];
 
 /**
  * A contact message's controls: reply by email (a `mailto:` built on the
- * server), the four statuses, and delete. Deleting goes back to the inbox.
+ * server), the four statuses, and delete. Deleting closes the side panel and
+ * leaves the inbox as it was (filters, page).
  */
 export function ContactMessageActions({
   id,
@@ -45,6 +47,7 @@ export function ContactMessageActions({
   supportEmail: string;
 }) {
   const router = useRouter();
+  const closeHref = useAdminViewHref(null);
   const [pending, startTransition] = React.useTransition();
   const [busy, setBusy] = React.useState<ContactStatus | "delete" | null>(null);
 
@@ -69,7 +72,7 @@ export function ContactMessageActions({
         return;
       }
       toast.success("Message deleted");
-      router.replace("/admin/contact");
+      router.replace(closeHref, { scroll: false });
     });
   }
 
@@ -85,9 +88,9 @@ export function ContactMessageActions({
       </div>
 
       <div className="space-y-2">
-        <h2 id="contact-status-label" className="text-xs font-medium text-muted-foreground">
+        <h3 id="contact-status-label" className="text-xs font-medium text-muted-foreground">
           Status
-        </h2>
+        </h3>
         <div role="group" aria-labelledby="contact-status-label" className="grid grid-cols-2 gap-1.5">
           {ORDER.map((s) => {
             const Icon = STATUS_ICON[s];

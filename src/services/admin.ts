@@ -116,7 +116,7 @@ export type AdminAccount = {
 const SEARCH_LIMIT = 10;
 /** Grants shown per workspace in a search (newest first). */
 const GRANTS_SHOWN = 10;
-/** Grants shown on a workspace's own page (newest first). */
+/** Grants shown in a workspace's side panel (newest first). */
 const WORKSPACE_GRANTS_SHOWN = 50;
 
 /** A grant as the console shows it (also Plans → Given away, `listGivenPlans` in `services/admin-monitor.ts`). */

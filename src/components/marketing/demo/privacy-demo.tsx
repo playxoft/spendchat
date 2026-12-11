@@ -166,7 +166,7 @@ const FLOWS: Flow[] = [
       {
         what: "A microphone that stays on",
         detail:
-          "Recording runs while the key is held and stops when you let go. Every page except the tracker also ships a Permissions-Policy header that closes the mic entirely.",
+          "Recording runs while the key is held and stops when you let go. Every page outside the signed-in app also ships a Permissions-Policy header that closes the mic entirely.",
       },
       {
         what: "A finished transaction",

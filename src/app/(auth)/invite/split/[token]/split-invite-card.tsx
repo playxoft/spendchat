@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { AppEntryLink } from "@/components/app-entry-link";
 import { useRouter } from "next/navigation";
+import { enterApp } from "@/lib/app-entry";
 import { useState, useTransition } from "react";
 import { signOut } from "firebase/auth";
 import { toast } from "sonner";
@@ -60,7 +61,7 @@ export function SplitInviteCard(props: Props) {
         return;
       }
       toast.success(`You joined ${props.groupName}`);
-      router.push(`/app/split/${res.groupId}`);
+      enterApp(`/app/split/${res.groupId}`, router);
       router.refresh();
     });
   }
@@ -84,15 +85,15 @@ export function SplitInviteCard(props: Props) {
 
       {state === "anonymous" && (
         <div className="space-y-3">
-          <Link href={withNext("/sign-up", next)} className={cn(buttonVariants(), "h-10 w-full")}>
+          <AppEntryLink href={withNext("/sign-up", next)} className={cn(buttonVariants(), "h-10 w-full")}>
             Create a free account
-          </Link>
-          <Link
+          </AppEntryLink>
+          <AppEntryLink
             href={withNext("/sign-in", next)}
             className={cn(buttonVariants({ variant: "outline" }), "h-10 w-full")}
           >
             I already have an account
-          </Link>
+          </AppEntryLink>
           <p className="text-center text-xs text-muted-foreground">
             The invite is for <span className="font-medium text-foreground">{invitedEmail}</span>.
             Sign in or sign up with that address to join.
@@ -124,12 +125,12 @@ export function SplitInviteCard(props: Props) {
           <Button variant="outline" className="h-10 w-full" onClick={switchAccount} disabled={switching}>
             {switching ? "Signing out…" : "Switch account"}
           </Button>
-          <Link
+          <AppEntryLink
             href="/app/split"
             className="block text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
             Back to {siteConfig.name}
-          </Link>
+          </AppEntryLink>
         </div>
       )}
     </div>
@@ -147,9 +148,9 @@ export function SplitInviteGone({ signedIn }: { signedIn: boolean }) {
           group is under Split bills in {siteConfig.name}.
         </p>
       </div>
-      <Link href={signedIn ? "/app/split" : "/sign-in"} className={cn(buttonVariants(), "h-10 w-full")}>
+      <AppEntryLink href={signedIn ? "/app/split" : "/sign-in"} className={cn(buttonVariants(), "h-10 w-full")}>
         {signedIn ? "Open Split bills" : "Sign in"}
-      </Link>
+      </AppEntryLink>
     </div>
   );
 }

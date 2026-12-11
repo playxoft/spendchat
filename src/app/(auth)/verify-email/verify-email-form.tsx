@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { enterApp } from "@/lib/app-entry";
 import { onAuthStateChanged, sendEmailVerification, type User } from "firebase/auth";
 import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
@@ -68,7 +69,7 @@ export function VerifyEmailForm() {
           return;
         }
         toast.success("Email verified");
-        router.push(next ?? "/app");
+        enterApp(next ?? "/app", router);
         router.refresh();
       } catch (err) {
         // A login the ban disabled: the suspended page says what happened and where to ask.

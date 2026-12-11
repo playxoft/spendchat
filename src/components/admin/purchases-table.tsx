@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PlanBadge } from "@/components/app/plan-badge";
@@ -11,13 +10,15 @@ import type { AdminGivenPlanRow, AdminPerson, AdminPurchaseRow } from "@/service
 import { ClickableRow } from "./clickable-row";
 import { CopyId } from "./copy-id";
 import { formatCount, formatDate, personEmail, personName } from "./admin-ui";
+import { AdminViewLink } from "./view-link";
 
 /**
  * Plans → Purchased and Plans → Given away. Server-rendered. A purchase is
- * its buyer (email and name — a row opens their page), its workspace (short
- * id — never its name), and the subscription's plan, period, status, dates
- * and how many charges went through; a given plan is its workspace, plan,
- * source and dates.
+ * its buyer (email and name — a row opens them in the side panel), its
+ * workspace (short id — never its name; opens the workspace's panel), and the
+ * subscription's plan, period, status, dates and how many charges went
+ * through; a given plan is its workspace (a row opens its panel), plan, source
+ * and dates.
  * Nothing here is an amount: the service never sends one.
  */
 
@@ -133,15 +134,15 @@ function BannedBadge({ bannedAt }: { bannedAt: string | null }) {
   ) : null;
 }
 
-/** A person's email (linking to their page), a banned badge, and their name · short id below. */
+/** A person's email (opening their side panel), a banned badge, and their name · short id below. */
 function PersonCell({ p, gone = "Deleted account" }: { p: AdminPerson | null; gone?: string }) {
   if (!p) return <span className="text-muted-foreground italic">{gone}</span>;
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Link href={`/admin/users/${p.id}`} className={`break-all font-medium ${link}`}>
+        <AdminViewLink kind="user" id={p.id} className={`break-all font-medium ${link}`}>
           {personEmail(p.email)}
-        </Link>
+        </AdminViewLink>
         <BannedBadge bannedAt={p.bannedAt} />
       </div>
       <div className={sub}>
@@ -157,9 +158,9 @@ function PersonCell({ p, gone = "Deleted account" }: { p: AdminPerson | null; go
 
 function WorkspaceLink({ id, exists = true }: { id: string; exists?: boolean }) {
   return exists ? (
-    <Link href={`/admin/workspaces/${id}`} className={`font-mono font-medium ${link}`} title={id}>
+    <AdminViewLink kind="workspace" id={id} className={`font-mono font-medium ${link}`} title={id}>
       {shortId(id)}
-    </Link>
+    </AdminViewLink>
   ) : (
     <span className="font-mono text-muted-foreground" title={`${id} — deleted`}>
       {shortId(id)} <span className="font-sans text-[11px] italic">deleted</span>
@@ -280,9 +281,9 @@ export function PurchasesTable({ rows }: { rows: AdminPurchaseRow[] }) {
                 </TableCell>
               </>
             );
-            // A row opens the buyer's page; with the account gone there's nothing to open.
+            // A row opens the buyer in the side panel; with the account gone there's nothing to open.
             return r.buyer ? (
-              <ClickableRow key={r.id} href={`/admin/users/${r.buyer.id}`} className="border-b">
+              <ClickableRow key={r.id} view={{ kind: "user", id: r.buyer.id }} className="border-b">
                 {cells}
               </ClickableRow>
             ) : (
@@ -316,16 +317,15 @@ export function GivenPlansTable({ rows }: { rows: AdminGivenPlanRow[] }) {
         </TableHeader>
         <TableBody>
           {rows.map((g) => {
-            const href = `/admin/workspaces/${g.workspaceId}`;
             return (
-              <ClickableRow key={g.id} href={href} className="border-b">
+              <ClickableRow key={g.id} view={{ kind: "workspace", id: g.workspaceId }} className="border-b">
                 <TableCell className="max-w-64 pl-3">
                   <WorkspaceLink id={g.workspaceId} />
                   <div className={cn(sub, "break-all")}>
                     {g.owner ? (
-                      <Link href={`/admin/users/${g.owner.id}`} className={link}>
+                      <AdminViewLink kind="user" id={g.owner.id} className={link}>
                         {personEmail(g.owner.email)}
-                      </Link>
+                      </AdminViewLink>
                     ) : (
                       "—"
                     )}
@@ -344,9 +344,9 @@ export function GivenPlansTable({ rows }: { rows: AdminGivenPlanRow[] }) {
                   {g.source === "code" ? (
                     <PersonCell p={g.redeemedBy} />
                   ) : g.grantedBy ? (
-                    <Link href={`/admin/users/${g.grantedBy.id}`} className={`break-all ${link}`}>
+                    <AdminViewLink kind="user" id={g.grantedBy.id} className={`break-all ${link}`}>
                       {personEmail(g.grantedBy.email)}
-                    </Link>
+                    </AdminViewLink>
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}

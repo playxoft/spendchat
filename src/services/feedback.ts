@@ -237,8 +237,8 @@ export async function submitFeedback(
 
 /**
  * The admin's list: newest first, 50 a page, filtered by status, kind and
- * sender — or just the one message `id` names, whatever its status (the
- * Telegram alert links to `/admin/feedback?id=…`).
+ * sender — or just the one message `id` names, whatever its status
+ * (`getFeedback`, the console's side panel).
  */
 export async function listFeedback(admin: Admin, input: ListFeedbackInput): Promise<AdminPage<AdminFeedbackRow>> {
   assertAdmin(admin);
@@ -323,6 +323,18 @@ export async function listFeedback(admin: Admin, input: ListFeedbackInput): Prom
   );
 
   return { rows: out, total: total?.n ?? 0, page: q.page, pageSize: ADMIN_PAGE_SIZE };
+}
+
+/**
+ * One message, whatever its status — the console's side panel
+ * (`/admin/feedback?view=feedback:<id>`, where the Telegram alert's old
+ * `?id=` link lands). Null for an unknown or malformed id.
+ */
+export async function getFeedback(admin: Admin, id: string): Promise<AdminFeedbackRow | null> {
+  assertAdmin(admin);
+  if (!z.string().uuid().safeParse(id).success) return null;
+  const page = await listFeedback(admin, { id });
+  return page.rows[0] ?? null;
 }
 
 /** Mark as seen / resolved, or reopen (`new`). 404 for an unknown id. */

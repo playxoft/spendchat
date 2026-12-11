@@ -244,6 +244,7 @@ describe("wire-ins", () => {
     expect(text).toContain("Location: India");
     expect(text).toContain("Referrer: news.ycombinator.com");
     expect(text).toContain("First page: /features/ai-expense-tracker");
+    expect(text).toMatch(/Today: \d+ signups? \(UTC\)/);
     expect(text).toContain(`Open: https://spendchat.app/admin/users/${uid("newbie")}`);
     for (const secret of ["newbie@example.com", "Rahul", "Sharma", "Chennai", "friend"]) expect(text).not.toContain(secret);
   });
@@ -266,6 +267,7 @@ describe("wire-ins", () => {
     expect(text).toContain("Screenshot: no");
     expect(text).toContain("Client: Chrome 131 · macOS · 1440×900");
     expect(text).toContain("From: p•••@e•••.com");
+    expect(text).toContain("Waiting: 1 new feedback");
     expect(text).toContain(`Open: https://spendchat.app/admin/feedback?id=${id}`);
     for (const secret of ["priya@example.com", "Priya Raman", "salary", "token=abc"]) expect(text).not.toContain(secret);
   });
@@ -297,6 +299,8 @@ describe("wire-ins", () => {
       await settleDeferred();
       expect(sent()).toHaveLength(1);
       expect(sent()[0]).toContain("📨 New Contact");
+      // The Contact tab's badge: every message still new, spam not counted.
+      expect(sent()[0]).toContain(`Waiting: ${CONTACT_ALERTS_PER_HOUR} unanswered`);
 
       for (const id of ["c-11", "c-12", "c-13"]) {
         await seedMessages(1);

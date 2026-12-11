@@ -19,7 +19,6 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select";
 import { getCurrency } from "@/lib/currencies";
 import { amountPlaceholder, formatAmountInput, integerDigitCount, parseAmountInput, stripNonAmountChars } from "@/lib/parse-amount";
@@ -69,6 +68,7 @@ import {
 } from "@/lib/tags";
 import { TagChip } from "./tags/tag-chip";
 import { TagSelect } from "./tags/tag-select";
+import { CategorySelect } from "./category-select";
 import { TagFormDialog } from "./tags/tag-form-dialog";
 import { TagEditorDialog } from "./tags/tag-editor-dialog";
 import { useCreatedTags } from "./tags/use-created-tags";
@@ -80,7 +80,6 @@ import {
 } from "@/lib/composer-markers";
 import type { Category, Profile } from "@/db/schema";
 
-const NONE = "none";
 
 /** One reviewable draft, edited as strings (amount parsed on save). */
 type Row = {
@@ -638,11 +637,11 @@ export function AiTransactionInput({
   // runs its key handling off React's root listener on `document`, i.e. *below*
   // `window` in the bubble path, so a bubbling listener here is too late to be
   // right in either direction:
-  //   - Enter on an open category list: `SelectItem` selects on Enter without
-  //     `preventDefault`, and the listbox unmounts synchronously with it. By
-  //     the bubble phase `hasOpenOverlay()` is already false and the target is
-  //     a gone `[role="option"]`, so *picking a category* would save the list.
-  //   - ⌘↵ on a closed `SelectTrigger` — where focus lands the moment a
+  //   - Enter on an open list: the profile `SelectItem` selects on Enter
+  //     without `preventDefault`, and the category picker picks and closes, so
+  //     the listbox is gone by the bubble phase — `hasOpenOverlay()` is
+  //     already false and *picking from a list* would save the whole review.
+  //   - ⌘↵ on a closed picker trigger — where focus lands the moment a
   //     category is picked, so the likeliest place to press it. Radix
   //     `preventDefault`s every key in its `OPEN_KEYS` (Enter included) with no
   //     modifier check, so the chord would open a dropdown and any
@@ -988,8 +987,8 @@ export function AiTransactionInput({
             Fills the leftover card height and grows with the note (the textarea
             is content-sized), capped at ~12 lines (`max-h-84`) — past that the
             textarea scrolls rather than the box climbing further up the screen.
-            The footer is the buttons' height plus `pb-1`, so dense (32px
-            buttons) gets back the 4px its old shared bottom padding wasted.
+            The footer is the buttons' height plus `pb-1` (36px buttons dense,
+            40px normal).
 
             `min-h` is the floor, for browsers with no `field-sizing` support
             (where the textarea's `rows` sizes it) and for a card too short to
@@ -1005,7 +1004,7 @@ export function AiTransactionInput({
             // Tinted whenever the note is disabled — a parse in flight, or the
             // fieldset's profile switch — not only while parsing.
             "has-[textarea:disabled]:bg-input/50 dark:has-[textarea:disabled]:bg-input/80",
-            dense ? "min-h-[4.375rem]" : "min-h-[6.125rem]",
+            dense ? "min-h-[4.625rem]" : "min-h-[6.375rem]",
           )}
         >
           {categoryMenu}
@@ -1119,12 +1118,12 @@ export function AiTransactionInput({
                 disabled={parsing || !text.trim()}
                 aria-label="Turn your note into transactions"
                 title="Turn your note into transactions"
-                className={cn("shrink-0 rounded-full p-0", dense ? "size-8" : "size-9", AI_BTN)}
+                className={cn("shrink-0 rounded-full p-0", dense ? "size-9" : "size-10", AI_BTN)}
               >
                 {parsing ? (
-                  <Loader2 className={cn("animate-spin", dense ? "size-4" : "size-5")} />
+                  <Loader2 className={cn("animate-spin", dense ? "size-4.5" : "size-5")} />
                 ) : (
-                  <ArrowUp className={dense ? "size-4" : "size-5"} />
+                  <ArrowUp className={dense ? "size-4.5" : "size-5"} />
                 )}
               </Button>
             </div>
@@ -1319,23 +1318,15 @@ export function AiTransactionInput({
                   maxLength={TITLE_MAX}
                   className="h-8 w-full"
                 />
-                <Select
-                  value={r.categoryName || NONE}
-                  onValueChange={(v) => patch(r.key, { categoryName: v === NONE ? "" : v })}
-                >
-                  <SelectTrigger className="h-8 w-full" aria-label="Category">
-                    <SelectValue placeholder="No category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>No category</SelectItem>
-                    {cats.map((c) => (
-                      <SelectItem key={c.id} value={c.name}>
-                        {c.icon ? `${c.icon} ` : ""}
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {/* The row keeps the category by name (the model names it), so
+                    the picker's id goes back to a name on the way out. */}
+                <CategorySelect
+                  categories={cats}
+                  value={cats.find((c) => c.name === r.categoryName)?.id ?? null}
+                  onChange={(id) =>
+                    patch(r.key, { categoryName: cats.find((c) => c.id === id)?.name ?? "" })
+                  }
+                />
                 <DatePicker
                   value={r.occurredOn}
                   max={today}

@@ -36,6 +36,7 @@ import {
 import { siteConfig } from "@/lib/site";
 import { sendTelegramMessage, telegramConfigured } from "@/lib/telegram";
 import { APP_VERSION } from "@/lib/version";
+import { countSignupsToday, countWaiting, type WaitingCounts } from "@/services/attention-counts";
 
 /**
  * Ops alerts to the team's private Telegram chat — new signups, payments,
@@ -100,6 +101,18 @@ function origin(): string {
 
 function base() {
   return { environment: environment(), origin: origin() };
+}
+
+/**
+ * The waiting count an alert carries (the admin tab's badge). A failed read
+ * leaves the line out — the alert itself matters more than its tally.
+ */
+async function waitingOf(tab: keyof WaitingCounts): Promise<number | null> {
+  try {
+    return (await countWaiting())[tab];
+  } catch {
+    return null;
+  }
 }
 
 function schedule(name: string, task: () => Promise<void>): void {
@@ -167,6 +180,7 @@ export function notifySignup(userId: string, opts: { country?: string | null } =
         acquisition: user.acquisition,
         device: await device,
         country: await country,
+        today: await countSignupsToday().catch(() => null),
       }),
     );
   });
@@ -302,6 +316,7 @@ export function notifyFeedback(feedbackId: string): void {
         appVersion: row.appVersion,
         senderEmail: row.email,
         senderUserId: row.userId,
+        waiting: await waitingOf("feedback"),
       }),
     );
   });
@@ -326,12 +341,16 @@ export function notifyContactMessage(input: ContactAlertInput): void {
       .where(and(gte(contactMessages.createdAt, hourAgo), ne(contactMessages.status, "spam")));
     const lastHour = recent?.n ?? 0;
     if (lastHour <= CONTACT_ALERTS_PER_HOUR) {
-      await sendTelegramMessage(contactAlert({ ...base(), id, reason, subject, senderEmail: email, signedIn }));
+      await sendTelegramMessage(
+        contactAlert({ ...base(), id, reason, subject, senderEmail: email, signedIn, waiting: await waitingOf("contact") }),
+      );
       return;
     }
     const claim = await claimOpsAlert(CONTACT_BURST_KEY, 0, CONTACT_BURST_WINDOW_SECONDS);
     if (!claim.send) return;
-    await sendTelegramMessage(contactBurstAlert({ ...base(), lastHour, suppressed: claim.suppressed }));
+    await sendTelegramMessage(
+      contactBurstAlert({ ...base(), lastHour, suppressed: claim.suppressed, waiting: await waitingOf("contact") }),
+    );
   });
 }
 
@@ -350,7 +369,14 @@ export function notifyAppealReceived(appealId: string): void {
       .limit(1);
     if (!row) return;
     await sendTelegramMessage(
-      appealAlert({ ...base(), id: appealId, ground: row.ground, senderEmail: row.email, userId: row.userId }),
+      appealAlert({
+        ...base(),
+        id: appealId,
+        ground: row.ground,
+        senderEmail: row.email,
+        userId: row.userId,
+        waiting: await waitingOf("appeals"),
+      }),
     );
   });
 }

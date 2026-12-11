@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { enterApp } from "@/lib/app-entry";
 import { onAuthStateChanged } from "firebase/auth";
 import { Logo } from "@/components/logo";
 import { getFirebaseAuth, syncSession } from "@/lib/firebase";
@@ -28,7 +29,7 @@ export default function AuthCallbackPage() {
         return;
       }
       try {
-        router.replace((await syncSession()) === "suspended" ? SUSPENDED_PATH : "/app");
+        enterApp((await syncSession()) === "suspended" ? SUSPENDED_PATH : "/app", router, { replace: true });
       } catch (err) {
         router.replace(isFirebaseUserDisabled(err) ? SUSPENDED_PATH : "/sign-in");
       }

@@ -1,15 +1,15 @@
-import Link from "next/link";
 import { APPEAL_RESOLUTION_LABELS, banGroundLabel, type AppealResolution } from "@/lib/account-notices";
 import { shortId } from "@/lib/privacy-mask";
 import { AdminEmpty, personEmail } from "@/components/admin/admin-ui";
 import { auditActionLabel } from "@/components/admin/audit-labels";
+import { AdminViewLink } from "@/components/admin/view-link";
 import { dateTime } from "./admin-format";
 
 /**
  * The admin audit trail (`admin_audit_log`) as a table: when, which admin
  * (their email), what, and the workspace / account it touched (short ids
- * linking to their pages). The shape both `listActivity` and a workspace's or
- * user's `audit` list return — only non-personal `details`.
+ * opening them in the side panel). The shape both `listActivity` and a
+ * workspace's or user's `audit` list return — only non-personal `details`.
  */
 type Row = {
   id: string;
@@ -78,9 +78,9 @@ export function AuditTable({
               {showWorkspace ? (
                 <td className="whitespace-nowrap px-3 py-2">
                   {r.workspaceId ? (
-                    <Link href={`/admin/workspaces/${r.workspaceId}`} className={link} title={r.workspaceId}>
+                    <AdminViewLink kind="workspace" id={r.workspaceId} className={link} title={r.workspaceId}>
                       {shortId(r.workspaceId)}
-                    </Link>
+                    </AdminViewLink>
                   ) : (
                     "—"
                   )}
@@ -89,9 +89,9 @@ export function AuditTable({
               {showUser ? (
                 <td className="whitespace-nowrap px-3 py-2">
                   {r.targetUserId ? (
-                    <Link href={`/admin/users/${r.targetUserId}`} className={link} title={r.targetUserId}>
+                    <AdminViewLink kind="user" id={r.targetUserId} className={link} title={r.targetUserId}>
                       {shortId(r.targetUserId)}
-                    </Link>
+                    </AdminViewLink>
                   ) : (
                     "—"
                   )}

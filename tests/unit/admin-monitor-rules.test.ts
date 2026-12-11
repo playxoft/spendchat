@@ -308,6 +308,23 @@ describe("adminSearchHref", () => {
       expect(href, term).toBe("/admin/users?nomatch=1&sort=lastSeen");
     }
   });
+
+  it("opens the side panel on what an id search found — and only for an id", () => {
+    const WS = "0195f3a2-0000-7000-8000-000000000002";
+    expect(adminSearchHref("/admin/users", { kind: "id", id: ID }, { sort: "lastSeen" }, { kind: "user", id: ID })).toBe(
+      `/admin/users?q=${ID}&sort=lastSeen&view=user:${ID}`,
+    );
+    expect(adminSearchHref("/admin/plans", { kind: "id", id: WS }, { tab: "give" }, { kind: "workspace", id: WS })).toBe(
+      `/admin/plans?q=${WS}&tab=give&view=workspace:${WS}`,
+    );
+    // Nothing found by id: no panel, whatever was passed.
+    expect(adminSearchHref("/admin/users", { kind: "term", term: "ana" }, {}, { kind: "user", id: ID })).toBe("/admin/users?q=ana");
+    expect(adminSearchHref("/admin/users", { kind: "nomatch" }, {}, { kind: "user", id: ID })).toBe("/admin/users?nomatch=1");
+    // A view that isn't one is dropped, and a kept `view` param never rides along.
+    expect(adminSearchHref("/admin/users", { kind: "id", id: ID }, { view: "user" }, { kind: "user", id: "ana@example.com" })).toBe(
+      `/admin/users?q=${ID}`,
+    );
+  });
 });
 
 describe("pageRange", () => {

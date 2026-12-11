@@ -7,7 +7,7 @@ import * as appeals from "@/services/appeals";
 import type { AppealReplyResult, ReplyToAppealInput } from "@/services/appeals";
 
 /**
- * The site admin's answer to an appeal (`/admin/appeals/<id>`): the reply is
+ * The site admin's answer to an appeal (`/admin/appeals?view=appeal:<id>`): the reply is
  * emailed and, for a restore, the ban lifted (`services/appeals.ts`, which
  * checks the caller is a site admin — anyone else gets 404). Sending an appeal
  * isn't here: a suspended person has no session, so that's `POST /api/appeal`.

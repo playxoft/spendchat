@@ -20,7 +20,7 @@ const isDev = process.env.NODE_ENV === "development";
 /**
  * One `Permissions-Policy` string, built in one place so the three variants
  * below can't drift. Everything stays fully closed except the microphone, which
- * only the tracker opens (see `appHeaders`).
+ * only the app opens (see `appHeaders`).
  */
 function permissionsPolicy(microphone: "()" | "(self)"): string {
   return `camera=(), microphone=${microphone}, geolocation=(), browsing-topics=()`;
@@ -57,7 +57,7 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     // Fully closed by default. Voice entry needs `microphone=(self)`, but only
-    // on `/app` — see `appHeaders`, which is this list with that one value
+    // inside the app — see `appHeaders`, which is this list with that one value
     // swapped. Marketing pages, the blog and auth never record, so they keep
     // advertising no mic access at all.
     key: "Permissions-Policy",
@@ -92,8 +92,21 @@ const securityHeaders = [
 ];
 
 /**
- * The tracker, and only the tracker. `/app` is the one page that renders the
- * composer, so it's the one page that records through MediaRecorder.
+ * The app: `/app` and everything under it. Only the tracker (`/app`) renders
+ * the composer and records, but the header has to cover the whole app, because
+ * **a Permissions-Policy belongs to the document, not the route.** It's read
+ * once, from the response that loaded the page; a client-side navigation
+ * renders the next route into the same document and keeps that policy. Opening
+ * the mic on `/app` alone meant anyone who reached the tracker from
+ * Transactions, Settings or Analytics through the sidebar — an ordinary click
+ * — had a mic the browser refused, whatever they'd allowed.
+ *
+ * The same holds for the way in. Marketing, auth and admin pages close the
+ * mic, so every link from them into the app is a full page load (a plain
+ * `<a>` or `window.location`, never `<Link>`/`router.push`), and
+ * `MicPolicyReload` in the app layout reloads once if a client navigation
+ * still carried a closed policy in (Chromium can tell; see
+ * `lib/mic-policy.ts`).
  *
  * The distinction matters because `microphone=()` doesn't merely fail to grant
  * the mic — it *disables* the API for every origin including our own. A page
@@ -200,16 +213,17 @@ const nextConfig: NextConfig = {
       // no path is ever handed two conflicting values for the same key:
       //   the file-serving APIs  same-origin framing, for the in-app and
       //                          share-page PDF previews
-      //   /app (tracker only)    the composer's mic (`microphone=(self)`)
+      //   /app and /app/…        the composer's mic (`microphone=(self)`) —
+      //                          the whole app, since client navigation keeps
+      //                          the first page's policy (see `appHeaders`)
       //   everything else        strict DENY / frame-ancestors 'none', mic closed
-      //     — including `/app/:path+` (transactions/analytics/files/settings),
-      //     which never renders the composer. `:path+` needs ≥1 segment, so it
-      //     can't also match the bare `/app` and hand it a second value.
+      //     `:path+` needs ≥1 segment, so it can't also match the bare `/app`
+      //     and hand it a second value.
       { source: "/api/attachments/:path*", headers: attachmentHeaders },
       { source: "/api/files/:path*", headers: attachmentHeaders },
       { source: "/api/share/:path*", headers: attachmentHeaders },
       { source: "/app", headers: appHeaders },
-      { source: "/app/:path+", headers: securityHeaders },
+      { source: "/app/:path+", headers: appHeaders },
       {
         source: "/((?!api/attachments|api/files|api/share|app$|app/).*)",
         headers: securityHeaders,

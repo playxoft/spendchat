@@ -71,8 +71,11 @@ vi.mock("next/navigation", () => ({
     err.digest = "NEXT_HTTP_ERROR_FALLBACK;404";
     throw err;
   },
-  // For client components a test renders to markup (e.g. the admin tables' `ClickableRow`).
+  // For client components a test renders to markup (e.g. the admin tables' `ClickableRow` and
+  // side-panel links, which build their hrefs from the current path and search params).
   useRouter: () => ({ push() {}, replace() {}, refresh() {}, prefetch() {}, back() {}, forward() {} }),
+  usePathname: () => "/admin",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // Web (cookie) and mobile (bearer) auth both verify a Firebase token then map

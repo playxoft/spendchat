@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { AppEntryLink } from "@/components/app-entry-link";
 import { useRouter } from "next/navigation";
+import { enterApp } from "@/lib/app-entry";
 import { useState, useTransition } from "react";
 import { signOut } from "firebase/auth";
 import { toast } from "sonner";
@@ -63,7 +64,7 @@ export function InviteCard(props: Props) {
         return;
       }
       toast.success(`You've joined ${props.workspaceName}`);
-      router.push("/app");
+      enterApp("/app", router);
       router.refresh();
     });
   }
@@ -87,18 +88,18 @@ export function InviteCard(props: Props) {
 
       {state === "anonymous" && (
         <div className="space-y-3">
-          <Link
+          <AppEntryLink
             href={withNext("/sign-up", next, { email: invitedEmail })}
             className={cn(buttonVariants(), "h-10 w-full")}
           >
             Create a free account
-          </Link>
-          <Link
+          </AppEntryLink>
+          <AppEntryLink
             href={withNext("/sign-in", next, { email: invitedEmail })}
             className={cn(buttonVariants({ variant: "outline" }), "h-10 w-full")}
           >
             I already have an account
-          </Link>
+          </AppEntryLink>
           <p className="text-center text-xs text-muted-foreground">
             The invite is for <span className="font-medium text-foreground">{invitedEmail}</span>.
             Sign in or sign up with that address to accept it.
@@ -136,12 +137,12 @@ export function InviteCard(props: Props) {
           >
             {switching ? "Signing out…" : "Switch account"}
           </Button>
-          <Link
+          <AppEntryLink
             href="/app"
             className="block text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
             Back to {siteConfig.name}
-          </Link>
+          </AppEntryLink>
         </div>
       )}
     </div>
@@ -160,12 +161,12 @@ export function InviteGone({ signedIn }: { signedIn: boolean }) {
           above your spaces.
         </p>
       </div>
-      <Link
+      <AppEntryLink
         href={signedIn ? "/app" : "/sign-in"}
         className={cn(buttonVariants(), "h-10 w-full")}
       >
         {signedIn ? `Open ${siteConfig.name}` : "Sign in"}
-      </Link>
+      </AppEntryLink>
     </div>
   );
 }

@@ -56,12 +56,14 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
               >
                 {user.email}
               </span>
-              <Link
+              {/* A full load: this console closes the mic and the app opens it
+                  (see `lib/app-entry.ts`). */}
+              <a
                 href="/app"
                 className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-sm transition-colors hover:bg-accent"
               >
                 Back to app <ArrowUpRight aria-hidden className="size-3.5" />
-              </Link>
+              </a>
             </div>
           </div>
           <AdminNav />

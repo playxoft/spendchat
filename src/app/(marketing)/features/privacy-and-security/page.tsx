@@ -179,8 +179,9 @@ export default function PrivacyAndSecurityPage() {
           , a referrer policy, and framing blocked outright, so the app
           can&apos;t be embedded in someone else&apos;s page and clicked through.
           The Permissions-Policy closes the camera, geolocation and microphone
-          everywhere, then re-opens the microphone on one page: the tracker,
-          which is the only page that records.
+          everywhere, then re-opens the microphone inside the signed-in app
+          only, where the tracker records — never on this site&apos;s public
+          pages, and never for an embedded frame.
         </p>
         <p>
           One limitation, stated rather than hidden: signing out clears your

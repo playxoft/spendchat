@@ -36,6 +36,7 @@ export function StatTile({
   value,
   hint,
   href,
+  size = "default",
   className,
 }: {
   label: string;
@@ -43,16 +44,21 @@ export function StatTile({
   hint?: React.ReactNode;
   /** Makes the whole tile a link (e.g. to the list the number counts). */
   href?: string;
+  /** `sm`: the side panel's tighter tile. */
+  size?: "default" | "sm";
   className?: string;
 }) {
+  const sm = size === "sm";
   const body = (
     <>
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">{value}</div>
+      <div className={cn("font-semibold tabular-nums tracking-tight", sm ? "mt-0.5 text-lg leading-tight" : "mt-1 text-2xl")}>
+        {value}
+      </div>
       {hint ? <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div> : null}
     </>
   );
-  const box = "rounded-xl border bg-card px-4 py-3";
+  const box = cn("rounded-xl border bg-card", sm ? "px-3 py-2" : "px-4 py-3");
   return href ? (
     <Link
       href={href}
@@ -145,22 +151,42 @@ export function AdminEmpty({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** A section card with a small heading. */
+/**
+ * Label → value rows for a side-panel card (a message's sender, an appeal's
+ * account, a subscription): the label in a fixed column, the value wrapping
+ * beside it.
+ */
+export function AdminDetailRows({ rows }: { rows: { label: string; value: React.ReactNode }[] }) {
+  return (
+    <dl className="space-y-2 text-sm">
+      {rows.map((r) => (
+        <div key={r.label} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
+          <dt className="text-muted-foreground">{r.label}</dt>
+          <dd className="min-w-0 break-words">{r.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A section card with a small heading — an `h3` in the side panel, under the item's own `h2`. */
 export function AdminSection({
   title,
   actions,
   children,
   className,
+  heading: Heading = "h2",
 }: {
   title: string;
   actions?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  heading?: "h2" | "h3";
 }) {
   return (
     <section className={cn("space-y-3", className)}>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <Heading className="text-sm font-semibold">{title}</Heading>
         {actions}
       </div>
       {children}
@@ -170,12 +196,16 @@ export function AdminSection({
 
 type Params = Record<string, string | undefined>;
 
-/** `href` for `path` with `params` merged over `base` (undefined/"" drop a key). */
+/**
+ * `href` for `path` with `params` merged over `base` (undefined/"" drop a key).
+ * A colon stays readable (the side panel's `view=user:<id>`): it needs no
+ * escaping in a query and decodes the same.
+ */
 export function adminHref(path: string, base: Params, params: Params = {}): string {
   const merged: Params = { ...base, ...params };
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(merged)) if (v) qs.set(k, v);
-  const s = qs.toString();
+  const s = qs.toString().replace(/%3A/gi, ":");
   return s ? `${path}?${s}` : path;
 }
 

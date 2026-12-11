@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { enterApp } from "@/lib/app-entry";
 import { sendEmailVerification, signInWithEmailAndPassword } from "firebase/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,7 +52,7 @@ export function SignInForm() {
           router.replace(SUSPENDED_PATH);
           return;
         }
-        router.push(next ?? "/app");
+        enterApp(next ?? "/app", router);
         router.refresh();
       } catch (err) {
         // A login the ban disabled: the suspended page says what happened and where to ask.

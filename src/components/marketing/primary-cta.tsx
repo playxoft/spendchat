@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
-import Link from "next/link";
+import { AppEntryLink } from "@/components/app-entry-link";
 import { Button } from "@/components/ui/button";
 import {
   getHandoffServerSnapshot,
@@ -99,7 +99,7 @@ export function PrimaryCtaButton({
   const cta = primaryCta(signedIn);
   return (
     <Button asChild variant={variant} className={className}>
-      <Link
+      <AppEntryLink
         href={cta.href}
         data-track-event="cta_click"
         data-track-params={JSON.stringify({
@@ -123,7 +123,7 @@ export function PrimaryCtaButton({
             </>
           }
         />
-      </Link>
+      </AppEntryLink>
     </Button>
   );
 }

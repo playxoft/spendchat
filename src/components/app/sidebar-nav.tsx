@@ -58,7 +58,7 @@ const SECTIONS = {} as Record<SidebarNavId, Section>;
 for (const item of ALL_SECTIONS) SECTIONS[item.id] = item;
 
 // A fixed 32px row: the shortest that still makes a comfortable target and
-// fits the 22px shortcut chip, so a row with a chip is no taller than one without.
+// fits the 20px shortcut chip, so a row with a chip is no taller than one without.
 // Nothing in it wraps into the next row: its label goes in `<Label>`, which
 // truncates, and the icons and chips beside the label never shrink.
 function rowClass(active: boolean) {
@@ -424,7 +424,7 @@ function NavRow({
         <section.icon className="size-4" />
         <Label>{section.label}</Label>
         {badge}
-        <Kbd combo={section.shortcut} className="ml-auto shrink-0 opacity-70" />
+        <Kbd combo={section.shortcut} size="sm" className="ml-auto shrink-0 opacity-70" />
       </Link>
     </div>
   );
@@ -546,7 +546,7 @@ function PanelRow({
         <section.icon className="size-4" />
         <Label>{section.label}</Label>
         {badge}
-        <Kbd combo={section.shortcut} className="ml-auto shrink-0 opacity-70" />
+        <Kbd combo={section.shortcut} size="sm" className="ml-auto shrink-0 opacity-70" />
       </Link>
     </div>
   );

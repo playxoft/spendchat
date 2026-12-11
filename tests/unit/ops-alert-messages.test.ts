@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   alertSafeMessage,
+  appealAlert,
   contactAlert,
   contactBurstAlert,
   countryName,
@@ -173,6 +174,33 @@ describe("feedback and contact", () => {
     expect(text).toContain("App version: 0.52.0");
     expect(text).toContain("From: s•••@o•••.com");
     expect(text).toContain(`Open: ${ORIGIN}/admin/feedback?id=fb-1`);
+    // No count given: no "Waiting" line rather than a guess.
+    expect(text).not.toContain("Waiting:");
+  });
+
+  it("carries the admin tabs' waiting counts when it has them", () => {
+    const fb = feedbackAlert({
+      ...prod,
+      id: "fb-3",
+      kind: "bug",
+      pagePath: null,
+      screenshot: false,
+      client: null,
+      appVersion: null,
+      senderEmail: null,
+      senderUserId: UID,
+      waiting: 4,
+    });
+    expect(fb).toContain("Waiting: 4 new feedback");
+    expect(
+      contactAlert({ ...prod, id: "c-1", reason: "support", subject: "Hi", senderEmail: "a@b.co", signedIn: false, waiting: 2 }),
+    ).toContain("Waiting: 2 unanswered");
+    expect(appealAlert({ ...prod, id: "a-1", ground: null, senderEmail: null, userId: UID, waiting: 1 })).toContain(
+      "Waiting: 1 open appeal",
+    );
+    expect(appealAlert({ ...prod, id: "a-2", ground: null, senderEmail: null, userId: UID, waiting: null })).not.toContain(
+      "Waiting:",
+    );
   });
 
   it("shows a feedback page and client only in the shapes the app writes", () => {
