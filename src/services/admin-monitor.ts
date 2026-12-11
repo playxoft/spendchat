@@ -53,7 +53,6 @@ import {
   TRIALS_PER_PERSON,
   entitlesPlan,
   isFailingStatus,
-  isLiveStatus,
   TRIAL_WINDOW_DAYS,
   grantedPlan,
   higherPlan,
@@ -423,9 +422,11 @@ export type AdminPurchaseRow = {
   voidedAt: string | null;
   voidReason: string | null;
   /**
-   * Void, but the provider still reports a live status: the cancellation we
-   * owe (`cancel_wanted`) hasn't gone through yet — it may still charge, and
-   * what it took is refunded by hand.
+   * Void, but the provider still reports a status that bills (`entitlesPlan`:
+   * active, past_due, on_hold): the cancellation we owe (`cancel_wanted`)
+   * hasn't gone through yet — it may still charge, and what it took is refunded
+   * by hand. A voided `pending` one (a checkout a newer one replaced) never
+   * charged anything, so it isn't flagged.
    */
   voidStillLive: boolean;
   /**
@@ -1735,7 +1736,7 @@ export async function listPurchases(admin: Admin, input: ListPurchasesInput): Pr
       endedAt: iso(r.endedAt),
       voidedAt: iso(r.supersededAt),
       voidReason: r.voidReason,
-      voidStillLive: superseded && isLiveStatus(r.status),
+      voidStillLive: superseded && entitlesPlan(r.status),
       payments: p?.succeeded ?? 0,
       disputed: (p?.disputed ?? 0) > 0,
       disputeStatus: p?.disputeStatus ?? null,

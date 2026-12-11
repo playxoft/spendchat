@@ -192,6 +192,12 @@ const spaceCollision: CollisionDetection = ({ active, collisionRect, droppableRe
  * a place on the way back up past an unfolded space.
  */
 const spaceKeyboardCoordinates: KeyboardCoordinateGetter = (event, { context }) => {
+  // Every arrow is the drag's while it's on (as `sortableKeyboardCoordinates`
+  // had it), so Left/Right don't scroll the page underneath; only Up/Down move.
+  if (event.code === KeyboardCode.Left || event.code === KeyboardCode.Right) {
+    event.preventDefault();
+    return undefined;
+  }
   const direction = event.code === KeyboardCode.Down ? 1 : event.code === KeyboardCode.Up ? -1 : 0;
   if (!direction) return undefined;
   event.preventDefault();

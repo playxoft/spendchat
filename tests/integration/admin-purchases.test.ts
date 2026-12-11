@@ -354,6 +354,19 @@ describe("purchases", () => {
     });
   });
 
+  it("a voided unpaid checkout isn't flagged as still billing — it never charged anything", async () => {
+    const s = await seed();
+    // A checkout a newer one replaced (`stale_pending`): void while the provider
+    // still says pending — nothing to refund, so no warning.
+    const stale = await sub(s.ws.jay!, uid("jay"), "pending", {
+      supersededAt: at(-1),
+      voidReason: "stale_pending",
+    });
+    const { rows } = await listPurchases(BOSS, { status: "ended" });
+    const row = rows.find((r) => r.subscriptionId === stale);
+    expect(row).toMatchObject({ state: "void", status: "pending", voidReason: "stale_pending", voidStillLive: false });
+  });
+
   it("filters by status group and plan; an unknown filter falls back to paying", async () => {
     const s = await seed();
     const list = async (input: Parameters<typeof listPurchases>[1]) => {
