@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import Link from "next/link";
+import { AppEntryLink } from "@/components/app-entry-link";
 import { Heart } from "lucide-react";
 import { GithubIcon } from "@/components/icons/github";
 import { Logo } from "@/components/logo";
@@ -97,9 +97,9 @@ function FooterLinkItem({ link, group }: { link: FooterLink; group: string }) {
     );
   }
   return (
-    <Link href={link.href} onClick={onClick} className={LINK_CLASS}>
+    <AppEntryLink href={link.href} onClick={onClick} className={LINK_CLASS}>
       {link.label}
-    </Link>
+    </AppEntryLink>
   );
 }
 

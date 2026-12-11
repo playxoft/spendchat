@@ -128,8 +128,16 @@ export type SidebarSpace = {
 type P = SidebarProfile;
 
 // Hover-revealed controls on a mouse; always shown on touch, where there's no hover.
+// Also shown while keyboard focus is in the row (`:focus-visible`, so a Tab
+// user can find them) and while their own menu is open — but not merely
+// because a click left focus in the row: that kept the ⋯ up over the ⇧1 chip
+// after the pointer had moved on.
 const REVEAL =
-  "pointer-fine:opacity-0 pointer-fine:transition-opacity pointer-fine:duration-200 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 pointer-fine:aria-expanded:opacity-100 pointer-fine:has-[[aria-expanded=true]]:opacity-100";
+  "pointer-fine:opacity-0 pointer-fine:transition-opacity pointer-fine:duration-200 pointer-fine:group-hover:opacity-100 pointer-fine:group-has-[:focus-visible]:opacity-100 pointer-fine:aria-expanded:opacity-100 pointer-fine:has-[[aria-expanded=true]]:opacity-100";
+
+/** The profile row's shortcut chip steps left whenever its ⋯ is showing (`REVEAL`'s states). */
+const SHIFT_FOR_MENU =
+  "group-hover:-translate-x-7 group-has-[:focus-visible]:-translate-x-7 group-has-[[aria-expanded=true]]:-translate-x-7 pointer-coarse:-translate-x-7";
 
 /**
  * How a row looks while multi-select is armed (Shift held over the list, or
@@ -159,8 +167,34 @@ function markClasses({ selected, multi, armed }: RowMark): string {
   );
 }
 
-/** A dragged space moves up and down the list only — never sideways out of it. */
-const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
+/**
+ * A dragged row moves up and down its own list and stays inside it: never
+ * sideways, never above the first row or below the last. dnd-kit measures
+ * `containerNodeRect` from the dragged node's parent element — the block that
+ * holds only the spaces (or only one space's profiles) — so that block is the
+ * whole range. Without the clamp a space followed the pointer out over the
+ * header and off the sidebar.
+ */
+const withinList: Modifier = ({ transform, draggingNodeRect, containerNodeRect }) => {
+  const vertical = { ...transform, x: 0 };
+  if (!draggingNodeRect || !containerNodeRect) return vertical;
+  const minY = containerNodeRect.top - draggingNodeRect.top;
+  const maxY = containerNodeRect.bottom - draggingNodeRect.bottom;
+  return { ...vertical, y: Math.min(Math.max(vertical.y, minY), Math.max(minY, maxY)) };
+};
+
+/**
+ * Auto-scroll the sidebar's own list while dragging, never the page. dnd-kit
+ * scrolls every scrollable ancestor *and* the document when the pointer nears
+ * an edge, so a drag toward the top of the window scrolled the tracker's
+ * chat behind the sidebar.
+ */
+const SIDEBAR_AUTO_SCROLL = {
+  canScroll: (element: Element) =>
+    element !== document.scrollingElement &&
+    element !== document.documentElement &&
+    element !== document.body,
+};
 
 /** Every space's resting box, as dnd-kit measured it for this drag. */
 function spaceRects(
@@ -708,7 +742,8 @@ export function ProfileList({
           id={spacesDndId}
           sensors={spaceSensors}
           collisionDetection={spaceCollision}
-          modifiers={[verticalOnly]}
+          modifiers={[withinList]}
+          autoScroll={SIDEBAR_AUTO_SCROLL}
           accessibility={{
             announcements: spaceAnnouncements,
             screenReaderInstructions: SPACE_DRAG_INSTRUCTIONS,
@@ -716,81 +751,87 @@ export function ProfileList({
           onDragEnd={handleSpaceDragEnd}
         >
           <SortableContext items={groups.map((g) => g.space.id)} strategy={verticalListSortingStrategy}>
-            {groups.map(({ space, profiles: list }, index) => {
-              const isCollapsed = collapsedSet.has(space.id);
-              const listId = `space-${space.id}-profiles`;
-              return (
-                <SortableSpace key={space.id} space={space} enabled={canReorderSpaces}>
-                  {(drag) => (
-                    <>
-                      <SpaceHeader
-                        space={space}
-                        collapsed={isCollapsed}
-                        holdsActive={isCollapsed && list.some((p) => member.profiles.has(p.id))}
-                        hintId={hintId}
-                        {...rowProps({ kind: "space", id: space.id }, member.spaces.has(space.id))}
-                        listId={listId}
-                        canManage={canManage}
-                        drag={drag}
-                        addLock={addLock(addLimits, "profiles", { profileCount: space.profileCount })}
-                        isFirst={index === 0}
-                        isLast={index === groups.length - 1}
-                        onToggle={() => setCollapsed(space.id, !isCollapsed)}
-                        onAdd={() => setAdding({ spaceId: space.id })}
-                        onRename={() => setRenamingSpace(space)}
-                        onChangeIcon={() => setIconSpace(space)}
-                        onMove={(d) => handleMoveSpace(space.id, d)}
-                        onAccess={() => setAccessSpace(space)}
-                        onDelete={() => setDeletingSpace(space)}
-                      />
-                      {!isCollapsed && (
-                        <div id={listId} className="mt-0.5 space-y-0.5 pl-3">
-                          {list.length === 0 ? (
-                            <p className="px-2.5 py-1.5 text-xs text-muted-foreground">
-                              {canManage ? "No profiles yet — use + to add one." : "No profiles yet."}
-                            </p>
-                          ) : (
-                            // One DndContext per space: profiles reorder inside their
-                            // space; "Move to space…" moves them between spaces. An
-                            // explicit, stable id, as every DndContext needs: without
-                            // one dnd-kit numbers its aria-describedby from a
-                            // module-wide counter that the server and the browser
-                            // don't share — a hydration mismatch on every load.
-                            <DndContext
-                              id={`sidebar-space-${space.id}`}
-                              sensors={sensors}
-                              collisionDetection={closestCenter}
-                              onDragEnd={(e) => handleDragEnd(space.id, list, e)}
-                            >
-                              <SortableContext
-                                items={list.map((p) => p.id)}
-                                strategy={verticalListSortingStrategy}
+            {/* The spaces' own block: `withinList` keeps a dragged space
+                inside it, so it holds the spaces and nothing else. */}
+            <div className="space-y-1">
+              {groups.map(({ space, profiles: list }, index) => {
+                const isCollapsed = collapsedSet.has(space.id);
+                const listId = `space-${space.id}-profiles`;
+                return (
+                  <SortableSpace key={space.id} space={space} enabled={canReorderSpaces}>
+                    {(drag) => (
+                      <>
+                        <SpaceHeader
+                          space={space}
+                          collapsed={isCollapsed}
+                          holdsActive={isCollapsed && list.some((p) => member.profiles.has(p.id))}
+                          hintId={hintId}
+                          {...rowProps({ kind: "space", id: space.id }, member.spaces.has(space.id))}
+                          listId={listId}
+                          canManage={canManage}
+                          drag={drag}
+                          addLock={addLock(addLimits, "profiles", { profileCount: space.profileCount })}
+                          isFirst={index === 0}
+                          isLast={index === groups.length - 1}
+                          onToggle={() => setCollapsed(space.id, !isCollapsed)}
+                          onAdd={() => setAdding({ spaceId: space.id })}
+                          onRename={() => setRenamingSpace(space)}
+                          onChangeIcon={() => setIconSpace(space)}
+                          onMove={(d) => handleMoveSpace(space.id, d)}
+                          onAccess={() => setAccessSpace(space)}
+                          onDelete={() => setDeletingSpace(space)}
+                        />
+                        {!isCollapsed && (
+                          <div id={listId} className="mt-0.5 space-y-0.5 pl-3">
+                            {list.length === 0 ? (
+                              <p className="px-2.5 py-1.5 text-xs text-muted-foreground">
+                                {canManage ? "No profiles yet — use + to add one." : "No profiles yet."}
+                              </p>
+                            ) : (
+                              // One DndContext per space: profiles reorder inside their
+                              // space; "Move to space…" moves them between spaces. An
+                              // explicit, stable id, as every DndContext needs: without
+                              // one dnd-kit numbers its aria-describedby from a
+                              // module-wide counter that the server and the browser
+                              // don't share — a hydration mismatch on every load.
+                              <DndContext
+                                id={`sidebar-space-${space.id}`}
+                                sensors={sensors}
+                                collisionDetection={closestCenter}
+                                modifiers={[withinList]}
+                                autoScroll={SIDEBAR_AUTO_SCROLL}
+                                onDragEnd={(e) => handleDragEnd(space.id, list, e)}
                               >
-                                {list.map((p) => (
-                                  <ProfileRow
-                                    key={p.id}
-                                    profile={p}
-                                    current={!multi && view.single === p.id}
-                                    hintId={hintId}
-                                    {...rowProps({ kind: "profile", id: p.id }, member.profiles.has(p.id))}
-                                    shortcut={shortcutOf.get(p.id) ?? ""}
-                                    canManage={canManage}
-                                    canMove={spaceOptions.length > 1}
-                                    onEdit={() => setEditing(p)}
-                                    onMove={() => setMoving(p)}
-                                    onDelete={() => setDeleting(p)}
-                                  />
-                                ))}
-                              </SortableContext>
-                            </DndContext>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </SortableSpace>
-              );
-            })}
+                                <SortableContext
+                                  items={list.map((p) => p.id)}
+                                  strategy={verticalListSortingStrategy}
+                                >
+                                  {list.map((p) => (
+                                    <ProfileRow
+                                      key={p.id}
+                                      profile={p}
+                                      current={!multi && view.single === p.id}
+                                      hintId={hintId}
+                                      {...rowProps({ kind: "profile", id: p.id }, member.profiles.has(p.id))}
+                                      shortcut={shortcutOf.get(p.id) ?? ""}
+                                      canManage={canManage}
+                                      canMove={spaceOptions.length > 1}
+                                      onEdit={() => setEditing(p)}
+                                      onMove={() => setMoving(p)}
+                                      onDelete={() => setDeleting(p)}
+                                    />
+                                  ))}
+                                </SortableContext>
+                              </DndContext>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </SortableSpace>
+                );
+              })}
+            </div>
           </SortableContext>
         </DndContext>
 
@@ -831,7 +872,7 @@ export function ProfileList({
         >
           <LayoutGrid className="size-4" />
           All profiles
-          {allShortcut ? <Kbd combo={allShortcut} className="ml-auto opacity-60" /> : null}
+          {allShortcut ? <Kbd combo={allShortcut} size="sm" className="ml-auto opacity-60" /> : null}
         </button>
       </div>
 
@@ -1221,9 +1262,10 @@ function ProfileButton({
       {shortcut ? (
         <Kbd
           combo={shortcut}
+          size="sm"
           className={cn(
             "ml-auto shrink-0 opacity-60 transition-transform duration-200",
-            shiftForMenu && "group-hover:-translate-x-7 pointer-coarse:-translate-x-7",
+            shiftForMenu && SHIFT_FOR_MENU,
           )}
         />
       ) : null}

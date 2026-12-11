@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Bug, Check, Eye, ImageIcon, Lightbulb, Loader2, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
 import { adminDeleteFeedback, adminSetFeedbackStatus } from "@/actions/feedback";
+import { sameAdminView } from "@/lib/admin-view";
 import type { AdminFeedbackRow, FeedbackKind, FeedbackStatus } from "@/services/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { formatBytes, formatDateTime, formatRelative, personEmail } from "@/components/admin/admin-ui";
 import { cn } from "@/lib/utils";
+import { AdminViewLink, useAdminView, useAdminViewHref } from "./view-link";
 
 const KIND: Record<FeedbackKind, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
   bug: { label: "Bug", icon: Bug },
@@ -34,7 +36,8 @@ const STATUS_LABEL: Record<FeedbackStatus, string> = { new: "New", seen: "Seen",
 /**
  * The admin's feedback cards. The message is rendered as plain text in a
  * `whitespace-pre-wrap` block — React escapes it, and nothing here parses HTML
- * or Markdown.
+ * or Markdown. A card opens in the console's side panel; the sender's email
+ * opens theirs.
  */
 export function FeedbackList({ rows }: { rows: AdminFeedbackRow[] }) {
   return (
@@ -48,10 +51,21 @@ export function FeedbackList({ rows }: { rows: AdminFeedbackRow[] }) {
   );
 }
 
-function FeedbackCard({ row }: { row: AdminFeedbackRow }) {
+/**
+ * One message: kind, status, sender, when, the text, the screenshot, where it
+ * was sent from, and the status/delete controls. `panel` is the side panel's
+ * copy — stacked for its width, and not itself a link to the panel.
+ */
+export function FeedbackCard({ row, variant = "list" }: { row: AdminFeedbackRow; variant?: "list" | "panel" }) {
+  const router = useRouter();
   const [pending, startTransition] = React.useTransition();
   const kind = KIND[row.kind];
   const KindIcon = kind.icon;
+  const inList = variant === "list";
+  const view = { kind: "feedback" as const, id: row.id };
+  const openHref = useAdminViewHref(view);
+  const closeHref = useAdminViewHref(null);
+  const open = sameAdminView(useAdminView(), view);
 
   function setStatus(next: FeedbackStatus) {
     startTransition(async () => {
@@ -64,15 +78,38 @@ function FeedbackCard({ row }: { row: AdminFeedbackRow }) {
   function remove() {
     startTransition(async () => {
       const res = await adminDeleteFeedback(row.id);
-      if (!res.ok) toast.error(res.error);
-      else toast.success("Feedback deleted");
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("Feedback deleted");
+      // Gone — so the panel showing it closes, and the list stays as it was.
+      if (open) router.replace(closeHref, { scroll: false });
     });
   }
 
   return (
     <article
       aria-busy={pending || undefined}
-      className={cn("rounded-xl border bg-card p-4 transition-opacity", pending && "opacity-60")}
+      data-selected={(inList && open) || undefined}
+      onClick={
+        inList
+          ? (e) => {
+              // A click on a control, in a dialog opened from here (portalled, but React
+              // still bubbles it here), or a selection, isn't a click on the card.
+              if (!e.currentTarget.contains(e.target as Node)) return;
+              if ((e.target as HTMLElement).closest("a,button,input,select,textarea,summary,label")) return;
+              if (window.getSelection()?.toString()) return;
+              if (e.metaKey || e.ctrlKey) window.open(openHref, "_blank", "noopener");
+              else router.push(openHref, { scroll: false });
+            }
+          : undefined
+      }
+      className={cn(
+        "rounded-xl border bg-card p-4 transition-[opacity,background-color]",
+        inList && "cursor-pointer hover:bg-muted/30 data-[selected]:border-foreground/30 data-[selected]:bg-muted/50",
+        pending && "opacity-60",
+      )}
     >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <Badge variant={row.kind === "bug" ? "destructive" : "secondary"}>
@@ -80,32 +117,42 @@ function FeedbackCard({ row }: { row: AdminFeedbackRow }) {
           {kind.label}
         </Badge>
         <Badge variant={row.status === "new" ? "default" : "outline"}>{STATUS_LABEL[row.status]}</Badge>
-        <Link
-          href={`/admin/users/${row.userId}`}
+        <AdminViewLink
+          kind="user"
+          id={row.userId}
           className="break-all font-medium underline-offset-4 hover:underline"
           title="Open this account"
         >
           {personEmail(row.userEmail)}
-        </Link>
+        </AdminViewLink>
         {row.userName ? <span className="text-muted-foreground">{row.userName}</span> : null}
         {row.userBanned ? <Badge variant="destructive">Banned</Badge> : null}
-        <time
-          dateTime={row.createdAt}
-          title={formatDateTime(row.createdAt)}
-          className="ml-auto text-xs text-muted-foreground tabular-nums"
-          // "5 min ago" can tick over between the server render and hydration.
-          suppressHydrationWarning
-        >
-          {formatRelative(row.createdAt)}
-        </time>
+        {inList ? (
+          // The card's keyboard path into the panel; a click anywhere on the card does the same.
+          <AdminViewLink
+            kind="feedback"
+            id={row.id}
+            aria-label={`Open this feedback, sent ${formatDateTime(row.createdAt)}`}
+            title={formatDateTime(row.createdAt)}
+            className="ml-auto rounded-sm text-xs text-muted-foreground tabular-nums underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <Sent at={row.createdAt} />
+          </AdminViewLink>
+        ) : (
+          <span title={formatDateTime(row.createdAt)} className="ml-auto text-xs text-muted-foreground tabular-nums">
+            <Sent at={row.createdAt} />
+          </span>
+        )}
       </header>
 
-      <div className="mt-3 flex flex-col gap-4 sm:flex-row">
+      <div className={cn("mt-3 flex flex-col gap-4", inList && "sm:flex-row")}>
         <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{row.message}</p>
-        {row.screenshotUrl ? <ScreenshotThumb url={row.screenshotUrl} bytes={row.screenshotBytes} /> : null}
+        {row.screenshotUrl ? (
+          <ScreenshotThumb url={row.screenshotUrl} bytes={row.screenshotBytes} wide={!inList} />
+        ) : null}
       </div>
 
-      <dl className="mt-3 grid gap-x-4 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[auto_1fr]">
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <Meta label="Page" value={row.pagePath} mono />
         <Meta label="Client" value={row.client} />
         <Meta label="Version" value={row.appVersion} mono />
@@ -155,6 +202,18 @@ function FeedbackCard({ row }: { row: AdminFeedbackRow }) {
   );
 }
 
+function Sent({ at }: { at: string }) {
+  return (
+    <time
+      dateTime={at}
+      // "5 min ago" can tick over between the server render and hydration.
+      suppressHydrationWarning
+    >
+      {formatRelative(at)}
+    </time>
+  );
+}
+
 function Meta({ label, value, mono }: { label: string; value: string | null; mono?: boolean }) {
   return (
     <>
@@ -165,14 +224,17 @@ function Meta({ label, value, mono }: { label: string; value: string | null; mon
 }
 
 /** A thumbnail that opens the full screenshot in a dialog. The link is presigned and lasts ten minutes. */
-function ScreenshotThumb({ url, bytes }: { url: string; bytes: number | null }) {
+function ScreenshotThumb({ url, bytes, wide }: { url: string; bytes: number | null; wide: boolean }) {
   const [broken, setBroken] = React.useState(false);
   return (
     <Dialog>
       <DialogTrigger asChild>
         <button
           type="button"
-          className="group relative h-28 w-full shrink-0 overflow-hidden rounded-lg border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:w-44"
+          className={cn(
+            "group relative w-full shrink-0 overflow-hidden rounded-lg border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+            wide ? "h-48" : "h-28 sm:w-44",
+          )}
           aria-label="View the screenshot"
         >
           {broken ? (

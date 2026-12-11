@@ -18,6 +18,55 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
 
 ## [Unreleased]
 
+## [0.54.0] — 2026-12-12
+
+### Added
+- **Search in every category and tag dropdown.** The category and tag pickers in the composer,
+  the AI review rows and the edit dialog (and the tag filter on Transactions) open with a search
+  box: type to filter, ↑/↓ to move, Enter or Tab to pick. In a tag list, Tab picks once you've
+  typed or arrowed to a tag, and otherwise moves on. Tags stay open after a pick so you can type
+  the next one, and a tag name that doesn't exist yet offers "Create" right in the list. On a
+  phone the box is there but doesn't pop the keyboard until you tap it.
+- **Admin console: every detail opens in a side panel.** Clicking a user, workspace, feedback
+  item, contact message or appeal opens it in a panel on the right, and so does a buyer or
+  workspace in Plans and Activity. The panel has everything the old page had: stats, badges,
+  lists, and every button and dialog, laid out compactly. The list stays where it is at full
+  width, the panel sits over its right side, and clicking another row swaps what the panel
+  shows. Links inside the panel (a user's workspaces, a workspace's members) open in the same
+  panel. It stays open while you filter, sort or page the list, and closes only from its ✕;
+  clicking outside doesn't close it. A search by id, or an email that matches one account, opens
+  that account's panel. Old detail links (bookmarks, Telegram alerts) open the list with that
+  panel.
+- **Count badges on the admin tabs.** Feedback, Contact and Appeals show how many items are
+  still waiting (new feedback, unanswered messages, open appeals) until someone handles them.
+  Users, Workspaces and Plans show how many signups, workspaces and paying plans arrived since
+  you last opened that tab in this browser. The badges refresh every minute while the console
+  is open.
+- **Telegram alerts carry the same counts.** New feedback, contact message and appeal alerts say
+  how many are waiting in total, and a signup alert says how many signups there have been today
+  (UTC).
+
+### Changed
+- **Bigger send and mic buttons** in the AI composer: both are now the same, slightly larger size.
+- **Smaller shortcut chips in the left sidebar** (⇧1, Q, T…), so the names come first.
+- **The "You're signed in" card on the landing page is compact:** one line with "Go to app", one
+  with the "always take me straight here" box.
+
+### Fixed
+- **The mic works however you reach the tracker.** It was refused with "Microphone access is
+  blocked for this site" whenever you arrived at the tracker by an in-app link, for example
+  from Transactions, Settings or the landing page's "Open app". The browser kept the mic
+  permission header of the first page you opened, and only the tracker's own header allowed the
+  mic. The whole app now allows it, links into the app from the public site, sign-in and the
+  admin console load the page fresh, and the app reloads once on the rare way in that still
+  carries the old header. The public site still blocks the mic. If the page itself is what
+  blocks the mic, the error now says to reload.
+- **Dragging a space (or a profile) stays inside its list.** It used to follow the pointer above
+  the list and off the sidebar, and scrolled the tracker's chat behind it.
+- **A profile's ⋯ button no longer sticks over its shortcut chip after a click.** It shows on
+  hover (and while its menu is open, or when you tab to it), not merely because the row was
+  clicked.
+
 ## [0.53.0] — 2026-12-11
 
 ### Added

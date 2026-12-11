@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -92,7 +91,6 @@ const FADE_OUT_MS = 300;
 const HERO_CLEARANCE_PX = 72;
 
 export function AppHandoff() {
-  const router = useRouter();
   // Everything comes from one external store, including `?stay=1` — reading the
   // URL with `useSearchParams` would force this page into a Suspense boundary
   // or out of static rendering. During hydration the store serves the frozen
@@ -208,16 +206,19 @@ export function AppHandoff() {
 
   useEffect(() => {
     if (view !== "redirect") return;
-    router.replace("/app");
-    // `router.replace` reports nothing back: if the RSC fetch 5xxes, times out
-    // on a cold DB, or the visitor is offline with the static shell cached,
+    // A full load, not `router.replace`: this page closes the mic in its
+    // Permissions-Policy and a client navigation would carry that into the
+    // tracker (see `lib/app-entry.ts`).
+    window.location.replace("/app");
+    // The navigation reports nothing back: if the server 5xxes, times out on a
+    // cold DB, or the visitor is offline with the static shell cached,
     // `view` stays "redirect" forever and the cover below sits over a fully
     // rendered page with no way through it — the preference that put them there
     // is only editable from behind it. Give the page back instead; the card's
     // "Go to app" is a plain link, i.e. a real second attempt.
     const timer = setTimeout(() => setStalled(true), REDIRECT_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [view, router]);
+  }, [view]);
 
   /**
    * The auto-hide timer. Two cards are exempt, both for the same reason: they
@@ -284,7 +285,7 @@ export function AppHandoff() {
   return (
     <div
       className={cn(
-        "fixed top-24 right-3 z-50 w-[min(20rem,calc(100vw-1.5rem))] sm:right-5",
+        "fixed top-24 right-3 z-50 w-[min(16.5rem,calc(100vw-1.5rem))] sm:right-5",
         // `motion-safe` only: with reduced motion the card simply goes, and
         // comes back, without the slide and fade.
         "motion-safe:transition-all motion-safe:duration-300",
@@ -309,7 +310,10 @@ export function AppHandoff() {
       role="complementary"
       aria-label="Continue to the app"
     >
-      <div className="relative flex flex-col gap-3 rounded-2xl border bg-background/95 p-4 shadow-lg shadow-black/5 backdrop-blur-md">
+      {/* Compact on purpose: one line with the way in, one with the switch.
+          It's an offer over the hero, not a dialog — anything bigger read as
+          something to deal with before the page. */}
+      <div className="relative rounded-xl border bg-background/95 py-2.5 pr-9 pl-3 shadow-md shadow-black/5 backdrop-blur-md">
         <Button
           type="button"
           variant="ghost"
@@ -319,28 +323,27 @@ export function AppHandoff() {
             dismissPrompt();
           }}
           aria-label="Dismiss"
-          className="absolute top-1.5 right-1.5 size-7 text-muted-foreground"
+          className="absolute top-1.5 right-1.5 size-6 text-muted-foreground"
         >
-          <X className="size-4" />
+          <X className="size-3.5" />
         </Button>
 
-        <div className="pr-6">
-          <p className="text-sm font-medium">
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 truncate text-sm font-medium">
             {stalled ? "Still here?" : "You’re signed in"}
           </p>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {stalled ? "Opening the app took too long." : "Pick up where you left off."}
-          </p>
+          <Button asChild size="sm" className="h-7 shrink-0 gap-1 px-2.5 text-xs">
+            <a href="/app">
+              {stalled ? "Try again" : "Go to app"}
+              <ArrowRight className="size-3.5" />
+            </a>
+          </Button>
         </div>
+        {stalled && (
+          <p className="mt-0.5 text-xs text-muted-foreground">Opening the app took too long.</p>
+        )}
 
-        <Button asChild className="w-full gap-2">
-          <a href="/app">
-            {stalled ? "Try again" : "Go to app"}
-            <ArrowRight className="size-4" />
-          </a>
-        </Button>
-
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+        <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
           <Checkbox
             checked={state.prefers}
             onCheckedChange={(checked) => setPrefersApp(checked === true)}
@@ -352,7 +355,7 @@ export function AppHandoff() {
             written down somewhere the visitor will actually see it — and this
             card is the one place they're guaranteed to be looking at it. */}
         {state.prefers && (
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
             From your next visit this page opens the app. To see it again, untick
             above or open <span className="font-mono text-foreground">/?stay=1</span>.
           </p>

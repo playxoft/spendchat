@@ -55,6 +55,7 @@ import { usePermissions } from "./permissions";
 import { AttachmentBox } from "./attachments/attachment-box";
 import { TagChip } from "./tags/tag-chip";
 import { TagSelect } from "./tags/tag-select";
+import { CategorySelect } from "./category-select";
 import { useCreatedTags } from "./tags/use-created-tags";
 import { StagedAttachmentList, useStagedAttachments } from "./attachments/staged-attachments";
 import { TransactionAttachments } from "./attachments/transaction-attachments";
@@ -65,7 +66,6 @@ import { sameTagSet, sortTagsByName, type TxnTagDTO } from "@/lib/tags";
 import type { TransactionRow } from "@/lib/queries";
 import type { Category, Profile } from "@/db/schema";
 
-const NONE = "none";
 
 export type TransactionValues = {
   id?: string;
@@ -438,25 +438,11 @@ export function TransactionDialog({
           <div className={cn("grid gap-3", profiles.length > 0 ? "grid-cols-2" : "grid-cols-1")}>
             <div className="space-y-1.5">
               <Label>Category</Label>
-              <Select
-                value={values.categoryId ?? NONE}
-                onValueChange={(v) =>
-                  setValues((prev) => ({ ...prev, categoryId: v === NONE ? null : v }))
-                }
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Category" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>No category</SelectItem>
-                  {cats.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.icon ? `${c.icon} ` : ""}
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <CategorySelect
+                categories={cats}
+                value={values.categoryId}
+                onChange={(id) => setValues((prev) => ({ ...prev, categoryId: id }))}
+              />
             </div>
             {profiles.length > 0 && (
               <div className="space-y-1.5">

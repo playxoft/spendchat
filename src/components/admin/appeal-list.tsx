@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import {
   APPEAL_RESOLUTION_LABELS,
@@ -10,11 +9,13 @@ import {
 import { cn } from "@/lib/utils";
 import type { AdminAppealRow } from "@/services/appeals";
 import { formatDateTime, formatRelative, personEmail } from "./admin-ui";
+import { AdminViewLink } from "./view-link";
 
 /**
  * The appeals inbox's rows: the account (email, and name when there is one), the
  * ground of the suspension it answers, its status or outcome, and the start of
- * what they wrote as plain text. Each row opens the appeal. Server-rendered.
+ * what they wrote as plain text. Each row opens the appeal in the side panel;
+ * the one it shows is marked. Server-rendered.
  */
 
 const tag = "h-4.5 px-1.5 text-[11px] leading-none";
@@ -41,9 +42,10 @@ export function AppealList({ rows }: { rows: AdminAppealRow[] }) {
     <ul className="divide-y overflow-hidden rounded-xl border bg-card">
       {rows.map((row) => (
         <li key={row.id}>
-          <Link
-            href={`/admin/appeals/${row.id}`}
-            className="block px-4 py-3 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/60"
+          <AdminViewLink
+            kind="appeal"
+            id={row.id}
+            className="block px-4 py-3 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 aria-[current=true]:bg-muted"
           >
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               <span className={cn("min-w-0 truncate", row.status === "open" ? "font-semibold" : "font-medium")}>
@@ -63,7 +65,7 @@ export function AppealList({ rows }: { rows: AdminAppealRow[] }) {
               </span>
             </div>
             <p className="mt-1 line-clamp-2 break-words text-sm text-muted-foreground">{row.preview}</p>
-          </Link>
+          </AdminViewLink>
         </li>
       ))}
     </ul>

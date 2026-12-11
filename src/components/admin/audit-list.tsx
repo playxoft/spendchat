@@ -1,13 +1,14 @@
-import Link from "next/link";
 import type { AdminAuditEntry } from "@/services/admin-monitor";
 import { shortId } from "@/lib/privacy-mask";
 import { AdminEmpty, formatDateTime, personEmail } from "./admin-ui";
 import { auditActionLabel } from "./audit-labels";
+import { AdminViewLink } from "./view-link";
 
 /**
  * Admin actions on one person or workspace, newest first — who did it (their email),
  * what, when, and the non-personal details the service kept (plan, end date,
- * a ban's reason…). Server-rendered.
+ * a ban's reason…); the workspace or account it touched opens in the side
+ * panel. Server-rendered.
  */
 
 function detailValue(v: string | number | boolean | null): string {
@@ -24,9 +25,9 @@ export function AdminAuditList({
 }: {
   entries: AdminAuditEntry[];
   empty?: string;
-  /** false on that workspace's own page. */
+  /** false in that workspace's own panel. */
   showWorkspace?: boolean;
-  /** false on that person's own page. */
+  /** false in that person's own panel. */
   showTarget?: boolean;
 }) {
   if (entries.length === 0) return <AdminEmpty>{empty}</AdminEmpty>;
@@ -45,14 +46,14 @@ export function AdminAuditList({
             <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
               <span>by {personEmail(e.adminEmail)}</span>
               {showWorkspace && e.workspaceId ? (
-                <Link href={`/admin/workspaces/${e.workspaceId}`} className="font-mono hover:text-foreground hover:underline">
+                <AdminViewLink kind="workspace" id={e.workspaceId} className="font-mono hover:text-foreground hover:underline">
                   workspace {shortId(e.workspaceId)}
-                </Link>
+                </AdminViewLink>
               ) : null}
               {showTarget && e.targetUserId ? (
-                <Link href={`/admin/users/${e.targetUserId}`} className="font-mono hover:text-foreground hover:underline">
+                <AdminViewLink kind="user" id={e.targetUserId} className="font-mono hover:text-foreground hover:underline">
                   user {shortId(e.targetUserId)}
-                </Link>
+                </AdminViewLink>
               ) : null}
             </p>
             {details.length > 0 ? (

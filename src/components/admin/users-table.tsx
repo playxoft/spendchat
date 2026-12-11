@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PlanBadge } from "@/components/app/plan-badge";
@@ -6,11 +5,12 @@ import { shortId } from "@/lib/privacy-mask";
 import type { AdminUserRow } from "@/services/admin-monitor";
 import { ClickableRow } from "./clickable-row";
 import { formatBytes, formatCount, formatDate, formatDateTime, formatRelative, personEmail, personName } from "./admin-ui";
+import { AdminViewLink } from "./view-link";
 
 /**
  * The admin's people list. Server-rendered (times are relative to the request,
- * so there's nothing to hydrate); a row opens the person's page, and the email
- * is the real link for keyboards and new tabs. A person is their email, name
+ * so there's nothing to hydrate); a row opens the person in the side panel, and
+ * the email is the real link for keyboards. A person is their email, name
  * and id, with the abuse signals beside them — nothing about their money and
  * nothing they recorded.
  */
@@ -102,17 +102,17 @@ export function UsersTable({ rows }: { rows: AdminUserRow[] }) {
         </TableHeader>
         <TableBody>
           {rows.map((r) => {
-            const href = `/admin/users/${r.id}`;
             return (
-              <ClickableRow key={r.id} href={href} className="border-b">
+              <ClickableRow key={r.id} view={{ kind: "user", id: r.id }} className="border-b">
                 <TableCell className="pl-3">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Link
-                      href={href}
+                    <AdminViewLink
+                      kind="user"
+                      id={r.id}
                       className="break-all font-medium underline-offset-4 outline-none hover:underline focus-visible:underline"
                     >
                       {personEmail(r.email)}
-                    </Link>
+                    </AdminViewLink>
                     {r.isSiteAdmin ? <SiteAdminTag /> : null}
                     <AbuseBadges disposable={r.disposable} sameInboxCount={r.sameInboxCount} />
                   </div>

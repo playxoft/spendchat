@@ -1,14 +1,15 @@
-import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { CONTACT_REASON_LABELS, CONTACT_STATUS_LABELS, type ContactStatus } from "@/lib/contact";
 import { cn } from "@/lib/utils";
 import type { AdminContactRow } from "@/services/contact";
 import { formatDateTime, formatRelative } from "./admin-ui";
+import { AdminViewLink } from "./view-link";
 
 /**
  * The contact inbox's rows: who wrote (real name and email — the one place the
  * console shows them, so we can reply), the topic, the subject and the start of
- * the message as plain text. Each row opens the message. Server-rendered.
+ * the message as plain text. Each row opens the message in the side panel; the
+ * one it shows is marked. Server-rendered.
  */
 
 const tag = "h-4.5 px-1.5 text-[11px] leading-none";
@@ -29,9 +30,10 @@ export function ContactList({ rows }: { rows: AdminContactRow[] }) {
     <ul className="divide-y overflow-hidden rounded-xl border bg-card">
       {rows.map((row) => (
         <li key={row.id}>
-          <Link
-            href={`/admin/contact/${row.id}`}
-            className="block px-4 py-3 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/60"
+          <AdminViewLink
+            kind="contact"
+            id={row.id}
+            className="block px-4 py-3 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 aria-[current=true]:bg-muted"
           >
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               <span className={cn("min-w-0 truncate", row.status === "new" ? "font-semibold" : "font-medium")}>
@@ -54,7 +56,7 @@ export function ContactList({ rows }: { rows: AdminContactRow[] }) {
             </div>
             <p className={cn("mt-1 truncate text-sm", row.status === "new" && "font-medium")}>{row.subject}</p>
             <p className="mt-0.5 line-clamp-2 break-words text-sm text-muted-foreground">{row.preview}</p>
-          </Link>
+          </AdminViewLink>
         </li>
       ))}
     </ul>

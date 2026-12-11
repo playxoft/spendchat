@@ -8,7 +8,9 @@ import {
   type ContactReason,
   type ContactStatus,
 } from "@/lib/contact";
+import { adminViewParam } from "@/lib/admin-view";
 import { listContactMessages } from "@/services/contact";
+import { AdminDetailPanel } from "@/components/admin/detail-panel";
 import {
   AdminChipLinks,
   AdminEmpty,
@@ -55,65 +57,69 @@ export default async function AdminContactPage({
   const reason = pick<ReasonFilter>(one(sp.reason), REASONS, "all");
   const page = pageParam(sp.page);
 
-  // What every link on the page keeps; defaults are left out of the URL.
+  // What every link on the page keeps — the open side panel too; defaults are left out of the URL.
   const params = {
     status: status === "new" ? undefined : status,
     reason: reason === "all" ? undefined : reason,
+    view: adminViewParam(sp.view),
   };
 
   const result = await listContactMessages(admin, { status, reason, page });
   const everything = Object.values(result.counts).reduce((a, b) => a + b, 0);
 
   return (
-    <div className="space-y-5">
-      <AdminPageHeader
-        title="Contact"
-        description={
-          <>
-            {formatCount(result.total)} {result.total === 1 ? "message" : "messages"}
-            {status === "all" && reason === "all" ? "" : " in this view"}. Senders&apos; names and emails are
-            shown so you can reply — keep them out of screenshots and chats.
-          </>
-        }
-      />
-
-      <div className="space-y-2">
-        <AdminChipLinks
-          label="Status"
-          items={STATUSES.map((s) => ({
-            key: s,
-            label: `${s === "all" ? "All" : CONTACT_STATUS_LABELS[s]} · ${formatCount(s === "all" ? everything : result.counts[s])}`,
-            href: adminHref(PATH, params, { status: s === "new" ? undefined : s, page: undefined }),
-            active: status === s,
-          }))}
+    <>
+      <div className="space-y-5">
+        <AdminPageHeader
+          title="Contact"
+          description={
+            <>
+              {formatCount(result.total)} {result.total === 1 ? "message" : "messages"}
+              {status === "all" && reason === "all" ? "" : " in this view"}. Senders&apos; names and emails are
+              shown so you can reply — keep them out of screenshots and chats.
+            </>
+          }
         />
-        <AdminChipLinks
-          label="Topic"
-          items={REASONS.map((r) => ({
-            key: r,
-            label: r === "all" ? "Any topic" : CONTACT_REASON_LABELS[r],
-            href: adminHref(PATH, params, { reason: r === "all" ? undefined : r, page: undefined }),
-            active: reason === r,
-          }))}
-        />
-      </div>
 
-      {result.rows.length === 0 ? (
-        <AdminEmpty>
-          {status === "new" && reason === "all" ? "No new messages — you're all caught up." : "Nothing here."}
-        </AdminEmpty>
-      ) : (
-        <>
-          <ContactList rows={result.rows} />
-          <AdminPagination
-            path={PATH}
-            params={params}
-            page={result.page}
-            pageSize={result.pageSize}
-            total={result.total}
+        <div className="space-y-2">
+          <AdminChipLinks
+            label="Status"
+            items={STATUSES.map((s) => ({
+              key: s,
+              label: `${s === "all" ? "All" : CONTACT_STATUS_LABELS[s]} · ${formatCount(s === "all" ? everything : result.counts[s])}`,
+              href: adminHref(PATH, params, { status: s === "new" ? undefined : s, page: undefined }),
+              active: status === s,
+            }))}
           />
-        </>
-      )}
-    </div>
+          <AdminChipLinks
+            label="Topic"
+            items={REASONS.map((r) => ({
+              key: r,
+              label: r === "all" ? "Any topic" : CONTACT_REASON_LABELS[r],
+              href: adminHref(PATH, params, { reason: r === "all" ? undefined : r, page: undefined }),
+              active: reason === r,
+            }))}
+          />
+        </div>
+
+        {result.rows.length === 0 ? (
+          <AdminEmpty>
+            {status === "new" && reason === "all" ? "No new messages — you're all caught up." : "Nothing here."}
+          </AdminEmpty>
+        ) : (
+          <>
+            <ContactList rows={result.rows} />
+            <AdminPagination
+              path={PATH}
+              params={params}
+              page={result.page}
+              pageSize={result.pageSize}
+              total={result.total}
+            />
+          </>
+        )}
+      </div>
+      <AdminDetailPanel admin={admin} view={sp.view} />
+    </>
   );
 }

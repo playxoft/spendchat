@@ -21,7 +21,7 @@ import {
 } from "@/services/account-notices";
 
 /**
- * Banning, unbanning and warning an account, for site admins (`/admin/users/<id>`).
+ * Banning, unbanning and warning an account, for site admins (an account's side panel, `/admin/users?view=user:<id>`).
  * A ban is two locks, applied together:
  *  1. **Database** — `users.banned_at` (+ `ban_ground`, the ground the person
  *     is told, and `ban_reason`, the admin's private note). `resolveUser`

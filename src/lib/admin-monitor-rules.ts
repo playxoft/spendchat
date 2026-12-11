@@ -1,3 +1,4 @@
+import { ADMIN_VIEW_PARAM, adminViewHref, formatAdminView, parseAdminView, type AdminView } from "@/lib/admin-view";
 import type { Acquisition } from "@/lib/attribution";
 import { isFailingStatus, isLiveStatus } from "@/lib/billing-rules";
 import type { PersonalPlan } from "@/lib/plans";
@@ -141,12 +142,15 @@ const KEEP_VALUE = /^[A-Za-z]{1,24}$/;
  * `?q=<part>` for part of an email or a name, `?nomatch=1` for no match,
  * none of them for an empty search — plus whichever of
  * the page's other params (`keep`: filter, sort, plan, tab) are plain words.
- * Paging restarts.
+ * Paging restarts. `view` — the account or workspace an id search found
+ * (`adminSearchView`) — opens it in the side panel (`?view=user:<id>`); only
+ * for an id target, so it's never anything but an id.
  */
 export function adminSearchHref(
   path: AdminSearchPath,
   target: AdminSearchTarget,
   keep: Record<string, string | null | undefined> = {},
+  view: AdminView | null = null,
 ): string {
   const qs = new URLSearchParams();
   if (target.kind === "id") qs.set("q", target.id);
@@ -154,11 +158,12 @@ export function adminSearchHref(
   else if (target.kind === "term" && !isAddressSearch(target.term)) qs.set("q", target.term);
   else if (target.kind !== "all") qs.set("nomatch", "1");
   for (const [k, v] of Object.entries(keep)) {
-    if (k === "q" || k === "nomatch" || k === "page") continue;
+    if (k === "q" || k === "nomatch" || k === "page" || k === ADMIN_VIEW_PARAM) continue;
     if (typeof v === "string" && KEEP_VALUE.test(v)) qs.set(k, v);
   }
-  const s = qs.toString();
-  return s ? `${path}?${s}` : path;
+  // Re-parsed, so whatever built `view`, only `<kind>:<uuid>` is ever written.
+  const panel = target.kind === "id" && view ? parseAdminView(formatAdminView(view)) : null;
+  return adminViewHref(path, qs, panel);
 }
 
 /** A 1-based page number from untrusted input. */

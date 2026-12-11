@@ -506,9 +506,9 @@ describe("the page", () => {
     for (const sp of [{}, { status: "failing", plan: "pro" }, { tab: "given" }, { tab: "give" }, { tab: "nope", page: "9" }]) {
       expect(await visit(sp), JSON.stringify(sp)).toBe("rendered");
     }
-    // A search lands on Give a plan, and says so in the URL.
+    // A search lands on Give a plan, and says so in the URL — with the account it found in the side panel.
     expect(await visit({ q: "nobody@example.com" })).toBe("/admin/plans?nomatch=1&tab=give");
-    expect(await visit({ q: "ana@example.com" })).toBe(`/admin/plans?q=${uid("ana")}&tab=give`);
+    expect(await visit({ q: "ana@example.com" })).toBe(`/admin/plans?q=${uid("ana")}&tab=give&view=user:${uid("ana")}`);
     signInAs("eve");
     await bootstrapUser("eve");
     expect(await visit({})).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
@@ -541,6 +541,10 @@ describe("the tables", () => {
     expect(html).toContain("Paid charges");
     expect(html).toContain("Promo code");
     expect(html).toContain("beta tester");
+    // A buyer and a workspace open in the side panel on this page — never a page of their own.
+    expect(html).toContain("view=user:");
+    expect(html).toContain("view=workspace:");
+    expect(html).not.toMatch(/href="\/admin\/(users|workspaces)\//);
 
     const money = [
       String(AMOUNT),

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_RECORDING_MS } from "@/lib/ai-limits";
+import { documentBlocksMic } from "@/lib/mic-policy";
 
 /**
  * Push-to-talk recording for the composer's mic, with a free live preview.
@@ -112,8 +113,14 @@ async function describeMicError(err: unknown): Promise<string> {
     } catch {
       /* Permissions API or the "microphone" name is unsupported — fall through */
     }
+    // The page's own header, not the person's setting: a client navigation in
+    // from a page that closes the mic (see `lib/mic-policy.ts`). A reload
+    // fixes it; the site settings never would.
+    if (documentBlocksMic()) {
+      return "The microphone needs a fresh page here — reload the page and try again.";
+    }
     if (state === "denied") {
-      return "Microphone access is blocked for this site. Allow it in your browser's site settings — if it's already allowed, the page is blocking it with a Permissions-Policy header.";
+      return "Microphone access is blocked for this site. Allow it in your browser's site settings, then try again.";
     }
     return "Microphone access was dismissed — allow it when your browser asks.";
   }

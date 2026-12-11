@@ -162,6 +162,7 @@ describe("every server action is rate limited", () => {
       [
         // read-only
         "adminSearch",
+        "adminTabCounts",
         "checkoutReturnStatus",
         "countTransactionsForTag",
         "getProfileDeletionImpact",

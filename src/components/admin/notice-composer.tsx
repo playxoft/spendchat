@@ -125,93 +125,97 @@ export function NoticeComposer({
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <div className="min-w-0 space-y-3">
-        {templates.length > 1 ? (
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-template`}>Template</Label>
-            <Select
-              value={value.templateKey ?? ""}
-              onValueChange={(key) => {
-                const t = getNoticeTemplate(key);
-                if (t) onChange(templateValue(t));
-              }}
-              disabled={disabled}
-            >
-              <SelectTrigger id={`${id}-template`} className="w-full">
-                <SelectValue placeholder="Your own words" />
-              </SelectTrigger>
-              <SelectContent>
-                {templates.map((t) => (
-                  <SelectItem key={t.key} value={t.key}>
-                    {t.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-subject`}>Subject</Label>
-          <Input
-            id={`${id}-subject`}
-            value={value.subject}
-            onChange={(e) => onChange({ ...value, subject: e.target.value.slice(0, NOTICE_SUBJECT_MAX) })}
-            maxLength={NOTICE_SUBJECT_MAX}
-            disabled={disabled}
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <Label htmlFor={`${id}-body`}>Message</Label>
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {value.body.length.toLocaleString("en-US")}/{NOTICE_BODY_MAX.toLocaleString("en-US")}
-            </span>
-          </div>
-          <Textarea
-            ref={bodyRef}
-            id={`${id}-body`}
-            value={value.body}
-            onChange={(e) => onChange({ ...value, body: e.target.value.slice(0, NOTICE_BODY_MAX) })}
-            maxLength={NOTICE_BODY_MAX}
-            rows={14}
-            className="font-mono text-xs leading-relaxed"
-            disabled={disabled}
-            aria-describedby={`${id}-hint`}
-          />
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-muted-foreground">Insert:</span>
-            {chips.map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => insert(p)}
+    // Side by side when the composer itself is wide (a wide dialog), stacked in
+    // the console's side panel — by its own width, not the window's.
+    <div className="@container">
+      <div className="grid gap-4 @3xl:grid-cols-2">
+        <div className="min-w-0 space-y-3">
+          {templates.length > 1 ? (
+            <div className="space-y-1.5">
+              <Label htmlFor={`${id}-template`}>Template</Label>
+              <Select
+                value={value.templateKey ?? ""}
+                onValueChange={(key) => {
+                  const t = getNoticeTemplate(key);
+                  if (t) onChange(templateValue(t));
+                }}
                 disabled={disabled}
-                title={PLACEHOLDER_HINTS[p]}
-                className="rounded-md border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-foreground transition-colors hover:bg-accent disabled:opacity-50"
               >
-                {`{{${p}}}`}
-              </button>
-            ))}
-          </div>
-          <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-            Placeholders are filled in when it&apos;s sent — the preview shows where each one goes. Blank lines start a
-            new paragraph. Words in <span className="font-mono">[[…]]</span> are yours to write.
-          </p>
-          {problem ? (
-            <p role="alert" className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
-              <AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0" />
-              {problem}
-            </p>
+                <SelectTrigger id={`${id}-template`} className="w-full">
+                  <SelectValue placeholder="Your own words" />
+                </SelectTrigger>
+                <SelectContent>
+                  {templates.map((t) => (
+                    <SelectItem key={t.key} value={t.key}>
+                      {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           ) : null}
-        </div>
-      </div>
 
-      <div className="min-w-0 space-y-1.5">
-        <p className="text-sm font-medium">Preview</p>
-        <NoticePreview kind={kind} subject={value.subject} body={value.body} />
+          <div className="space-y-1.5">
+            <Label htmlFor={`${id}-subject`}>Subject</Label>
+            <Input
+              id={`${id}-subject`}
+              value={value.subject}
+              onChange={(e) => onChange({ ...value, subject: e.target.value.slice(0, NOTICE_SUBJECT_MAX) })}
+              maxLength={NOTICE_SUBJECT_MAX}
+              disabled={disabled}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor={`${id}-body`}>Message</Label>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {value.body.length.toLocaleString("en-US")}/{NOTICE_BODY_MAX.toLocaleString("en-US")}
+              </span>
+            </div>
+            <Textarea
+              ref={bodyRef}
+              id={`${id}-body`}
+              value={value.body}
+              onChange={(e) => onChange({ ...value, body: e.target.value.slice(0, NOTICE_BODY_MAX) })}
+              maxLength={NOTICE_BODY_MAX}
+              rows={14}
+              className="font-mono text-xs leading-relaxed"
+              disabled={disabled}
+              aria-describedby={`${id}-hint`}
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Insert:</span>
+              {chips.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => insert(p)}
+                  disabled={disabled}
+                  title={PLACEHOLDER_HINTS[p]}
+                  className="rounded-md border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                >
+                  {`{{${p}}}`}
+                </button>
+              ))}
+            </div>
+            <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+              Placeholders are filled in when it&apos;s sent — the preview shows where each one goes. Blank lines start a
+              new paragraph. Words in <span className="font-mono">[[…]]</span> are yours to write.
+            </p>
+            {problem ? (
+              <p role="alert" className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                <AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0" />
+                {problem}
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="min-w-0 space-y-1.5">
+          <p className="text-sm font-medium">Preview</p>
+          <NoticePreview kind={kind} subject={value.subject} body={value.body} />
+        </div>
       </div>
     </div>
   );

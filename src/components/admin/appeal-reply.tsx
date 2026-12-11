@@ -64,9 +64,9 @@ export function AppealReply({ appealId, suspended }: { appealId: string; suspend
         res.firebase === "unchanged"
           ? ""
           : res.concurrentChange
-            ? " Account restored — but another admin changed its ban at the same moment; check the user's page."
+            ? " Account restored — but another admin changed its ban at the same moment; check the account's panel."
             : res.firebase === "failed"
-              ? " Account restored, but Firebase didn't update — retry it on the user's page."
+              ? " Account restored, but Firebase didn't update — retry it in the account's panel."
               : " Account restored.";
       const clean = res.notice === "sent" && res.firebase !== "failed" && !res.concurrentChange;
       (clean ? toast.success : toast.warning)(`${mailed}${lifted}`);
@@ -81,11 +81,12 @@ export function AppealReply({ appealId, suspended }: { appealId: string; suspend
 
   return (
     <section aria-labelledby="reply-heading" className="space-y-4 rounded-xl border bg-card p-4">
-      <h2 id="reply-heading" className="text-sm font-semibold">
+      <h3 id="reply-heading" className="text-sm font-semibold">
         Reply
-      </h2>
+      </h3>
 
-      <div role="radiogroup" aria-label="Outcome" className="grid gap-2 sm:grid-cols-3">
+      {/* One per line: the side panel is too narrow for three across. */}
+      <div role="radiogroup" aria-label="Outcome" className="grid gap-2">
         {APPEAL_RESOLUTIONS.map((r) => {
           const off = r === "upheld" && !suspended;
           return (

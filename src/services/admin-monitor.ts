@@ -48,6 +48,7 @@ import {
   type PurchaseState,
   publicAuditDetails,
 } from "@/lib/admin-monitor-rules";
+import type { AdminView } from "@/lib/admin-view";
 import {
   LIVE_STATUSES,
   TRIALS_PER_PERSON,
@@ -108,7 +109,8 @@ import { inTrialNow, trialLedgerKey } from "@/services/billing";
  *   an email or a name (≥ 2 characters, `ILIKE` with `%`/`_` escaped). Any
  *   text with an "@" — a whole address or part of one — is resolved on the
  *   server first (`resolveAdminSearch`), so it never sits in a console URL; a
- *   part without an "@" may.
+ *   part without an "@" may. The side panel an item opens in is named by id
+ *   alone (`?view=user:<id>`, `lib/admin-view.ts`).
  * - This is the console only. Telegram ops alerts stay masked (`maskEmail`,
  *   `lib/ops-alert-messages.ts` — a third party carries them), and logs keep
  *   raw emails out of their messages.
@@ -151,6 +153,26 @@ export async function resolveAdminSearch(admin: Admin, q: string | null | undefi
   if (found.length === 1) return { kind: "id", id: found[0]!.id };
   const fragment = addressFragment(text);
   return fragment ? { kind: "term", term: fragment } : { kind: "nomatch" };
+}
+
+/**
+ * The side panel a search that found an id opens (`adminSearchHref`'s `view`):
+ * the account with that id, else the workspace — an address that resolved to
+ * one account is always the account. Null for any other search, or an id that's
+ * neither.
+ */
+export async function adminSearchView(admin: Admin, target: AdminSearchTarget): Promise<AdminView | null> {
+  assertAdmin(admin);
+  if (target.kind !== "id" || !isUuid(target.id)) return null;
+  const id = target.id.toLowerCase();
+  const db = getDb();
+  const [[person], [ws]] = await Promise.all([
+    db.select({ id: users.id }).from(users).where(eq(users.id, id)).limit(1),
+    db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, id)).limit(1),
+  ]);
+  if (person) return { kind: "user", id };
+  if (ws) return { kind: "workspace", id };
+  return null;
 }
 
 export const ADMIN_PAGE_SIZE = 50;
@@ -359,7 +381,7 @@ export type AdminWorkspaceDetail = AdminWorkspaceRow & {
     period: string;
     cancelAtPeriodEnd: boolean;
     currentPeriodEnd: string | null;
-    /** The buyer's id, for a link to their page. */
+    /** The buyer's id, for a link to their side panel. */
     buyerUserId: string | null;
   } | null;
   categories: number;
@@ -557,9 +579,11 @@ const NOT_PAYING_STATUSES = LIVE_STATUSES.filter((s) => !entitlesPlan(s));
 
 /**
  * A live subscription that pays for the plan now — what the overview's
- * "Subscribed" counts, and Plans → Purchased's default view lists.
+ * "Subscribed" counts, and Plans → Purchased's default view lists. Exported
+ * for the Plans tab badge (`services/attention-counts.ts`), which counts the
+ * same rows.
  */
-function payingSubscription(): SQL {
+export function payingSubscription(): SQL {
   return and(inArray(workspaceSubscriptions.status, PAYING_STATUSES), isNull(workspaceSubscriptions.supersededAt))!;
 }
 

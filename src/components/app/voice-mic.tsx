@@ -170,7 +170,7 @@ export function VoiceMicButton({
       className={cn(
         "relative shrink-0 touch-none rounded-full p-0 select-none",
         // Matches the send button it sits beside inside the note box's corner.
-        dense ? "size-8" : "size-9",
+        dense ? "size-9" : "size-10",
         recording && "bg-red-500/10 text-red-600 hover:bg-red-500/15 dark:text-red-400",
       )}
     >
@@ -184,10 +184,10 @@ export function VoiceMicButton({
         />
       )}
       {busy ? (
-        <Loader2 className={cn("animate-spin", dense ? "size-4" : "size-5")} />
+        <Loader2 className={cn("animate-spin", dense ? "size-4.5" : "size-5")} />
       ) : (
         <Mic
-          className={cn("relative", dense ? "size-4" : "size-5", recording && "animate-pulse")}
+          className={cn("relative", dense ? "size-4.5" : "size-5", recording && "animate-pulse")}
         />
       )}
     </Button>
@@ -263,13 +263,13 @@ export function VoiceMicUpsell({
           className={cn(
             // Muted rather than greyed out: it works, it just leads elsewhere.
             "shrink-0 rounded-full p-0 text-muted-foreground",
-            dense ? "size-8" : "size-9",
+            dense ? "size-9" : "size-10",
           )}
         >
           {/* The lock rides on the glyph's corner rather than the button's, so
               it stays on the circle the button draws on hover. */}
           <span className="relative">
-            <Mic aria-hidden className={dense ? "size-4" : "size-5"} />
+            <Mic aria-hidden className={dense ? "size-4.5" : "size-5"} />
             <span
               aria-hidden
               className="absolute -right-1 -bottom-1 flex size-3 items-center justify-center rounded-full bg-background"

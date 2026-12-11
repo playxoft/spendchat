@@ -31,6 +31,7 @@ import { PermissionsProvider } from "@/components/app/permissions";
 import { PlanProvider } from "@/components/app/upgrade-dialog";
 import { AttachmentViewerProvider } from "@/components/app/attachments/attachment-viewer";
 import { TimezoneSync } from "@/components/app/timezone-sync";
+import { MicPolicyReload } from "@/components/app/mic-policy-reload";
 import { TermsGate } from "@/components/app/terms-gate";
 import { CurrencyStepDialog } from "@/components/app/currency-step-dialog";
 import { OnboardingFlowProvider } from "@/components/app/onboarding-flow";
@@ -179,6 +180,8 @@ export default async function AppLayout({
       )}
       {/* Reports the browser's timezone so server-rendered times match the viewer's region. */}
       <TimezoneSync current={timeZone} />
+      {/* Reloads once if this page arrived with a policy that refuses the mic. */}
+      <MicPolicyReload />
       {/* App-wide keyboard shortcuts (nav, add, bulk add, focus search). */}
       <Suspense fallback={null}>
         <GlobalShortcuts

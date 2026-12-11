@@ -35,7 +35,7 @@ import { DURATION_PRESETS, durationDays, durationText, shortDate } from "@/compo
 
 /**
  * Giving a workspace a plan and taking it back — shared by Plans (the account
- * search) and a workspace's own page. A workspace is named by its short id,
+ * search) and a workspace's side panel. A workspace is named by its short id,
  * never its name (a default one is "<name>'s Workspace").
  */
 

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { enterApp } from "@/lib/app-entry";
 import { getAdditionalUserInfo, signInWithPopup, signOut } from "firebase/auth";
 import { Button } from "@/components/ui/button";
 import { getFirebaseAuth, googleProvider, syncSession } from "@/lib/firebase";
@@ -83,7 +84,7 @@ export function GoogleSignInButton({
       router.replace(SUSPENDED_PATH);
       return true;
     }
-    router.push(next ?? "/app");
+    enterApp(next ?? "/app", router);
     router.refresh();
     return true;
   }

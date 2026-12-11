@@ -5,7 +5,9 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { ChevronDown, Tags } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { searchByName } from "@/lib/picker-search";
 import type { Category } from "@/db/schema";
+import { PickerSearchInput, usePickerSearch } from "./picker-search";
 
 type Cat = Pick<Category, "id" | "name" | "kind" | "icon">;
 
@@ -20,6 +22,11 @@ type Cat = Pick<Category, "id" | "name" | "kind" | "icon">;
  * `dense` is a modifier on the default shape, not a third shape: the chip row is
  * unchanged, but the trailing "More" trigger drops its label at every width so
  * the row can share a line with the rest of the compact composer.
+ *
+ * The picker opens with a search box: type to filter the grid, ↓/↑ to move
+ * through it in reading order, Enter or Tab to pick. A keyboard pick always
+ * sets the category — only a click on the current one clears it, as on the
+ * chips — so Enter on an untouched search never throws the pick away.
  */
 export function CategoryRow({
   categories,
@@ -38,6 +45,18 @@ export function CategoryRow({
 }) {
   const [open, setOpen] = React.useState(false);
   const reduced = useReducedMotion();
+  const search = usePickerSearch({
+    open,
+    startIndex: Math.max(0, categories.findIndex((c) => c.id === value)),
+  });
+  // Taken apart up front: `bindList` goes to `ref`, and reading the rest off
+  // the same object after that would count as reading a ref during render.
+  const { bindList, listId, onOpenAutoFocus, query, nav } = search;
+  const results = searchByName(categories, query);
+  const { active, onKeyDown, optionProps } = nav(results.length, (i) => {
+    onChange(results[i].id);
+    setOpen(false);
+  });
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const selected = value ? (categories.find((c) => c.id === value) ?? null) : null;
 
@@ -77,32 +96,59 @@ export function CategoryRow({
       align="end"
       side="top"
       closeOnOutsideClick
-      className="w-auto max-w-[min(92vw,30rem)]"
+      onOpenAutoFocus={onOpenAutoFocus}
+      // The search box spans the top edge-to-edge, so the padding moves
+      // inside, onto the grid and the footer.
+      className="w-[min(92vw,30rem)] gap-0 overflow-hidden p-0"
     >
       {categories.length > 0 && (
-        <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => {
-                onChange(value === c.id ? null : c.id);
-                setOpen(false);
-              }}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted",
-                value === c.id && "bg-muted font-medium",
-              )}
-            >
-              <span aria-hidden>{c.icon ?? "🏷️"}</span>
-              <span className="truncate">{c.name}</span>
-            </button>
-          ))}
-        </div>
+        <>
+          <PickerSearchInput
+            search={search}
+            active={active}
+            onKeyDown={onKeyDown}
+            placeholder="Search categories…"
+            label="Search categories"
+          />
+          <div
+            ref={bindList}
+            id={listId}
+            role="listbox"
+            aria-label="Categories"
+            className="grid max-h-60 grid-cols-2 content-start gap-1 overflow-y-auto p-2 sm:grid-cols-3"
+          >
+            {results.length === 0 ? (
+              <p className="col-span-full px-2 py-3 text-center text-sm text-muted-foreground">
+                No category matches “{query.trim()}”
+              </p>
+            ) : (
+              results.map((c, i) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="option"
+                  {...optionProps(i)}
+                  aria-selected={value === c.id}
+                  onClick={() => {
+                    onChange(value === c.id ? null : c.id);
+                    setOpen(false);
+                  }}
+                  className={cn(
+                    "inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm outline-none",
+                    value === c.id && "font-medium",
+                    i === active ? "bg-accent text-accent-foreground" : value === c.id && "bg-muted",
+                  )}
+                >
+                  <span aria-hidden>{c.icon ?? "🏷️"}</span>
+                  <span className="truncate">{c.name}</span>
+                </button>
+              ))
+            )}
+          </div>
+        </>
       )}
       {onEdit && (
-        <>
-          {categories.length > 0 && <div className="my-2 border-t" />}
+        <div className={cn("p-1", categories.length > 0 && "border-t")}>
           <button
             type="button"
             onClick={() => {
@@ -114,7 +160,7 @@ export function CategoryRow({
             <Tags className="size-4 text-muted-foreground" />
             Edit categories
           </button>
-        </>
+        </div>
       )}
     </PopoverContent>
   );

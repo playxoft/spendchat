@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,6 +5,7 @@ import { PLAN_NAMES, type PersonalPlan } from "@/lib/plans";
 import { PERIOD_LABEL, type Period } from "@/lib/pricing";
 import { shortId } from "@/lib/privacy-mask";
 import { GrantList, GrantPlanButton, type GrantView } from "@/components/admin/grant-controls";
+import { AdminViewLink } from "@/components/admin/view-link";
 import { PlanBadge } from "../plan-badge";
 import { personEmail, personName } from "@/components/admin/admin-ui";
 import { shortDate } from "./admin-format";
@@ -46,9 +46,9 @@ export function AdminAccounts({ accounts }: { accounts: Account[] }) {
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-2 text-base">
               <UserRound aria-hidden className="size-4" />
-              <Link href={`/admin/users/${a.id}`} className={`break-all ${link}`}>
+              <AdminViewLink kind="user" id={a.id} className={`break-all ${link}`}>
                 {personEmail(a.email)}
-              </Link>
+              </AdminViewLink>
             </CardTitle>
             <CardDescription>
               {personName(a.name)} · Joined {shortDate(a.createdAt)} ·{" "}
@@ -76,9 +76,9 @@ function WorkspaceRow({ w }: { w: Workspace }) {
   return (
     <li className="space-y-2 px-3 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <Link href={`/admin/workspaces/${w.id}`} className={`font-mono font-medium ${link}`} title={w.id}>
+        <AdminViewLink kind="workspace" id={w.id} className={`font-mono font-medium ${link}`} title={w.id}>
           {shortId(w.id)}
-        </Link>
+        </AdminViewLink>
         <PlanBadge plan={w.plan} />
         <Badge variant="outline" className="h-4.5 px-1.5 text-[11px] leading-none">
           {w.role}
@@ -95,9 +95,9 @@ function WorkspaceRow({ w }: { w: Workspace }) {
         ) : (
           <>
             Owned by{" "}
-            <Link href={`/admin/users/${w.ownerId}`} className={`break-all ${link}`}>
+            <AdminViewLink kind="user" id={w.ownerId} className={`break-all ${link}`}>
               {personEmail(w.ownerEmail)}
-            </Link>
+            </AdminViewLink>
             {w.ownerName ? ` (${personName(w.ownerName)})` : ""}
           </>
         )}
