@@ -59,11 +59,18 @@ for (const item of ALL_SECTIONS) SECTIONS[item.id] = item;
 
 // A fixed 32px row: the shortest that still makes a comfortable target and
 // fits the 22px shortcut chip, so a row with a chip is no taller than one without.
+// Nothing in it wraps into the next row: its label goes in `<Label>`, which
+// truncates, and the icons and chips beside the label never shrink.
 function rowClass(active: boolean) {
   return cn(
-    "flex h-8 items-center gap-3 rounded-lg px-3 text-sm transition-colors",
+    "flex h-8 items-center gap-3 rounded-lg px-3 text-sm whitespace-nowrap transition-colors [&>svg]:shrink-0",
     active ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
   );
+}
+
+/** A row's label: one line, cut short with an ellipsis rather than wrapping out of the fixed-height row. */
+function Label({ children }: { children: React.ReactNode }) {
+  return <span className="min-w-0 truncate">{children}</span>;
 }
 
 function sameLayout(a: SidebarNavLayout, b: SidebarNavLayout) {
@@ -415,9 +422,9 @@ function NavRow({
         className={rowClass(active)}
       >
         <section.icon className="size-4" />
-        {section.label}
+        <Label>{section.label}</Label>
         {badge}
-        <Kbd combo={section.shortcut} className="ml-auto opacity-70" />
+        <Kbd combo={section.shortcut} className="ml-auto shrink-0 opacity-70" />
       </Link>
     </div>
   );
@@ -492,9 +499,11 @@ function MoreRow({
           )}
         >
           <Ellipsis className="size-4" />
-          {isOver ? "Drop to tuck it in More" : "More"}
+          {/* The submenu's chevron makes way while a section hovers: at the
+              sidebar's 240px the drop label only fits without it. */}
+          <Label>{isOver ? "Drop to tuck it in More" : "More"}</Label>
           {!isOver && badge}
-          <ChevronRight className="ml-auto size-4 opacity-70" />
+          {!isOver && <ChevronRight className="ml-auto size-4 opacity-70" />}
         </button>
       </PopoverAnchor>
     </div>
@@ -535,9 +544,9 @@ function PanelRow({
         className={cn(rowClass(active), "pl-6")}
       >
         <section.icon className="size-4" />
-        {section.label}
+        <Label>{section.label}</Label>
         {badge}
-        <Kbd combo={section.shortcut} className="ml-auto opacity-70" />
+        <Kbd combo={section.shortcut} className="ml-auto shrink-0 opacity-70" />
       </Link>
     </div>
   );

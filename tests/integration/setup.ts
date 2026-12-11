@@ -71,6 +71,8 @@ vi.mock("next/navigation", () => ({
     err.digest = "NEXT_HTTP_ERROR_FALLBACK;404";
     throw err;
   },
+  // For client components a test renders to markup (e.g. the admin tables' `ClickableRow`).
+  useRouter: () => ({ push() {}, replace() {}, refresh() {}, prefetch() {}, back() {}, forward() {} }),
 }));
 
 // Web (cookie) and mobile (bearer) auth both verify a Firebase token then map

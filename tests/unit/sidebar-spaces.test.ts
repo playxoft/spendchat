@@ -5,8 +5,13 @@ import {
   moveSpace,
   profileOrderAfterReorder,
   profileShortcut,
+  spaceDropTarget,
+  spaceKeyboardTop,
+  spaceLandingSpots,
   spaceOrderAfterDrag,
   toggleCollapsed,
+  withSpaceOrder,
+  type SpaceRect,
 } from "@/lib/sidebar-spaces";
 import { SIDEBAR_COLLAPSED_MAX } from "@/lib/validation";
 
@@ -104,6 +109,118 @@ describe("spaceOrderAfterDrag", () => {
     expect(spaceOrderAfterDrag(list, "b", "b")).toBeNull();
     expect(spaceOrderAfterDrag(list, "zz", "a")).toBeNull();
     expect(spaceOrderAfterDrag(list, "a", "zz")).toBeNull();
+  });
+});
+
+describe("withSpaceOrder", () => {
+  const server = [space("a", 0), space("b", 1), space("c", 2)];
+  it("lays an order being saved over the server's list, numbered from 0", () => {
+    const next = withSpaceOrder(server, ["c", "a", "b"]);
+    expect(next.map((s) => [s.id, s.position])).toEqual([
+      ["c", 0],
+      ["a", 1],
+      ["b", 2],
+    ]);
+    expect(server.map((s) => s.position)).toEqual([0, 1, 2]);
+  });
+  it("puts a space added meanwhile after the named ones and drops a deleted one", () => {
+    const fresh = [space("new", 3), space("a", 0), space("c", 2)];
+    expect(withSpaceOrder(fresh, ["c", "b", "a"]).map((s) => s.id)).toEqual(["c", "a", "new"]);
+  });
+  it("keeps what the server sent, renamed fields included", () => {
+    const renamed = [{ ...space("a", 0), name: "Home" }, space("b", 1)];
+    expect(withSpaceOrder(renamed, ["b", "a"]).map((s) => s.name)).toEqual(["b", "Home"]);
+  });
+});
+
+/** Spaces stacked top to bottom with the sidebar's 4px gap: [id, height] each. */
+function stack(...items: [string, number][]): SpaceRect[] {
+  let top = 0;
+  return items.map(([id, height]) => {
+    const rect = { id, top, bottom: top + height };
+    top += height + 4;
+    return rect;
+  });
+}
+
+describe("spaceLandingSpots", () => {
+  it("lands on a space's top above the dragged one and ends at its bottom below", () => {
+    // a 0–32, b 36–636 (unfolded), c 640–672, d 676–708.
+    const rects = stack(["a", 32], ["b", 600], ["c", 32], ["d", 32]);
+    expect(spaceLandingSpots(rects, "b")).toEqual([
+      { id: "a", top: 0 },
+      { id: "b", top: 36 },
+      { id: "c", top: 72 },
+      { id: "d", top: 108 },
+    ]);
+    expect(spaceLandingSpots(rects, "a")?.map((s) => s.top)).toEqual([0, 604, 640, 676]);
+  });
+  it("reads the rects in any order, and is null for an unknown space", () => {
+    const rects = stack(["a", 32], ["b", 32]);
+    expect(spaceLandingSpots([...rects].reverse(), "a")?.map((s) => s.id)).toEqual(["a", "b"]);
+    expect(spaceLandingSpots(rects, "zz")).toBeNull();
+  });
+});
+
+describe("spaceDropTarget", () => {
+  const rects = stack(["a", 32], ["b", 600], ["c", 32], ["d", 32]);
+  it("stays put until the space has really moved", () => {
+    expect(spaceDropTarget(rects, "b", 36)).toBe("b");
+    expect(spaceDropTarget(rects, "a", 0)).toBe("a");
+    expect(spaceDropTarget(rects, "zz", 0)).toBeNull();
+  });
+  it("swaps equal rows halfway, like any sortable list", () => {
+    const even = stack(["a", 32], ["b", 32], ["c", 32]);
+    expect(spaceDropTarget(even, "b", 36 + 18)).toBe("b");
+    expect(spaceDropTarget(even, "b", 36 + 19)).toBe("c");
+    expect(spaceDropTarget(even, "b", 36 - 19)).toBe("a");
+  });
+  it("moves a tall, unfolded space past a short one in a short move, either way", () => {
+    // Centre to centre this took ~160px; held by its header it takes under 20.
+    expect(spaceDropTarget(rects, "b", 36 - 18)).toBe("b");
+    expect(spaceDropTarget(rects, "b", 36 - 19)).toBe("a");
+    expect(spaceDropTarget(rects, "b", 36 + 19)).toBe("c");
+    expect(spaceDropTarget(rects, "b", 108)).toBe("d");
+  });
+  it("moves a short space past a tall one once it is the snap distance on its way", () => {
+    expect(spaceDropTarget(rects, "a", 24)).toBe("a");
+    expect(spaceDropTarget(rects, "a", 25)).toBe("b");
+    // c, under the tall space, going up past it.
+    expect(spaceDropTarget(rects, "c", 640 - 24)).toBe("c");
+    expect(spaceDropTarget(rects, "c", 640 - 25)).toBe("b");
+    expect(spaceDropTarget(rects, "c", 0)).toBe("a");
+  });
+  it("goes on to the following places at their halfway marks", () => {
+    // a's places: b ends at 604, c at 640, d at 676.
+    expect(spaceDropTarget(rects, "a", 604 + 18)).toBe("b");
+    expect(spaceDropTarget(rects, "a", 604 + 19)).toBe("c");
+    expect(spaceDropTarget(rects, "a", 900)).toBe("d");
+  });
+});
+
+describe("spaceKeyboardTop", () => {
+  const rects = stack(["a", 32], ["b", 600], ["c", 32], ["d", 32]);
+  /** Every place an arrow key visits from `start`, read back through `spaceDropTarget`. */
+  function walk(id: string, start: number, direction: -1 | 1) {
+    const seen: string[] = [];
+    let top: number | null = start;
+    while ((top = spaceKeyboardTop(rects, id, top, direction)) !== null) {
+      seen.push(spaceDropTarget(rects, id, top)!);
+    }
+    return seen;
+  }
+  it("moves a tall space one place per press, down and back up", () => {
+    expect(walk("b", 36, 1)).toEqual(["c", "d"]);
+    expect(walk("b", 108, -1)).toEqual(["c", "b", "a"]);
+  });
+  it("moves a short space past a tall one in one press", () => {
+    expect(walk("a", 0, 1)).toEqual(["b", "c", "d"]);
+    expect(walk("c", 640, -1)).toEqual(["b", "a"]);
+  });
+  it("is null at either end and for an unknown space", () => {
+    expect(spaceKeyboardTop(rects, "a", 0, -1)).toBeNull();
+    expect(spaceKeyboardTop(rects, "b", 108, 1)).toBeNull();
+    expect(spaceKeyboardTop(rects, "zz", 0, 1)).toBeNull();
   });
 });
 

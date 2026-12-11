@@ -284,6 +284,8 @@ describe("adminSearchHref", () => {
     );
     expect(adminSearchHref("/admin/plans", { kind: "nomatch" })).toBe("/admin/plans?nomatch=1");
     expect(adminSearchHref("/admin/workspaces", { kind: "all" })).toBe("/admin/workspaces");
+    // Plans → Give a plan carries its tab, so an empty search stays there.
+    expect(adminSearchHref("/admin/plans", { kind: "all" }, { tab: "give" })).toBe("/admin/plans?tab=give");
   });
 
   it("keeps plain-word params only, and never q/nomatch/page from them", () => {

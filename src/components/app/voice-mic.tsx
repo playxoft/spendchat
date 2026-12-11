@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Loader2, Lock, Mic } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -244,6 +244,10 @@ export function VoiceMicUpsell({
   dense?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // Radix names a popover only from its own Title/Description parts; the
+  // shadcn ones are plain elements, so the card's dialog is named by id.
+  const titleId = useId();
+  const descriptionId = useId();
   const label = `Voice entry — available on ${planName}`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -275,8 +279,17 @@ export function VoiceMicUpsell({
           </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" closeOnOutsideClick className="w-64">
+      <PopoverContent
+        side="top"
+        align="end"
+        closeOnOutsideClick
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        className="w-64"
+      >
         <VoiceUpsellCard
+          titleId={titleId}
+          descriptionId={descriptionId}
           planName={planName}
           onUpgrade={() => {
             setOpen(false);
@@ -292,15 +305,20 @@ export function VoiceMicUpsell({
 export function VoiceUpsellCard({
   planName,
   onUpgrade,
+  titleId,
+  descriptionId,
 }: {
   planName: string;
   onUpgrade: () => void;
+  /** Ids the popover's `aria-labelledby` / `aria-describedby` point at. */
+  titleId?: string;
+  descriptionId?: string;
 }) {
   return (
     <>
       <PopoverHeader>
-        <PopoverTitle>Voice entry is on {planName}</PopoverTitle>
-        <PopoverDescription>
+        <PopoverTitle id={titleId}>Voice entry is on {planName}</PopoverTitle>
+        <PopoverDescription id={descriptionId}>
           Hold the mic and say what you spent. It&rsquo;s written into your note for you to
           check before anything is saved.
         </PopoverDescription>

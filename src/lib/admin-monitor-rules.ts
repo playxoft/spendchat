@@ -140,7 +140,7 @@ const KEEP_VALUE = /^[A-Za-z]{1,24}$/;
  * The page URL a resolved search redirects to: `?q=<id>` for an id,
  * `?q=<part>` for part of an email or a name, `?nomatch=1` for no match,
  * none of them for an empty search — plus whichever of
- * the page's other params (`keep`: filter, sort, plan) are plain words.
+ * the page's other params (`keep`: filter, sort, plan, tab) are plain words.
  * Paging restarts.
  */
 export function adminSearchHref(
@@ -206,11 +206,14 @@ export function planSourceOf(plan: PersonalPlan, paid: PersonalPlan, granted: Pe
 /**
  * Plans → Purchased's status filter. Each is a predicate on the subscription
  * row (`purchaseFilterSql` in `services/admin-monitor.ts`), so one row can
- * match two — a trial that won't renew is both trialing and cancelling. `live`
- * is `LIVE_STATUSES` and not void; `ended` is everything else, void included;
- * `live` + `ended` = `all`.
+ * match two — a trial that won't renew is both trialing and cancelling.
+ * `paying` (the default) is a live status that gives the plan (`entitlesPlan`)
+ * and not void — what the overview's "Subscribed" counts; trialing,
+ * cancelling and failing are parts of it. `pending` is the other live
+ * statuses — not paid yet, or paused — and not void; `ended` is everything
+ * else, void included. `paying` + `pending` + `ended` = `all`.
  */
-export const PURCHASE_FILTERS = ["live", "trialing", "cancelling", "failing", "ended", "all"] as const;
+export const PURCHASE_FILTERS = ["paying", "trialing", "cancelling", "failing", "pending", "ended", "all"] as const;
 export type PurchaseFilter = (typeof PURCHASE_FILTERS)[number];
 
 /**

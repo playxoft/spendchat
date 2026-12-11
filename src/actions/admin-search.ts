@@ -6,8 +6,12 @@ import { runAction } from "@/lib/action-result";
 import { ADMIN_SEARCH_PATHS, adminSearchHref, oneOf } from "@/lib/admin-monitor-rules";
 import { resolveAdminSearch } from "@/services/admin-monitor";
 
-/** The params a search page keeps across a search (each validated again by its page). */
-const KEEP = ["filter", "sort", "plan"] as const;
+/**
+ * The params a search page keeps across a search (each validated again by its
+ * page) — `tab` so a search on Plans → Give a plan, an empty one included,
+ * lands back there.
+ */
+const KEEP = ["filter", "sort", "plan", "tab"] as const;
 
 function field(form: FormData, name: string): string {
   const v = form.get(name);

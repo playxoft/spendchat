@@ -136,6 +136,18 @@ function SwitchLock({
 }
 
 /**
+ * Whether a press on the note box's footer should move focus to the note: only
+ * on the footer's own bare stretch (or the count, which takes no pointer events)
+ * — never on a button, and never on something React merely bubbles up to it
+ * from a portal (the locked mic's upsell card sits under the footer in the React
+ * tree but not in the DOM; focusing the note there closed the card on a tap).
+ */
+export function footerPressFocusesNote(footer: Node, target: EventTarget | null): boolean {
+  if (!target || !footer.contains(target as Node)) return false;
+  return !(target as Element).closest?.("button");
+}
+
+/**
  * The composer's "AI" mode: the user types a free-text note, the model turns it
  * into one or more transaction drafts, and those are shown as an editable
  * preview to review before saving. Confirming reuses the existing bulk-save path
@@ -990,7 +1002,9 @@ export function AiTransactionInput({
             // is part of the field, so it stays lit while focus is on the mic
             // or send as well.
             "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
-            parsing && "bg-input/50 dark:bg-input/80",
+            // Tinted whenever the note is disabled — a parse in flight, or the
+            // fieldset's profile switch — not only while parsing.
+            "has-[textarea:disabled]:bg-input/50 dark:has-[textarea:disabled]:bg-input/80",
             dense ? "min-h-[4.375rem]" : "min-h-[6.125rem]",
           )}
         >
@@ -1050,7 +1064,7 @@ export function AiTransactionInput({
             // lets it shrink below its text once the box hits its cap, which is
             // what makes it scroll *inside* rather than push the footer out.
             className={cn(
-              "min-h-0 w-full flex-1 resize-none bg-transparent px-2.5 pt-2 pb-0 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+              "min-h-0 w-full flex-1 resize-none rounded-t-lg bg-transparent px-2.5 pt-2 pb-0 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
               mode === "ai" ? "field-sizing-content" : "field-sizing-fixed",
               dense &&
                 "placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap",
@@ -1063,7 +1077,7 @@ export function AiTransactionInput({
           <div
             className="flex shrink-0 cursor-text items-center gap-2 pr-1.5 pb-1 pl-2.5"
             onMouseDown={(e) => {
-              if ((e.target as HTMLElement).closest("button")) return;
+              if (!footerPressFocusesNote(e.currentTarget, e.target)) return;
               e.preventDefault();
               taRef.current?.focus();
             }}

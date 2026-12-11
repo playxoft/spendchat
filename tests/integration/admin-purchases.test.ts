@@ -1,15 +1,19 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { eq } from "drizzle-orm";
 import { billingPayments, planGrants, promoCodes, users, workspaceSubscriptions, workspaces } from "@/db/schema";
 import { ApiError } from "@/lib/errors";
 import {
   ADMIN_PAGE_SIZE,
+  getOverview,
   getPurchaseSummary,
   listGivenPlans,
   listPurchases,
   type AdminPurchaseRow,
 } from "@/services/admin-monitor";
 import AdminPlansPage from "@/app/admin/plans/page";
+import { GivenPlansTable, PurchasesTable } from "@/components/admin/purchases-table";
 import { bootstrapUser, setWorkspacePlan, workspaceIdOf } from "./helpers/seed";
 import { setSession, signInAs, uid } from "./helpers/session";
 import { getTestDb } from "./helpers/test-db";
@@ -33,7 +37,8 @@ const at = (days: number) => new Date(T0 + days * DAY);
 // The money a subscription and its payments carry — none of it may come back.
 const AMOUNT = 424_242_424;
 const TAX = 31_313_131;
-const REFUNDED = 987_123_457;
+// A partial refund: the payment still went through.
+const REFUNDED = 187_123_457;
 const CURRENCY = "EUR";
 const INVOICE_URL = "https://pay.example.test/invoices/secret-invoice";
 const MONEY_KEY = /amount|currency|price|total|refund/i;
@@ -109,27 +114,35 @@ async function owner(alias: string): Promise<string> {
   return workspaceIdOf(alias);
 }
 
-type Seeded = Record<"ana" | "anaVoid" | "bob" | "cat" | "dan" | "eli" | "fay" | "ghost" | "orphan", string> & {
+type Seeded = Record<
+  "ana" | "anaVoid" | "bob" | "cat" | "dan" | "eli" | "fay" | "ghost" | "orphan" | "jay" | "kim" | "fayVoid",
+  string
+> & {
   ws: Record<string, string>;
   orphanWorkspace: string;
 };
 
 /**
- * Nine subscriptions, one of each kind: active, void (a duplicate), trialing,
- * cancelling, past due (bought by a banned account, with a disputed payment),
- * on hold, ended, a live one whose buyer deleted their account, and an ended
- * one whose workspace is gone too. Plus two plans given away that count, and
- * two that don't.
+ * Twelve subscriptions, one of each kind: active, void (a duplicate the
+ * provider still has active), trialing, cancelling, past due (bought by a
+ * banned account, with a disputed payment), on hold, ended, a live one whose
+ * buyer deleted their account, an ended one whose workspace is gone too, an
+ * unpaid checkout, a paused one, and a void one cancelled at the provider
+ * (paid after its buyer's account was deleted). Plus two plans given away that
+ * count, and two that don't.
  */
 async function seed(): Promise<Seeded> {
   const ws: Record<string, string> = {};
-  for (const alias of ["ana", "bob", "cat", "dan", "eli", "fay", "gus", "hal"]) ws[alias] = await owner(alias);
+  for (const alias of ["ana", "bob", "cat", "dan", "eli", "fay", "gus", "hal", "jay", "kim"]) ws[alias] = await owner(alias);
   const orphanWorkspace = "0195f3a2-0000-7000-8000-0000000000aa";
 
   const ana = await sub(ws.ana!, uid("ana"), "active");
   await payment(ws.ana!, ana, "succeeded");
   await payment(ws.ana!, ana, "succeeded");
   await payment(ws.ana!, ana, "failed");
+  // Succeeded, but took nothing (a trial's start) or was refunded in full: not charges that went through.
+  await payment(ws.ana!, ana, "succeeded", { totalAmountMinor: 0, taxMinor: 0, refundedMinor: 0, refunds: {} });
+  await payment(ws.ana!, ana, "succeeded", { refundedMinor: AMOUNT, refunds: { ref_2: AMOUNT } });
   await setWorkspacePlan(ws.ana!, "plus");
   // A second checkout that paid too: void, kept for the record, never entitled.
   const anaVoid = await sub(ws.ana!, uid("ana"), "active", {
@@ -174,6 +187,16 @@ async function seed(): Promise<Seeded> {
   await setWorkspacePlan(ws.hal!, "plus");
   // Gone with its workspace too.
   const orphan = await sub(orphanWorkspace, null, "expired", { endedAt: at(-50) });
+  // Live at the provider, but not paying: an unpaid checkout and a paused one.
+  const jay = await sub(ws.jay!, uid("jay"), "pending");
+  const kim = await sub(ws.kim!, uid("kim"), "paused", { plan: "pro" });
+  // Paid after the buyer's account was deleted: void, and cancelled at the provider since.
+  const fayVoid = await sub(ws.fay!, null, "cancelled", {
+    supersededAt: at(-2),
+    voidReason: "buyer_gone",
+    cancelWanted: "now",
+    endedAt: at(-2),
+  });
 
   // Given away: an admin grant on Cat's workspace (she pays for Plus too),
   // and a redeemed code on Gus's. An ended and a revoked one don't count.
@@ -210,7 +233,7 @@ async function seed(): Promise<Seeded> {
       { workspaceId: ws.eli!, plan: "pro", source: "admin", grantedByUserId: BOSS.id, revokedAt: at(-1) },
     ]);
 
-  return { ana, anaVoid, bob, cat, dan, eli, fay, ghost, orphan, ws, orphanWorkspace };
+  return { ana, anaVoid, bob, cat, dan, eli, fay, ghost, orphan, jay, kim, fayVoid, ws, orphanWorkspace };
 }
 
 const ids = (rows: AdminPurchaseRow[]) => rows.map((r) => r.subscriptionId);
@@ -251,7 +274,7 @@ describe("the admin gate", () => {
 });
 
 describe("purchases", () => {
-  it("lists live subscriptions by default, newest first, each with its buyer, workspace, state and counts", async () => {
+  it("lists paying subscriptions by default, newest first, each with its buyer, workspace, state and counts", async () => {
     const s = await seed();
     const page = await listPurchases(BOSS, {});
     expect(page.total).toBe(6);
@@ -274,7 +297,7 @@ describe("purchases", () => {
       startedAt: at(-40).toISOString(),
       nextBillingDate: at(20).toISOString(),
       scheduled: null,
-      // Two succeeded; the failed attempt isn't a payment.
+      // Two went through; the failed attempt, the $0 one and the one refunded in full don't count.
       payments: 2,
       disputed: false,
       disputeStatus: null,
@@ -305,19 +328,22 @@ describe("purchases", () => {
   it("a void row and a gone workspace show as what they are", async () => {
     const s = await seed();
     const { rows, total } = await listPurchases(BOSS, { status: "ended" });
-    expect(total).toBe(3);
-    expect(ids(rows)).toEqual([s.orphan, s.fay, s.anaVoid]);
+    expect(total).toBe(4);
+    expect(ids(rows)).toEqual([s.fayVoid, s.orphan, s.fay, s.anaVoid]);
     const row = Object.fromEntries(rows.map((r) => [r.subscriptionId, r]));
-    // Void whatever its status says: a duplicate never entitles anything.
+    // Void whatever its status says: a duplicate never entitles anything —
+    // and this one the provider still has active (our cancellation is owed).
     expect(row[s.anaVoid]).toMatchObject({
       status: "active",
       state: "void",
       voidReason: "duplicate",
+      voidStillLive: true,
       voidedAt: at(-1).toISOString(),
       inTrial: false,
       plan: "pro",
     });
-    expect(row[s.fay]).toMatchObject({ state: "ended", status: "cancelled", endedAt: at(-3).toISOString() });
+    expect(row[s.fayVoid]).toMatchObject({ state: "void", status: "cancelled", voidReason: "buyer_gone", voidStillLive: false, buyer: null });
+    expect(row[s.fay]).toMatchObject({ state: "ended", status: "cancelled", endedAt: at(-3).toISOString(), voidStillLive: false });
     expect(row[s.orphan]).toMatchObject({
       state: "ended",
       buyer: null,
@@ -328,7 +354,7 @@ describe("purchases", () => {
     });
   });
 
-  it("filters by status group and plan; an unknown filter falls back to live", async () => {
+  it("filters by status group and plan; an unknown filter falls back to paying", async () => {
     const s = await seed();
     const list = async (input: Parameters<typeof listPurchases>[1]) => {
       const page = await listPurchases(BOSS, input);
@@ -338,7 +364,9 @@ describe("purchases", () => {
     expect(await list({ status: "trialing" })).toEqual([s.bob]);
     expect(await list({ status: "cancelling" })).toEqual([s.cat]);
     expect(await list({ status: "failing" })).toEqual([s.eli, s.dan]);
-    expect(await list({ status: "all" })).toHaveLength(9);
+    // Live at the provider but not paying — never under paying, nor in the Plus/Pro counts.
+    expect(await list({ status: "pending" })).toEqual([s.kim, s.jay]);
+    expect(await list({ status: "all" })).toHaveLength(12);
     expect(await list({ plan: "pro" })).toEqual([s.dan, s.bob]);
     expect(await list({ plan: "plus" })).toEqual([s.ghost, s.eli, s.cat, s.ana]);
     expect(await list({ status: "ended", plan: "pro" })).toEqual([s.anaVoid]);
@@ -361,7 +389,7 @@ describe("purchases", () => {
     expect((await listPurchases(BOSS, { page: -4 })).page).toBe(1);
   });
 
-  it("the summary counts live subscriptions by plan and by trouble, and the plans given away now", async () => {
+  it("the summary counts paying subscriptions by plan and by trouble, the ones not paying, and the plans given away now", async () => {
     await seed();
     expect(await getPurchaseSummary(BOSS)).toEqual({
       plus: 4,
@@ -370,8 +398,30 @@ describe("purchases", () => {
       cancelling: 1,
       failing: 2,
       onHold: 1,
+      pending: 2,
       given: 2,
     });
+  });
+
+  it("each count is the total of the view it opens — the overview's tiles included", async () => {
+    const s = await seed();
+    // A second plan given to the same workspace: Given away lists grants, so both count.
+    await db().insert(planGrants).values({ workspaceId: s.ws.gus!, plan: "pro", source: "admin", grantedByUserId: BOSS.id });
+    const summary = await getPurchaseSummary(BOSS);
+    const total = async (status: Parameters<typeof listPurchases>[1]["status"], plan?: "plus" | "pro") =>
+      (await listPurchases(BOSS, { status, plan })).total;
+    expect(summary.plus).toBe(await total(undefined, "plus"));
+    expect(summary.pro).toBe(await total(undefined, "pro"));
+    for (const status of ["trialing", "cancelling", "failing", "pending"] as const) {
+      expect(summary[status], status).toBe(await total(status));
+    }
+    expect(summary.given).toBe(3);
+    expect(summary.given).toBe((await listGivenPlans(BOSS, {})).total);
+
+    const { workspaces: w } = await getOverview(BOSS);
+    expect(w.subscribed).toBe(summary.plus + summary.pro);
+    expect(w.subscribed).toBe(await total(undefined));
+    expect(w.granted).toBe(summary.given);
   });
 });
 
@@ -443,11 +493,58 @@ describe("the page", () => {
     for (const sp of [{}, { status: "failing", plan: "pro" }, { tab: "given" }, { tab: "give" }, { tab: "nope", page: "9" }]) {
       expect(await visit(sp), JSON.stringify(sp)).toBe("rendered");
     }
-    expect(await visit({ q: "nobody@example.com" })).toBe("/admin/plans?nomatch=1");
-    expect(await visit({ q: "ana@example.com" })).toBe(`/admin/plans?q=${uid("ana")}`);
+    // A search lands on Give a plan, and says so in the URL.
+    expect(await visit({ q: "nobody@example.com" })).toBe("/admin/plans?nomatch=1&tab=give");
+    expect(await visit({ q: "ana@example.com" })).toBe(`/admin/plans?q=${uid("ana")}&tab=give`);
     signInAs("eve");
     await bootstrapUser("eve");
     expect(await visit({})).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
     setSession(null);
+  });
+});
+
+describe("the tables", () => {
+  it("render each row's labels, and none of the money the rows came from", async () => {
+    await seed();
+    const purchases = (await listPurchases(BOSS, { status: "all" })).rows;
+    const given = (await listGivenPlans(BOSS, {})).rows;
+    expect(purchases).toHaveLength(12);
+    expect(given).toHaveLength(2);
+    const html = renderToStaticMarkup(
+      React.createElement(
+        React.Fragment,
+        null,
+        React.createElement(PurchasesTable, { rows: purchases }),
+        React.createElement(GivenPlansTable, { rows: given }),
+      ),
+    );
+
+    // A void row says why; one the provider still has live says that out loud, not only in a tooltip.
+    expect(html).toContain("Duplicate");
+    expect(html).toMatch(/>Still active at provider</);
+    expect(html).toContain("Paid after its buyer");
+    expect(html).toContain("Pending payment");
+    expect(html).toContain("Paused");
+    expect(html).toContain("Paid charges");
+    expect(html).toContain("Promo code");
+    expect(html).toContain("beta tester");
+
+    const money = [
+      String(AMOUNT),
+      AMOUNT.toLocaleString("en-US"),
+      (AMOUNT / 100).toLocaleString("en-US"),
+      String(TAX),
+      TAX.toLocaleString("en-US"),
+      String(REFUNDED),
+      REFUNDED.toLocaleString("en-US"),
+      CURRENCY,
+      "€",
+      INVOICE_URL,
+      "secret-invoice",
+      "cus_",
+      "prod_",
+      "AB…CD",
+    ];
+    for (const word of money) expect(html, `the tables show ${word}`).not.toContain(word);
   });
 });

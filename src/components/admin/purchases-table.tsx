@@ -16,7 +16,8 @@ import { formatCount, formatDate, personEmail, personName } from "./admin-ui";
  * Plans → Purchased and Plans → Given away. Server-rendered. A purchase is
  * its buyer (email and name — a row opens their page), its workspace (short
  * id — never its name), and the subscription's plan, period, status, dates
- * and payment count; a given plan is its workspace, plan, source and dates.
+ * and how many charges went through; a given plan is its workspace, plan,
+ * source and dates.
  * Nothing here is an amount: the service never sends one.
  */
 
@@ -43,11 +44,26 @@ const STATE: Record<PurchaseState, { label: string; className: string; variant: 
   void: { label: "Void", variant: "outline", className: cn(tag, "text-muted-foreground") },
 };
 
+/**
+ * Every `void_reason` billing writes: the webhook (`billing-webhook.ts` —
+ * duplicate, unearned_trial, workspace_gone, buyer_gone) and a new checkout
+ * replacing a stale one (`billing.ts` — stale_pending).
+ */
 const VOID_REASON: Record<string, string> = {
   duplicate: "Duplicate",
   unearned_trial: "Trial nobody granted",
   stale_pending: "Replaced unpaid checkout",
+  workspace_gone: "Paid after its workspace was deleted",
+  buyer_gone: "Paid after its buyer's account was deleted",
 };
+
+/** A void reason's label; one we don't know yet reads as itself, made readable. */
+function voidReasonLabel(reason: string | null): string {
+  if (!reason) return "Void";
+  if (Object.hasOwn(VOID_REASON, reason)) return VOID_REASON[reason]!;
+  const words = reason.replace(/[_-]+/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "Void";
+}
 
 const LIVE_STATES: ReadonlySet<PurchaseState> = new Set(["active", "trialing", "cancelling", "failing", "on_hold", "pending", "paused"]);
 
@@ -66,7 +82,7 @@ function stateDetail(r: AdminPurchaseRow): string | null {
     case "ended":
       return r.endedAt ? `${r.status} · ${formatDate(r.endedAt)}` : r.status;
     case "void":
-      return `${VOID_REASON[r.voidReason ?? ""] ?? r.voidReason ?? "Void"} · ${formatDate(r.voidedAt)}`;
+      return `${voidReasonLabel(r.voidReason)} · ${formatDate(r.voidedAt)}`;
     default:
       return null;
   }
@@ -82,6 +98,16 @@ function PurchaseStatus({ r }: { r: AdminPurchaseRow }) {
         <Badge variant={s.variant} className={s.className} title={`The provider's status: ${r.status}`}>
           {s.label}
         </Badge>
+        {/* Void, but not cancelled at the provider yet — it can still charge, and what it took is refunded by hand. */}
+        {r.voidStillLive ? (
+          <Badge
+            variant="outline"
+            className={signal}
+            title="Our cancellation hasn't gone through yet — check it in the provider's dashboard and refund by hand"
+          >
+            Still {r.status.replace(/_/g, " ")} at provider
+          </Badge>
+        ) : null}
         {/* What the one-word state doesn't already say. */}
         {r.inTrial && r.state !== "trialing" ? (
           <Badge variant="outline" className={tag} title={`Trial ends ${formatDate(r.trialEndsAt)}`}>
@@ -156,8 +182,11 @@ export function PurchasesTable({ rows }: { rows: AdminPurchaseRow[] }) {
             <TableHead className={wide} title="A downgrade waiting for the renewal">
               Scheduled
             </TableHead>
-            <TableHead className={num} title="Payments the provider reported as succeeded, renewals included — a count, never an amount">
-              Payments
+            <TableHead
+              className={num}
+              title="Charges that went through, renewals included — not a trial's $0 start or one refunded in full. A count, never an amount"
+            >
+              Paid charges
             </TableHead>
             <TableHead className={cn(wide, "pr-3")} title="The provider's subscription id — to look it up in its dashboard">
               Subscription id

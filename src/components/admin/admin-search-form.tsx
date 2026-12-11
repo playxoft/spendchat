@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
  * goes in the request body and comes back as an account's id, an "@"-free part
  * of it, or no match — never sitting in the URL, the history or a log. Part
  * of an email or a name with no "@" comes back as typed, in `?q=`. `keep`
- * (filter, sort, plan) rides along in hidden fields.
+ * (filter, sort, plan, tab) rides along in hidden fields.
  */
 export function AdminSearchForm({
   path,

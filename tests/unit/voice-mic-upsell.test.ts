@@ -14,7 +14,7 @@ vi.mock("@/actions/transactions", () => ({
 }));
 
 import { VoiceMicButton, VoiceMicUpsell, VoiceUpsellCard } from "@/components/app/voice-mic";
-import { AiTransactionInput } from "@/components/app/ai-transaction-input";
+import { AiTransactionInput, footerPressFocusesNote } from "@/components/app/ai-transaction-input";
 import { PlanProvider } from "@/components/app/upgrade-dialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { PersonalPlan } from "@/lib/plans";
@@ -162,5 +162,42 @@ describe("the AI composer's mic", () => {
     // And the note reserves no overlay padding for it any more.
     const textarea = html.match(/<textarea[^>]*>/)?.[0] ?? "";
     expect(textarea).not.toMatch(/\bpb-10\b|\bpr-(11|12|20|24)\b/);
+  });
+});
+
+describe("VoiceUpsellCard naming", () => {
+  it("puts the ids the popover's aria-labelledby/-describedby point at on its title and text", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(VoiceUpsellCard, {
+        planName: "Pro",
+        onUpgrade: () => {},
+        titleId: "voice-title",
+        descriptionId: "voice-desc",
+      }),
+    );
+    expect(html).toMatch(/id="voice-title"[^>]*>Voice entry is on Pro</);
+    expect(html).toMatch(/<p[^>]*id="voice-desc"/);
+  });
+});
+
+describe("footerPressFocusesNote", () => {
+  // Minimal stand-ins for DOM nodes: `contains` is the DOM tree, `closest`
+  // finds an enclosing button. No DOM environment in this repo's unit tests.
+  function node(opts: { inFooter: boolean; inButton: boolean }) {
+    return { inFooter: opts.inFooter, closest: (sel: string) => (sel === "button" && opts.inButton ? {} : null) };
+  }
+  const footer = { contains: (n: unknown) => (n as { inFooter: boolean }).inFooter } as unknown as Node;
+
+  it("focuses the note for a press on the footer's bare stretch", () => {
+    expect(footerPressFocusesNote(footer, node({ inFooter: true, inButton: false }) as unknown as EventTarget)).toBe(true);
+  });
+
+  it("leaves the mic and send buttons their own clicks", () => {
+    expect(footerPressFocusesNote(footer, node({ inFooter: true, inButton: true }) as unknown as EventTarget)).toBe(false);
+  });
+
+  it("ignores a press React bubbled up from a portal (the upsell card), so tapping the card doesn't close it", () => {
+    expect(footerPressFocusesNote(footer, node({ inFooter: false, inButton: false }) as unknown as EventTarget)).toBe(false);
+    expect(footerPressFocusesNote(footer, null)).toBe(false);
   });
 });

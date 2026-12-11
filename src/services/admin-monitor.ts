@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, ne, not, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, ne, not, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { alias, unionAll } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
 import {
@@ -53,6 +53,7 @@ import {
   TRIALS_PER_PERSON,
   entitlesPlan,
   isFailingStatus,
+  isLiveStatus,
   TRIAL_WINDOW_DAYS,
   grantedPlan,
   higherPlan,
@@ -82,16 +83,21 @@ import { inTrialNow, trialLedgerKey } from "@/services/billing";
  *   (`users.email`, `users.name`) — the owner runs the service and has to
  *   judge whether an account is genuine, fake, or a duplicate used to farm
  *   free trials. Nothing else about a person: no avatar.
- * - Money is never read: no `amount_minor`, balance, budget amount, invoice
- *   total, price, payment or refund amount. Counts and dates only.
+ * - Money is never selected or shown: no `amount_minor`, balance, budget
+ *   amount, invoice total, price, payment or refund amount. Counts and dates
+ *   only. The one place an amount column is touched at all is a `where`
+ *   condition: Purchased's payment count takes only payments that took money
+ *   and weren't refunded in full (`total_amount_minor > 0 and refunded_minor <
+ *   total_amount_minor`) — the count comes back, never either column.
  * - Purchases (Plans → Purchased, `listPurchases`) are what a subscription
  *   *is*: its buyer, workspace (by id), plan, billing period, the provider's
  *   status word and our reading of it, its dates (started, trial end, next
  *   renewal, a downgrade waiting for it, failing since, ended, voided and why),
  *   the provider's subscription id (for a lookup in its dashboard), how many
- *   of its payments succeeded and whether one was disputed (and the dispute's
- *   status). Never its currency, recurring amount, a payment's total, tax or
- *   refunds, an invoice link, or the provider's customer id.
+ *   of its payments went through (that count, above) and whether one was
+ *   disputed (and the dispute's status). Never its currency, recurring amount,
+ *   a payment's total, tax or refunds, an invoice link, or the provider's
+ *   customer id.
  * - Nothing a person records is read: no notes, merchants, titles, file names,
  *   chat text, split names — and no workspace / space / profile / category
  *   name either (they're typed too; a default workspace is called
@@ -168,9 +174,15 @@ export type AdminOverview = {
   workspaces: {
     total: number;
     byPlan: Record<PersonalPlan, number>;
-    /** With a live provider subscription that gives the plan (`entitlesPlan`: not pending or paused). */
+    /**
+     * Provider subscriptions paying for a plan now (`payingSubscription`: a
+     * live status that gives the plan — not pending or paused — and not void).
+     * The same predicate and the same rows as Plans → Purchased's default view
+     * (and its Plus + Pro tiles); one per workspace by the live unique index,
+     * a workspace deleted but still billed to its period's end included.
+     */
     subscribed: number;
-    /** With an active admin/promo `plan_grants` row. */
+    /** Active admin/promo `plan_grants` rows — what Plans → Given away lists (a workspace may hold two). */
     granted: number;
     /** A billing hold in force — view-only now (`billing_hold_from` passed), not a grace still running. */
     onHold: number;
@@ -360,7 +372,7 @@ export type AdminWorkspaceDetail = AdminWorkspaceRow & {
 
 export type ListPurchasesInput = {
   page?: number;
-  /** Default `live`. */
+  /** Default `paying`. */
   status?: PurchaseFilter;
   plan?: PaidPersonalPlan | "all";
 };
@@ -410,7 +422,17 @@ export type AdminPurchaseRow = {
   /** When it was made void (`superseded_at`) and why. */
   voidedAt: string | null;
   voidReason: string | null;
-  /** Its payments the provider reported as succeeded, renewals included (a count — never an amount). */
+  /**
+   * Void, but the provider still reports a live status: the cancellation we
+   * owe (`cancel_wanted`) hasn't gone through yet — it may still charge, and
+   * what it took is refunded by hand.
+   */
+  voidStillLive: boolean;
+  /**
+   * Its payments that went through — succeeded, took money (not a trial's $0
+   * start) and weren't refunded in full — renewals included. A count, never
+   * an amount (the privacy contract above).
+   */
   payments: number;
   /** Any of its payments was disputed, and the latest dispute's status. */
   disputed: boolean;
@@ -418,9 +440,12 @@ export type AdminPurchaseRow = {
   createdAt: string;
 };
 
-/** Plans' summary strip: counts of subscriptions (live, not void) and of plans given away now. */
+/**
+ * Plans' summary strip: counts of subscriptions (not void) and of plans given
+ * away now — each the total of the view its tile links to.
+ */
 export type AdminPurchaseSummary = {
-  /** Live subscriptions (`LIVE_STATUSES`, not void) on each paid plan. */
+  /** Paying subscriptions (`payingSubscription`) on each paid plan — plus + pro is the overview's "Subscribed". */
   plus: number;
   pro: number;
   trialing: number;
@@ -429,6 +454,8 @@ export type AdminPurchaseSummary = {
   failing: number;
   /** Of those, on hold — every retry failed. */
   onHold: number;
+  /** Live at the provider but not paying: `pending` (not paid yet) or `paused`. */
+  pending: number;
   /** Active plan grants (admin or promo code). */
   given: number;
 };
@@ -524,10 +551,20 @@ function liveSubscription(): SQL {
 
 /** The live statuses that give the plan (`entitlesPlan`) — not `pending` (unpaid yet) or `paused`. */
 const PAYING_STATUSES = LIVE_STATUSES.filter(entitlesPlan);
+/** The live statuses that don't: `pending` and `paused`. */
+const NOT_PAYING_STATUSES = LIVE_STATUSES.filter((s) => !entitlesPlan(s));
 
-/** A live subscription that pays for the plan now — what the overview's "Subscribed" counts. */
+/**
+ * A live subscription that pays for the plan now — what the overview's
+ * "Subscribed" counts, and Plans → Purchased's default view lists.
+ */
 function payingSubscription(): SQL {
   return and(inArray(workspaceSubscriptions.status, PAYING_STATUSES), isNull(workspaceSubscriptions.supersededAt))!;
+}
+
+/** A live subscription that doesn't pay (yet): an unpaid checkout or a paused one. */
+function notPayingSubscription(): SQL {
+  return and(inArray(workspaceSubscriptions.status, NOT_PAYING_STATUSES), isNull(workspaceSubscriptions.supersededAt))!;
 }
 
 /** `grantIsActive` (`lib/billing-rules.ts`) in SQL: not revoked, and no end or an end still ahead. */
@@ -679,15 +716,10 @@ export async function getOverview(admin: Admin): Promise<AdminOverview> {
       })
       .from(workspaces)
       .groupBy(workspaces.plan),
-    db
-      .select({ n: sql<number>`count(distinct ${workspaceSubscriptions.workspaceId})`.mapWith(Number) })
-      .from(workspaceSubscriptions)
-      .innerJoin(workspaces, eq(workspaces.id, workspaceSubscriptions.workspaceId))
-      .where(payingSubscription()),
-    db
-      .select({ n: sql<number>`count(distinct ${planGrants.workspaceId})`.mapWith(Number) })
-      .from(planGrants)
-      .where(activeGrant(now)),
+    // Rows, as the views these tiles open list them: Plans → Purchased (paying)
+    // and Plans → Given away (`getPurchaseSummary` counts the same two).
+    db.select({ n: count() }).from(workspaceSubscriptions).where(payingSubscription()),
+    db.select({ n: count() }).from(planGrants).where(activeGrant(now)),
     db
       .select({ n: count(), n7: countSince(transactions.createdAt, ago(now, 7)) })
       .from(transactions)
@@ -1509,17 +1541,22 @@ function inTrialSql(now: Date): SQL {
   return and(liveSubscription(), eq(workspaceSubscriptions.status, "active"), gt(workspaceSubscriptions.trialEndsAt, now))!;
 }
 
-/** A status filter's `where` (`PURCHASE_FILTERS`), built fresh per query; undefined = every row. */
+/**
+ * A status filter's `where` (`PURCHASE_FILTERS`), built fresh per query;
+ * undefined = every row. Trialing, cancelling and failing are parts of paying.
+ */
 function purchaseFilterSql(filter: PurchaseFilter, now: Date): SQL | undefined {
   switch (filter) {
-    case "live":
-      return liveSubscription();
+    case "paying":
+      return payingSubscription();
     case "trialing":
       return inTrialSql(now);
     case "cancelling":
-      return and(liveSubscription(), eq(workspaceSubscriptions.cancelAtPeriodEnd, true));
+      return and(payingSubscription(), eq(workspaceSubscriptions.cancelAtPeriodEnd, true));
     case "failing":
       return and(inArray(workspaceSubscriptions.status, FAILING_STATUSES), isNull(workspaceSubscriptions.supersededAt));
+    case "pending":
+      return notPayingSubscription();
     case "ended":
       // Everything that isn't live — a void row included, whatever its status says.
       return not(liveSubscription());
@@ -1537,7 +1574,11 @@ function person(
   return id ? { id, email, name, bannedAt: iso(bannedAt) } : null;
 }
 
-/** Plans' summary strip — live subscriptions by plan and by trouble, and plans given away now. */
+/**
+ * Plans' summary strip — paying subscriptions by plan and by trouble, the
+ * ones not paying yet, and plans given away now. Each is the total of the
+ * view its tile opens (the same `purchaseFilterSql`).
+ */
 export async function getPurchaseSummary(admin: Admin): Promise<AdminPurchaseSummary> {
   assertAdmin(admin);
   const db = getDb();
@@ -1545,12 +1586,13 @@ export async function getPurchaseSummary(admin: Admin): Promise<AdminPurchaseSum
   const [[subs], [given]] = await Promise.all([
     db
       .select({
-        plus: countWhere(and(liveSubscription(), eq(workspaceSubscriptions.plan, "plus"))),
-        pro: countWhere(and(liveSubscription(), eq(workspaceSubscriptions.plan, "pro"))),
+        plus: countWhere(and(purchaseFilterSql("paying", now), eq(workspaceSubscriptions.plan, "plus"))),
+        pro: countWhere(and(purchaseFilterSql("paying", now), eq(workspaceSubscriptions.plan, "pro"))),
         trialing: countWhere(purchaseFilterSql("trialing", now)),
         cancelling: countWhere(purchaseFilterSql("cancelling", now)),
         failing: countWhere(purchaseFilterSql("failing", now)),
         onHold: countWhere(and(eq(workspaceSubscriptions.status, "on_hold"), isNull(workspaceSubscriptions.supersededAt))),
+        pending: countWhere(purchaseFilterSql("pending", now)),
       })
       .from(workspaceSubscriptions),
     db.select({ n: count() }).from(planGrants).where(activeGrant(now)),
@@ -1562,6 +1604,7 @@ export async function getPurchaseSummary(admin: Admin): Promise<AdminPurchaseSum
     cancelling: subs?.cancelling ?? 0,
     failing: subs?.failing ?? 0,
     onHold: subs?.onHold ?? 0,
+    pending: subs?.pending ?? 0,
     given: given?.n ?? 0,
   };
 }
@@ -1569,14 +1612,14 @@ export async function getPurchaseSummary(admin: Admin): Promise<AdminPurchaseSum
 /**
  * Every plan bought through the payment provider, newest first: one row per
  * provider subscription, with its buyer (email and name), its workspace (by
- * id), plan, period, status and dates, how many of its payments succeeded and
- * whether one was disputed — never an amount (the privacy contract above).
- * `status` narrows it (`PURCHASE_FILTERS`, default `live`), `plan` to Plus or Pro.
+ * id), plan, period, status and dates, how many of its payments went through
+ * and whether one was disputed — never an amount (the privacy contract above).
+ * `status` narrows it (`PURCHASE_FILTERS`, default `paying`), `plan` to Plus or Pro.
  */
 export async function listPurchases(admin: Admin, input: ListPurchasesInput): Promise<AdminPage<AdminPurchaseRow>> {
   assertAdmin(admin);
   const page = clampPage(input?.page);
-  const filter = oneOf(input?.status, PURCHASE_FILTERS, "live");
+  const filter = oneOf(input?.status, PURCHASE_FILTERS, "paying");
   const plan = oneOf(input?.plan, PURCHASE_PLANS, "all");
   const now = new Date();
   const where = () =>
@@ -1632,7 +1675,16 @@ export async function listPurchases(admin: Admin, input: ListPurchasesInput): Pr
     db
       .select({
         subscriptionId: billingPayments.subscriptionId,
-        succeeded: countWhere(eq(billingPayments.status, "succeeded")),
+        // Charges that went through: succeeded, took money (a trial starts with
+        // a $0 payment — the webhook's own `total_amount > 0` guard) and weren't
+        // refunded in full. The amounts are a condition only, never selected.
+        succeeded: countWhere(
+          and(
+            eq(billingPayments.status, "succeeded"),
+            gt(billingPayments.totalAmountMinor, 0),
+            lt(billingPayments.refundedMinor, billingPayments.totalAmountMinor),
+          ),
+        ),
         disputed: countWhere(isNotNull(billingPayments.disputedAt)),
         disputeStatus: sql<string | null>`(array_agg(${billingPayments.disputeStatus} order by ${billingPayments.disputedAt} desc) filter (where ${billingPayments.disputedAt} is not null))[1]`,
       })
@@ -1683,6 +1735,7 @@ export async function listPurchases(admin: Admin, input: ListPurchasesInput): Pr
       endedAt: iso(r.endedAt),
       voidedAt: iso(r.supersededAt),
       voidReason: r.voidReason,
+      voidStillLive: superseded && isLiveStatus(r.status),
       payments: p?.succeeded ?? 0,
       disputed: (p?.disputed ?? 0) > 0,
       disputeStatus: p?.disputeStatus ?? null,

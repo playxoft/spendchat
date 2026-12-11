@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import {
   DndContext,
+  KeyboardCode,
   KeyboardSensor,
   MouseSensor,
   PointerSensor,
@@ -30,7 +31,11 @@ import {
   useSensor,
   useSensors,
   type Announcements,
+  type ClientRect,
+  type CollisionDetection,
   type DragEndEvent,
+  type DroppableContainer,
+  type KeyboardCoordinateGetter,
   type Modifier,
   type ScreenReaderInstructions,
   type UniqueIdentifier,
@@ -90,7 +95,11 @@ import {
   moveSpace,
   profileOrderAfterReorder,
   profileShortcut,
+  spaceDropTarget,
+  spaceKeyboardTop,
   spaceOrderAfterDrag,
+  withSpaceOrder,
+  type SpaceRect,
 } from "@/lib/sidebar-spaces";
 import { DEFAULT_SPACE_ICON } from "@/lib/validation";
 import { addLock, type AddLock } from "@/lib/add-limits";
@@ -153,6 +162,50 @@ function markClasses({ selected, multi, armed }: RowMark): string {
 /** A dragged space moves up and down the list only — never sideways out of it. */
 const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
+/** Every space's resting box, as dnd-kit measured it for this drag. */
+function spaceRects(
+  rects: ReadonlyMap<UniqueIdentifier, ClientRect>,
+  containers: readonly DroppableContainer[],
+): SpaceRect[] {
+  return containers.flatMap((c) => {
+    const r = rects.get(c.id);
+    return r ? [{ id: String(c.id), top: r.top, bottom: r.bottom }] : [];
+  });
+}
+
+/**
+ * Whose place a dragged space takes: judged by where its header row — what
+ * it's held by — would land (`spaceDropTarget`). `closestCenter` on whole
+ * sections made an unfolded space travel half its own height to pass a folded
+ * one, with the pointer often off the top of the list.
+ */
+const spaceCollision: CollisionDetection = ({ active, collisionRect, droppableRects, droppableContainers }) => {
+  const id = spaceDropTarget(spaceRects(droppableRects, droppableContainers), String(active.id), collisionRect.top);
+  const over = droppableContainers.find((c) => String(c.id) === id);
+  return over ? [{ id: over.id, data: { droppableContainer: over, value: 0 } }] : [];
+};
+
+/**
+ * Up/Down move a dragged space exactly one place, to where it lands there
+ * (`spaceKeyboardTop`), which `spaceCollision` reads back as that place.
+ * `sortableKeyboardCoordinates` aims by the sections' resting tops and skipped
+ * a place on the way back up past an unfolded space.
+ */
+const spaceKeyboardCoordinates: KeyboardCoordinateGetter = (event, { context }) => {
+  const direction = event.code === KeyboardCode.Down ? 1 : event.code === KeyboardCode.Up ? -1 : 0;
+  if (!direction) return undefined;
+  event.preventDefault();
+  const { active, collisionRect, droppableRects, droppableContainers } = context;
+  if (!active || !collisionRect) return undefined;
+  const top = spaceKeyboardTop(
+    spaceRects(droppableRects, droppableContainers.getEnabled()),
+    String(active.id),
+    collisionRect.top,
+    direction,
+  );
+  return top === null ? undefined : { x: collisionRect.left, y: top };
+};
+
 /** What a screen reader hears on a space's grip (dnd-kit's `aria-describedby`). */
 const SPACE_DRAG_INSTRUCTIONS: ScreenReaderInstructions = {
   draggable:
@@ -207,13 +260,32 @@ export function ProfileList({
 
   const [items, setItems] = React.useState<P[]>(profiles);
   const [spaceItems, setSpaceItems] = React.useState<SidebarSpace[]>(spaces);
+  // The newest space order sent to the server and not answered yet. A fresh
+  // `spaces` arriving meanwhile (a space added or renamed elsewhere, or an
+  // earlier save's revalidation) is shown in this order until it's answered,
+  // so the list doesn't jump back mid-save.
+  const [savingSpaceOrder, setSavingSpaceOrder] = React.useState<{ seq: number; ids: string[] } | null>(
+    null,
+  );
   // Re-sync from the server after revalidation.
   const [synced, setSynced] = React.useState({ profiles, spaces });
   if (profiles !== synced.profiles || spaces !== synced.spaces) {
     setSynced({ profiles, spaces });
-    setItems(profiles);
-    setSpaceItems(spaces);
+    if (profiles !== synced.profiles) setItems(profiles);
+    if (spaces !== synced.spaces) {
+      setSpaceItems(savingSpaceOrder ? withSpaceOrder(spaces, savingSpaceOrder.ids) : spaces);
+    }
   }
+  // The server's latest lists, for a failed save to roll back to — not the
+  // props a drag's closure caught, which an earlier save may have outdated.
+  const serverProfiles = React.useRef(profiles);
+  const serverSpaces = React.useRef(spaces);
+  React.useLayoutEffect(() => {
+    serverProfiles.current = profiles;
+    serverSpaces.current = spaces;
+  }, [profiles, spaces]);
+  // Numbers each space-order save, so only the newest one rolls back.
+  const spaceOrderSeq = React.useRef(0);
 
   const { collapsed, setCollapsed } = useCollapsedSpaces(collapsedSpaces);
   const collapsedSet = React.useMemo(() => new Set(collapsed), [collapsed]);
@@ -234,15 +306,18 @@ export function ProfileList({
   );
 
   // Spaces are dragged by their header row: a mouse after a few pixels (so a
-  // click still shows or folds the space), a finger after a short press (so a
-  // swipe still scrolls the list), the keyboard from the row's grip. Workspace
-  // admins only — `reorderSpaces` takes nobody else — and only with something
-  // to reorder.
+  // click still shows the space), a finger after a press-and-hold (so a swipe
+  // still scrolls the list, and a slow tap still shows it), the keyboard from
+  // the row's grip. Never from the fold chevron (`data-no-space-drag`). Mouse
+  // and touch sensors rather than pointer: a pointer drag on touch needs
+  // `touch-action: none`, which would stop the list scrolling from a header.
+  // Workspace admins only — `reorderSpaces` takes nobody else — and only with
+  // something to reorder.
   const canReorderSpaces = canManage && groups.length > 1;
   const spaceSensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: spaceKeyboardCoordinates }),
   );
   // Per instance and SSR-stable: the mobile sheet mounts a second list beside
   // the sidebar's, and dnd-kit makes DOM ids from this.
@@ -429,24 +504,34 @@ export function ProfileList({
       const res = await reorderProfiles(ids);
       if (!res.ok) {
         reportFailure(res);
-        setItems(profiles);
+        setItems(serverProfiles.current);
+        router.refresh();
       }
     });
   }
 
   /**
-   * Show the spaces in `next` order at once and save it; on failure the
-   * server's order comes back, with the usual error toast (or the upgrade
-   * prompt). Success revalidates the app, which re-syncs the list.
+   * Show the spaces in `next` order at once and save it. Success revalidates
+   * the app, which re-syncs the list. On failure the usual error toast (or the
+   * upgrade prompt), and — unless a newer order is already on its way, which
+   * saves the whole list, this move included — the server's latest order
+   * comes back and is fetched again, in case it moved on since.
    */
   function applySpaceOrder(next: SidebarSpace[]) {
-    setSpaceItems(next.map((s, i) => ({ ...s, position: i })));
+    const ids = next.map((s) => s.id);
+    const seq = ++spaceOrderSeq.current;
+    setSavingSpaceOrder({ seq, ids });
+    setSpaceItems(withSpaceOrder(next, ids));
     startTransition(async () => {
       // A dropped connection rejects rather than returning a failure: roll back all the same.
-      const res = await reorderSpaces(next.map((s) => s.id)).catch(() => null);
-      if (!res?.ok) {
-        reportFailure(res ?? { ok: false }, "Couldn't save the new order of your spaces. Try again.");
-        setSpaceItems(spaces);
+      const res = await reorderSpaces(ids).catch(() => null);
+      const newest = seq === spaceOrderSeq.current;
+      if (newest) setSavingSpaceOrder(null);
+      if (res?.ok) return;
+      reportFailure(res ?? { ok: false }, "Couldn't save the new order of your spaces. Try again.");
+      if (newest) {
+        setSpaceItems(serverSpaces.current);
+        router.refresh();
       }
     });
   }
@@ -605,12 +690,18 @@ export function ProfileList({
       >
         {/* The spaces' own sortable list — a different DndContext from each
             space's profiles below, so a space only ever trades places with
-            another space (they don't nest), and a profile drag never moves a
-            space. dnd-kit hands a press to the innermost context that wants it. */}
+            another space (they don't nest). What keeps a press from starting
+            both drags is where the listeners sit, not the nesting: a space's
+            mouse/touch listeners are on its header row only, which is not an
+            ancestor of its profile rows, and profiles drag with the pointer
+            sensor. dnd-kit only stops a second context from taking the same
+            native event, and pointerdown and mousedown/touchstart are
+            different events — so moving the space listeners up onto
+            <section> would start a space drag and a profile drag together. */}
         <DndContext
           id={spacesDndId}
           sensors={spaceSensors}
-          collisionDetection={closestCenter}
+          collisionDetection={spaceCollision}
           modifiers={[verticalOnly]}
           accessibility={{
             announcements: spaceAnnouncements,
@@ -842,7 +933,7 @@ function noShiftSelect(e: React.MouseEvent) {
 
 /** What a draggable space hands its header row. */
 type SpaceDrag = {
-  /** Mouse and touch start a drag anywhere on the row (bar its buttons on the right). */
+  /** Mouse and touch start a drag anywhere on the row, bar its `data-no-space-drag` controls. */
   row: Pick<React.HTMLAttributes<HTMLDivElement>, "onMouseDown" | "onTouchStart">;
   /** The grip: what says the row moves, and the keyboard's way to move it. */
   grip: React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -851,7 +942,11 @@ type SpaceDrag = {
   dragging: boolean;
 };
 
-/** The header's own buttons on the right (`data-no-space-drag`): a press there never drags. */
+/**
+ * The header's controls that keep their press (`data-no-space-drag`): the fold
+ * chevron — on touch the only way to fold a space, so a slow tap on it must
+ * never turn into a drag that swallows the click — and the buttons on the right.
+ */
 const NO_SPACE_DRAG = "[data-no-space-drag]";
 
 /**
@@ -963,23 +1058,26 @@ function SpaceHeader({
       )}
     >
       {drag && (
-        // In the gutter left of the row, so showing it moves nothing. Hover
-        // reveals it on a mouse; touch, with no hover, always shows it.
+        // In the gutter left of the row, so showing it moves nothing — and
+        // within the list's 8px padding, since the scrolling list clips
+        // anything past it (hence the inset focus ring). Hover reveals it on
+        // a mouse; touch, with no hover, always shows it.
         <button
           type="button"
           {...drag.grip}
           aria-label={`Drag to reorder the ${space.name} space`}
           className={cn(
-            "absolute top-1/2 -left-2.5 z-10 flex h-6 w-3.5 -translate-y-1/2 cursor-grab items-center justify-center rounded text-muted-foreground/50 outline-none hover:text-muted-foreground focus-visible:bg-accent focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing",
+            "absolute top-1/2 -left-2 z-10 flex h-6 w-3 -translate-y-1/2 cursor-grab items-center justify-center rounded text-muted-foreground/50 outline-none hover:text-muted-foreground focus-visible:bg-accent focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset active:cursor-grabbing",
             drag.dragging ? "text-muted-foreground" : REVEAL,
           )}
         >
-          <GripVertical aria-hidden className="size-3.5" />
+          <GripVertical aria-hidden className="size-3.5 shrink-0" />
         </button>
       )}
       {/* The chevron folds; the name shows the space (all of its profiles). */}
       <button
         type="button"
+        data-no-space-drag
         onClick={onToggle}
         aria-expanded={!collapsed}
         aria-controls={collapsed ? undefined : listId}

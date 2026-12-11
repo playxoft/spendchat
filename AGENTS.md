@@ -193,9 +193,12 @@ Authentication, secrets via Doppler.
   nothing anyone records (notes, titles, file names, chats) and no workspace/space/profile names —
   except what people *send to us*: feedback, appeals and contact messages. **Plans** (`/admin/plans`)
   lists every purchase (`listPurchases`: buyer, workspace id, plan, period, one status label from
-  `purchaseState`, dates, succeeded-payment count, a dispute flag, the provider subscription id) and
+  `purchaseState`, dates, a paid-charge count, a dispute flag, the provider subscription id) and
   every plan given away (`listGivenPlans`) — never an amount, currency, tax, refund, invoice link or
-  customer/product id; `tests/integration/admin-purchases.test.ts` walks every row for money keys.
+  customer/product id (the charge count's `total_amount_minor > 0` / not-fully-refunded test is a
+  `where` condition only, never selected); `tests/integration/admin-purchases.test.ts` walks every
+  row and the rendered tables for money. The overview tiles and the Plans tiles count with the same
+  predicates as the lists they link to (`payingSubscription()`, grant rows) — keep them in step.
   Search takes an id or a
   partial email/name; anything containing `@` goes through a server action
   (`actions/admin-search.ts`), so an address never sits in a URL. **Telegram stays masked** (see the alerts bullet). **Bans** (`services/admin-bans.ts`) are two locks: `users.banned_at`

@@ -25,6 +25,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Plans" };
 
 const PATH = "/admin/plans";
+/** What a search here carries, so it lands back on Give a plan — an empty one too. */
+const GIVE = { tab: "give" };
 
 type Tab = "purchased" | "given" | "give";
 
@@ -35,10 +37,11 @@ const TABS: { key: Tab; label: string }[] = [
 ];
 
 const STATUSES: { key: PurchaseFilter; label: string }[] = [
-  { key: "live", label: "Live" },
+  { key: "paying", label: "Paying" },
   { key: "trialing", label: "On trial" },
   { key: "cancelling", label: "Cancelling" },
   { key: "failing", label: "Payment failing" },
+  { key: "pending", label: "Pending / paused" },
   { key: "ended", label: "Ended or void" },
   { key: "all", label: "All" },
 ];
@@ -61,8 +64,10 @@ function pick<T extends string>(raw: string, options: { key: T }[], fallback: T)
  * Plans, in three views:
  * - **Purchased** (the default): every plan bought through the payment
  *   provider — the buyer (email and name), the workspace (short id), plan,
- *   period, status and dates, how many payments succeeded and whether one was
- *   disputed. Never an amount (`listPurchases`).
+ *   period, status and dates, how many charges went through and whether one
+ *   was disputed. Never an amount (`listPurchases`). It opens on the paying
+ *   ones — the overview's "Subscribed", the Plus + Pro tiles here; an unpaid
+ *   checkout or a paused one is under "Pending / paused".
  * - **Given away**: the admin grants and promo-code plans running now.
  * - **Give a plan**: find a person by part of their email or name, their
  *   whole email, or an id, see their workspaces (short ids), and give or
@@ -70,8 +75,8 @@ function pick<T extends string>(raw: string, options: { key: T }[], fallback: T)
  *
  * Anything with an "@" is resolved on the server before it reaches the URL
  * (`AdminSearchForm`); one that arrives in `?q=` anyway (an old link) is
- * resolved and redirected. A search, or its no-match, always opens "Give a
- * plan" — the search's redirect carries no tab.
+ * resolved and redirected. A search — an empty one, or its no-match, too —
+ * always opens "Give a plan": its redirect carries `tab=give`.
  */
 export default async function AdminPlansPage({
   searchParams,
@@ -81,11 +86,11 @@ export default async function AdminPlansPage({
   const user = await requireAdminPage();
   const sp = await searchParams;
   const q = one(sp.q).trim().slice(0, 200);
-  if (isAddressSearch(q)) redirect(adminSearchHref(PATH, await resolveAdminSearch(user, q)));
+  if (isAddressSearch(q)) redirect(adminSearchHref(PATH, await resolveAdminSearch(user, q), GIVE));
   // An address (or too-short) search that matched no one lands here with no `q` at all.
   const nomatch = !q && one(sp.nomatch) === "1";
   const tab: Tab = q || nomatch ? "give" : pick(one(sp.tab), TABS, "purchased");
-  const status = pick(one(sp.status), STATUSES, "live");
+  const status = pick(one(sp.status), STATUSES, "paying");
   const plan = pick(one(sp.plan), PLANS, "all");
   const page = pageParam(sp.page);
 
@@ -98,9 +103,9 @@ export default async function AdminPlansPage({
 
   const tabHref = (t: Tab) => (t === "purchased" ? PATH : adminHref(PATH, { tab: t }));
   // What every link inside a view keeps; defaults are left out of the URL.
-  const purchasedParams = { status: status === "live" ? undefined : status, plan: plan === "all" ? undefined : plan };
+  const purchasedParams = { status: status === "paying" ? undefined : status, plan: plan === "all" ? undefined : plan };
   const givenParams = { tab: "given", plan: plan === "all" ? undefined : plan };
-  const live = summary.plus + summary.pro;
+  const paying = summary.plus + summary.pro;
 
   return (
     <div className="space-y-5">
@@ -109,9 +114,9 @@ export default async function AdminPlansPage({
         description="Who bought a plan, the plans given away, and giving one. Plans, periods, statuses, dates and counts — never an amount."
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <StatTile label="Plus" value={formatCount(summary.plus)} hint="Live subscriptions" href={adminHref(PATH, { plan: "plus" })} />
-        <StatTile label="Pro" value={formatCount(summary.pro)} hint="Live subscriptions" href={adminHref(PATH, { plan: "pro" })} />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+        <StatTile label="Plus" value={formatCount(summary.plus)} hint="Paying subscriptions" href={adminHref(PATH, { plan: "plus" })} />
+        <StatTile label="Pro" value={formatCount(summary.pro)} hint="Paying subscriptions" href={adminHref(PATH, { plan: "pro" })} />
         <StatTile
           label="On trial"
           value={formatCount(summary.trialing)}
@@ -129,6 +134,12 @@ export default async function AdminPlansPage({
           value={formatCount(summary.failing)}
           hint={`${formatCount(summary.onHold)} on hold`}
           href={adminHref(PATH, { status: "failing" })}
+        />
+        <StatTile
+          label="Pending / paused"
+          value={formatCount(summary.pending)}
+          hint="Live, not paying"
+          href={adminHref(PATH, { status: "pending" })}
         />
         <StatTile
           label="Given away"
@@ -149,7 +160,7 @@ export default async function AdminPlansPage({
               <>
                 {t.label}
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {formatCount(t.key === "purchased" ? live : summary.given)}
+                  {formatCount(t.key === "purchased" ? paying : summary.given)}
                 </span>
               </>
             ),
@@ -170,7 +181,7 @@ export default async function AdminPlansPage({
               items={STATUSES.map((s) => ({
                 key: s.key,
                 label: s.label,
-                href: adminHref(PATH, purchasedParams, { status: s.key === "live" ? undefined : s.key, page: undefined }),
+                href: adminHref(PATH, purchasedParams, { status: s.key === "paying" ? undefined : s.key, page: undefined }),
                 active: status === s.key,
               }))}
             />
@@ -186,7 +197,7 @@ export default async function AdminPlansPage({
           </div>
           {purchases.rows.length === 0 ? (
             <AdminEmpty>
-              {status === "live" && plan === "all" ? "Nobody has a live subscription yet." : "No subscriptions in this view."}
+              {status === "paying" && plan === "all" ? "Nobody pays for a plan yet." : "No subscriptions in this view."}
             </AdminEmpty>
           ) : (
             <PurchasesTable rows={purchases.rows} />
@@ -234,6 +245,7 @@ export default async function AdminPlansPage({
           <AdminSearchForm
             path={PATH}
             q={q}
+            keep={GIVE}
             placeholder="Email, name or id"
             label="Find accounts by part of an email or a name, a whole email address, an account id, or a workspace id"
             clearHref={q || nomatch ? tabHref("give") : null}

@@ -580,8 +580,10 @@ describe("search — an address never sits in a URL", () => {
       `/admin/users?q=${zed.id}&filter=active&sort=lastSeen`,
     );
     expect(await go({ path: "/admin/workspaces", q: ZED_EMAIL, plan: "free" })).toBe(`/admin/workspaces?q=${zed.id}&plan=free`);
-    expect(await go({ path: "/admin/plans", q: zed.W })).toBe(`/admin/plans?q=${zed.W}`);
-    expect(await go({ path: "/admin/plans", q: "nobody@example.com" })).toBe("/admin/plans?nomatch=1");
+    // Plans' form carries `tab=give`, so every search — an empty one too — lands back on Give a plan.
+    expect(await go({ path: "/admin/plans", q: zed.W, tab: "give" })).toBe(`/admin/plans?q=${zed.W}&tab=give`);
+    expect(await go({ path: "/admin/plans", q: "nobody@example.com", tab: "give" })).toBe("/admin/plans?nomatch=1&tab=give");
+    expect(await go({ path: "/admin/plans", q: "", tab: "give" })).toBe("/admin/plans?tab=give");
     expect(await go({ path: "/admin/users", q: "" })).toBe("/admin/users");
     // Part of an email or a name with no @ stays in the URL as typed.
     expect(await go({ path: "/admin/users", q: "zebulon", filter: "duplicates" })).toBe("/admin/users?q=zebulon&filter=duplicates");
@@ -620,18 +622,22 @@ describe("search — an address never sits in a URL", () => {
     };
     expect(await visit(AdminUsersPage, { q: ZED_EMAIL, sort: "lastSeen" })).toBe(`/admin/users?q=${zed.id}&sort=lastSeen`);
     expect(await visit(AdminWorkspacesPage, { q: ZED_EMAIL, plan: "free" })).toBe(`/admin/workspaces?q=${zed.id}&plan=free`);
-    expect(await visit(AdminPlansPage, { q: "nobody@example.com" })).toBe("/admin/plans?nomatch=1");
-    expect(await visit(AdminPlansPage, { q: "@privatemail.test" })).toBe(`/admin/plans?q=${zed.id}`);
+    expect(await visit(AdminPlansPage, { q: "nobody@example.com" })).toBe("/admin/plans?nomatch=1&tab=give");
+    expect(await visit(AdminPlansPage, { q: "@privatemail.test" })).toBe(`/admin/plans?q=${zed.id}&tab=give`);
     expect(await visit(AdminUsersPage, { q: `<${ZED_EMAIL}>` })).toBe(`/admin/users?q=${zed.id}`);
-    expect(await visit(LegacyAdminPage, { q: ZED_EMAIL })).toBe(`/admin/plans?q=${zed.id}`);
-    expect(await visit(LegacyAdminPage, { q: "zebulon.quixotic@privatemail" })).toBe(`/admin/plans?q=${zed.id}`);
-    expect(await visit(LegacyAdminPage, { q: zed.id })).toBe(`/admin/plans?q=${zed.id}`);
+    // The old Accounts tab is Plans → Give a plan now, with a search or without.
+    expect(await visit(LegacyAdminPage, { q: ZED_EMAIL })).toBe(`/admin/plans?q=${zed.id}&tab=give`);
+    expect(await visit(LegacyAdminPage, { q: "zebulon.quixotic@privatemail" })).toBe(`/admin/plans?q=${zed.id}&tab=give`);
+    expect(await visit(LegacyAdminPage, { q: zed.id })).toBe(`/admin/plans?q=${zed.id}&tab=give`);
+    expect(await visit(LegacyAdminPage, { tab: "accounts", q: "zebulon" })).toBe("/admin/plans?q=zebulon&tab=give");
+    expect(await visit(LegacyAdminPage, { tab: "accounts" })).toBe("/admin/plans?tab=give");
+    expect(await visit(LegacyAdminPage, { tab: "codes", q: zed.id })).toBe("/admin/codes");
     // The old tabs map by own keys only — never `Object.prototype`'s.
     expect(await visit(LegacyAdminPage, { tab: "activity" })).toBe("/admin/activity");
     for (const tab of ["constructor", "__proto__", "toString"]) {
       expect(await visit(LegacyAdminPage, { tab }), tab).toBe("/admin");
     }
-    expect(await visit(LegacyAdminPage, { tab: "constructor", q: zed.id })).toBe(`/admin/plans?q=${zed.id}`);
+    expect(await visit(LegacyAdminPage, { tab: "constructor", q: zed.id })).toBe(`/admin/plans?q=${zed.id}&tab=give`);
     // An id, part of an email or a name, or no match, renders in place.
     expect(await visit(AdminUsersPage, { q: zed.id })).toBe("rendered");
     expect(await visit(AdminUsersPage, { q: "zebulon" })).toBe("rendered");

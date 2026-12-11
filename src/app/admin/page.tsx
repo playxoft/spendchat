@@ -108,11 +108,12 @@ export default async function AdminOverviewPage() {
               href={`/admin/workspaces?plan=${p}`}
             />
           ))}
-          <StatTile label="Subscribed" value={formatCount(w.subscribed)} hint="A live paid subscription" href="/admin/plans" />
+          {/* Each counts the rows of the list it opens: paying subscriptions, and plans given away running now. */}
+          <StatTile label="Subscribed" value={formatCount(w.subscribed)} hint="Paying subscriptions" href="/admin/plans" />
           <StatTile
-            label="Granted"
+            label="Given away"
             value={formatCount(w.granted)}
-            hint="An admin or promo-code plan"
+            hint="Admin or promo-code plans running now"
             href="/admin/plans?tab=given"
           />
           <StatTile label="On billing hold" value={formatCount(w.onHold)} hint="View-only now — not counting a grace still running" />
