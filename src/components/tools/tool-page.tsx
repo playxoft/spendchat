@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { JsonLd } from "@/components/json-ld";
 import { Breadcrumbs } from "@/components/marketing/breadcrumbs";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 import { FaqSection } from "@/components/marketing/faq-section";
 import { ToolCardGrid } from "@/components/tools/tool-card";
 import { toolPreviews } from "@/components/tools/tool-previews";
@@ -146,18 +146,13 @@ export function ToolPage({
             SpendChat is a free money tracker you use like a chat: type what you
             spent, and it adds up your month. No bank login.
           </p>
-          <Button asChild className={`mt-8 ${marketingCta}`}>
-            <Link
-              href="/sign-up"
-              data-track-event="cta_click"
-              data-track-params={JSON.stringify({
-                location: `tool_${slug}_footer`,
-                label: "create_free_account",
-              })}
-            >
-              Start tracking free <ArrowRight />
-            </Link>
-          </Button>
+          <PrimaryCtaButton
+            label="Start tracking free"
+            trackLabel="create_free_account"
+            location={`tool_${slug}_footer`}
+            icon={<ArrowRight />}
+            className={`mt-8 ${marketingCta}`}
+          />
         </div>
       </div>
     </div>

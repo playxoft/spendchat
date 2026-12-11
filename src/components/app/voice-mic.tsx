@@ -1,17 +1,26 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Loader2, Mic } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Loader2, Lock, Mic } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { comboFor } from "@/lib/shortcuts";
 import { ControlHint } from "./control-hint";
 import type { VoiceState } from "@/hooks/use-voice-recorder";
 
 /**
- * The composer's push-to-talk mic and its "we're listening" strip.
+ * The composer's push-to-talk mic, its stand-in on plans without voice entry,
+ * and its "we're listening" strip.
  *
- * Both are presentational — `useVoiceRecorder` owns the state and lives in the
+ * All presentational — `useVoiceRecorder` owns the state and lives in the
  * AI pane, so the button and the strip can't disagree about what's happening.
  */
 
@@ -197,6 +206,127 @@ export function VoiceMicButton({
     >
       {button}
     </ControlHint>
+  );
+}
+
+/**
+ * The mic on a plan without voice entry: always shown, so the feature is
+ * discoverable, but it never records. A press — click, tap, Enter or Space —
+ * opens a small card instead: what voice entry is, which plan has it, and an
+ * Upgrade button into the upgrade dialog (`onUpgrade`).
+ *
+ * A separate component rather than a mode of `VoiceMicButton` on purpose: that
+ * one starts the recorder on *pointer down*, and none of its hold handling may
+ * be reachable from here. This button has no recorder callbacks to call.
+ *
+ * A popover, not a tooltip: it holds a button, so it has to open on a press
+ * (touch has no hover), take focus for a keyboard, and stay up while the
+ * pointer travels to it. It closes on Escape and on a click anywhere else —
+ * the app's popovers ignore outside clicks by default, and this one opts back
+ * in, since there is nothing in it to lose. Radix gives the trigger
+ * `aria-haspopup`/`aria-expanded`, and its content is a `role="dialog"`, which
+ * is what holds the composer's bare-key shortcuts back while it's open.
+ *
+ * Not a product-tour stop: that step teaches the hold (`requires: "voice"`).
+ */
+export function VoiceMicUpsell({
+  planName,
+  onUpgrade,
+  disabled,
+  dense = false,
+}: {
+  /** The plan voice entry comes with, by name ("Pro"). */
+  planName: string;
+  /** Open the upgrade dialog. The card closes itself first. */
+  onUpgrade: () => void;
+  disabled?: boolean;
+  /** Compact composer — the same size step as `VoiceMicButton`. */
+  dense?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  // Radix names a popover only from its own Title/Description parts; the
+  // shadcn ones are plain elements, so the card's dialog is named by id.
+  const titleId = useId();
+  const descriptionId = useId();
+  const label = `Voice entry — available on ${planName}`;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={disabled}
+          aria-label={label}
+          // The native hint on hover; dropped while the card is up, where it
+          // would only repeat the card's own title over it.
+          title={open ? undefined : label}
+          className={cn(
+            // Muted rather than greyed out: it works, it just leads elsewhere.
+            "shrink-0 rounded-full p-0 text-muted-foreground",
+            dense ? "size-8" : "size-9",
+          )}
+        >
+          {/* The lock rides on the glyph's corner rather than the button's, so
+              it stays on the circle the button draws on hover. */}
+          <span className="relative">
+            <Mic aria-hidden className={dense ? "size-4" : "size-5"} />
+            <span
+              aria-hidden
+              className="absolute -right-1 -bottom-1 flex size-3 items-center justify-center rounded-full bg-background"
+            >
+              <Lock className="size-2.5" />
+            </span>
+          </span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="end"
+        closeOnOutsideClick
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        className="w-64"
+      >
+        <VoiceUpsellCard
+          titleId={titleId}
+          descriptionId={descriptionId}
+          planName={planName}
+          onUpgrade={() => {
+            setOpen(false);
+            onUpgrade();
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** What `VoiceMicUpsell` opens: the plan, one line on the feature, Upgrade. */
+export function VoiceUpsellCard({
+  planName,
+  onUpgrade,
+  titleId,
+  descriptionId,
+}: {
+  planName: string;
+  onUpgrade: () => void;
+  /** Ids the popover's `aria-labelledby` / `aria-describedby` point at. */
+  titleId?: string;
+  descriptionId?: string;
+}) {
+  return (
+    <>
+      <PopoverHeader>
+        <PopoverTitle id={titleId}>Voice entry is on {planName}</PopoverTitle>
+        <PopoverDescription id={descriptionId}>
+          Hold the mic and say what you spent. It&rsquo;s written into your note for you to
+          check before anything is saved.
+        </PopoverDescription>
+      </PopoverHeader>
+      <Button type="button" size="sm" className="self-start" onClick={onUpgrade}>
+        Upgrade
+      </Button>
+    </>
   );
 }
 

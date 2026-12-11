@@ -69,6 +69,130 @@ export function moveSpace<T extends { id: string }>(
 }
 
 /**
+ * The spaces after a drag: `activeId` lifted out and put where `overId`
+ * stands — the sortable list's own move, so the drop lands where the rows made
+ * room. Null when nothing moves: no target, dropped on itself, or either id
+ * isn't a space in the list (a stale drag). Spaces only ever change places;
+ * there is no "into" — they don't nest.
+ */
+export function spaceOrderAfterDrag<T extends { id: string }>(
+  spaces: readonly T[],
+  activeId: string,
+  overId: string | null | undefined,
+): T[] | null {
+  if (!overId || activeId === overId) return null;
+  const from = spaces.findIndex((s) => s.id === activeId);
+  const to = spaces.findIndex((s) => s.id === overId);
+  if (from < 0 || to < 0) return null;
+  const next = [...spaces];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved!);
+  return next;
+}
+
+/**
+ * `spaces` in the order `ids` gives, numbered from 0 — an order still being
+ * saved, laid over a fresher list from the server so a space added, renamed
+ * or deleted meanwhile shows up without the list jumping back to the old
+ * order. A space `ids` doesn't name (added meanwhile) goes after the named
+ * ones, by its position; an id with no space (deleted meanwhile) is dropped.
+ */
+export function withSpaceOrder<T extends SpaceLike>(spaces: readonly T[], ids: readonly string[]): T[] {
+  const rank = new Map(ids.map((id, i) => [id, i]));
+  const last = ids.length;
+  return spaces
+    .map((space, i) => ({ space, i, rank: rank.get(space.id) ?? last }))
+    .sort((a, b) => a.rank - b.rank || a.space.position - b.space.position || a.i - b.i)
+    .map(({ space }, position) => ({ ...space, position }));
+}
+
+/** A space's resting box in the sidebar, as a drag measured it (px; `top` < `bottom`). */
+export type SpaceRect = { id: string; top: number; bottom: number };
+
+/**
+ * How far a dragged space moves before it gives up its own place for one far
+ * away (past a tall, unfolded space). Places closer together than twice this
+ * split halfway, as a list of equal rows always does.
+ */
+export const SPACE_DRAG_SNAP_PX = 24;
+
+/**
+ * Where the dragged space's top comes to rest in each space's place, top to
+ * bottom — the sortable list's own landing spots. Above the dragged space, a
+ * place starts at that space's top; below it, the dragged space ends where
+ * that space ends (the ones in between close up). Its own place is its own
+ * top. Null when `activeId` isn't one of `rects`.
+ */
+export function spaceLandingSpots(
+  rects: readonly SpaceRect[],
+  activeId: string,
+): { id: string; top: number }[] | null {
+  const sorted = [...rects].sort((a, b) => a.top - b.top);
+  const own = sorted.findIndex((r) => r.id === activeId);
+  if (own < 0) return null;
+  const height = sorted[own]!.bottom - sorted[own]!.top;
+  return sorted.map((r, i) => ({ id: r.id, top: i <= own ? r.top : r.bottom - height }));
+}
+
+/** Index into `spots` of the place a dragged space whose top is at `top` would take. */
+function landingIndex(spots: readonly { id: string; top: number }[], own: number, top: number, snap: number): number {
+  const step = top >= spots[own]!.top ? 1 : -1;
+  let at = own;
+  for (let next = own + step; next >= 0 && next < spots.length; next += step) {
+    const from = spots[at]!.top;
+    const reach = Math.min(snap, Math.abs(spots[next]!.top - from) / 2);
+    if ((top - from) * step <= reach) break;
+    at = next;
+  }
+  return at;
+}
+
+/**
+ * Whose place a dragged space takes (its own id = it stays), judged by where
+ * its top — the header row it is held by — would land, not by the centres of
+ * whole sections: with the profiles unfolded a space can be ten times
+ * another's height, and centre-to-centre a tall space had to travel half its
+ * own height to pass a short one (the pointer off the top of the list), a
+ * short one half the tall one's.
+ *
+ * Moving away from its place, the space takes the next place once it is
+ * `snap` past the one it holds, or halfway to the next if that is nearer —
+ * so passing a tall space takes a short move, and rows of equal height still
+ * swap halfway. Null when `activeId` isn't one of `rects`.
+ */
+export function spaceDropTarget(
+  rects: readonly SpaceRect[],
+  activeId: string,
+  top: number,
+  snap = SPACE_DRAG_SNAP_PX,
+): string | null {
+  const spots = spaceLandingSpots(rects, activeId);
+  if (!spots) return null;
+  const own = spots.findIndex((s) => s.id === activeId);
+  return spots[landingIndex(spots, own, top, snap)]!.id;
+}
+
+/**
+ * The keyboard's move: where the dragged space's top goes for one place up
+ * (`-1`) or down (`+1`) from the place it would take now — exactly that
+ * place's landing spot, so `spaceDropTarget` reads it back as that place and
+ * every press moves one step. Null at either end, or for an unknown id.
+ */
+export function spaceKeyboardTop(
+  rects: readonly SpaceRect[],
+  activeId: string,
+  top: number,
+  direction: -1 | 1,
+  snap = SPACE_DRAG_SNAP_PX,
+): number | null {
+  const spots = spaceLandingSpots(rects, activeId);
+  if (!spots) return null;
+  const own = spots.findIndex((s) => s.id === activeId);
+  const next = spots[landingIndex(spots, own, top, snap) + direction];
+  return next ? next.top : null;
+}
+
+/**
  * The workspace's full profile order after reordering one space's profiles:
  * spaces in sidebar order, `reordered` standing in for that space's list.
  * `reorderProfiles` takes the whole list, so a drag inside one space still

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArrowRight, Scale } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { JsonLd } from "@/components/json-ld";
 import { Breadcrumbs } from "@/components/marketing/breadcrumbs";
 import { InvitationCard } from "@/components/marketing/invitation-card";
@@ -10,6 +9,7 @@ import { marketingCta } from "@/lib/marketing";
 import { breadcrumbJsonLd, createMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
 export const metadata = createMetadata({
   title: "Compare SpendChat With Other Expense Trackers",
@@ -64,18 +64,13 @@ export default function ComparePage() {
           were last checked.
         </p>
         <div className="mt-8 flex justify-center">
-          <Button asChild className={marketingCta}>
-            <Link
-              href="/sign-up"
-              data-track-event="cta_click"
-              data-track-params={JSON.stringify({
-                location: "compare_hub_header",
-                label: "start_tracking_free",
-              })}
-            >
-              Start tracking free <ArrowRight />
-            </Link>
-          </Button>
+          <PrimaryCtaButton
+            label="Start tracking free"
+            trackLabel="start_tracking_free"
+            location="compare_hub_header"
+            icon={<ArrowRight />}
+            className={marketingCta}
+          />
         </div>
       </div>
 

@@ -1,10 +1,11 @@
 import "server-only";
-import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, ne, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, ne, not, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { alias, unionAll } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
 import {
   adminAuditLog,
   aiUsageLog,
+  billingPayments,
   billingTrialLedger,
   budgets,
   categories,
@@ -25,9 +26,11 @@ import {
   workspaceMembers,
   workspaceSubscriptions,
   workspaces,
+  type BillingHold,
 } from "@/db/schema";
 import { assertAdmin, isAdminEmail } from "@/lib/admin";
 import {
+  PURCHASE_FILTERS,
   acquisitionChannel,
   addressFragment,
   clampPage,
@@ -38,14 +41,18 @@ import {
   oneOf,
   parseAdminQuery,
   planSourceOf,
+  purchaseState,
   type AdminSearchTarget,
   type PlanSource,
+  type PurchaseFilter,
+  type PurchaseState,
   publicAuditDetails,
 } from "@/lib/admin-monitor-rules";
 import {
   LIVE_STATUSES,
   TRIALS_PER_PERSON,
   entitlesPlan,
+  isFailingStatus,
   TRIAL_WINDOW_DAYS,
   grantedPlan,
   higherPlan,
@@ -55,16 +62,19 @@ import { isDisposableEmail } from "@/lib/disposable-email";
 import { disposableEmailSql, emailKeySql } from "@/lib/email-key-sql";
 import { monthStartUtc } from "@/lib/entitlements";
 import { PERSONAL_PLANS, PLAN_LIMITS, isPersonalPlan, type PersonalPlan } from "@/lib/plans";
+import { PAID_PERSONAL_PLANS, type PaidPersonalPlan, type Period } from "@/lib/pricing";
 import { notTrashed } from "@/lib/trash-scope";
 import { activeBillingHold } from "@/lib/workspaces";
-import { trialLedgerKey } from "@/services/billing";
+import { toAdminGrant, type AdminGrant } from "@/services/admin";
+import { inTrialNow, trialLedgerKey } from "@/services/billing";
 
 /**
- * The site admin's monitoring reads (`/admin`, `/admin/users`, `/admin/workspaces`):
- * how many people use SpendChat, how much, on which plans, and whether an
- * account looks like a duplicate or a throwaway — never anything about their
- * money or what they record. Every function takes the signed-in user and calls
- * `assertAdmin` itself (404 `not_found` for anyone else).
+ * The site admin's monitoring reads (`/admin`, `/admin/users`, `/admin/workspaces`,
+ * `/admin/plans`): how many people use SpendChat, how much, on which plans, who
+ * bought one, and whether an account looks like a duplicate or a throwaway —
+ * never anything about their money or what they record. Every function takes
+ * the signed-in user and calls `assertAdmin` itself (404 `not_found` for
+ * anyone else).
  *
  * PRIVACY CONTRACT (the owner's decision, 2026-12-01; the repo is public —
  * keep it when you add a field):
@@ -72,8 +82,21 @@ import { trialLedgerKey } from "@/services/billing";
  *   (`users.email`, `users.name`) — the owner runs the service and has to
  *   judge whether an account is genuine, fake, or a duplicate used to farm
  *   free trials. Nothing else about a person: no avatar.
- * - Money is never read: no `amount_minor`, balance, budget amount, invoice
- *   total, price, payment or refund amount. Counts and dates only.
+ * - Money is never selected or shown: no `amount_minor`, balance, budget
+ *   amount, invoice total, price, payment or refund amount. Counts and dates
+ *   only. The one place an amount column is touched at all is a `where`
+ *   condition: Purchased's payment count takes only payments that took money
+ *   and weren't refunded in full (`total_amount_minor > 0 and refunded_minor <
+ *   total_amount_minor`) — the count comes back, never either column.
+ * - Purchases (Plans → Purchased, `listPurchases`) are what a subscription
+ *   *is*: its buyer, workspace (by id), plan, billing period, the provider's
+ *   status word and our reading of it, its dates (started, trial end, next
+ *   renewal, a downgrade waiting for it, failing since, ended, voided and why),
+ *   the provider's subscription id (for a lookup in its dashboard), how many
+ *   of its payments went through (that count, above) and whether one was
+ *   disputed (and the dispute's status). Never its currency, recurring amount,
+ *   a payment's total, tax or refunds, an invoice link, or the provider's
+ *   customer id.
  * - Nothing a person records is read: no notes, merchants, titles, file names,
  *   chat text, split names — and no workspace / space / profile / category
  *   name either (they're typed too; a default workspace is called
@@ -150,9 +173,15 @@ export type AdminOverview = {
   workspaces: {
     total: number;
     byPlan: Record<PersonalPlan, number>;
-    /** With a live provider subscription that gives the plan (`entitlesPlan`: not pending or paused). */
+    /**
+     * Provider subscriptions paying for a plan now (`payingSubscription`: a
+     * live status that gives the plan — not pending or paused — and not void).
+     * The same predicate and the same rows as Plans → Purchased's default view
+     * (and its Plus + Pro tiles); one per workspace by the live unique index,
+     * a workspace deleted but still billed to its period's end included.
+     */
     subscribed: number;
-    /** With an active admin/promo `plan_grants` row. */
+    /** Active admin/promo `plan_grants` rows — what Plans → Given away lists (a workspace may hold two). */
     granted: number;
     /** A billing hold in force — view-only now (`billing_hold_from` passed), not a grace still running. */
     onHold: number;
@@ -340,6 +369,114 @@ export type AdminWorkspaceDetail = AdminWorkspaceRow & {
   audit: AdminAuditEntry[];
 };
 
+export type ListPurchasesInput = {
+  page?: number;
+  /** Default `paying`. */
+  status?: PurchaseFilter;
+  plan?: PaidPersonalPlan | "all";
+};
+
+/** A person on Plans: who bought, who owns, who redeemed. */
+export type AdminPerson = { id: string; email: string | null; name: string | null; bannedAt: string | null };
+
+/**
+ * One provider subscription on Plans → Purchased — status, dates and counts,
+ * never an amount (the privacy contract above): no currency, recurring
+ * amount, payment total, tax, refund, invoice link or customer id.
+ */
+export type AdminPurchaseRow = {
+  id: string;
+  /** The provider's subscription id — an id to look it up by in the provider's dashboard. */
+  subscriptionId: string;
+  workspaceId: string;
+  /** Billing rows outlive their workspace (no FK): false once it's deleted. */
+  workspaceExists: boolean;
+  /** What the workspace is on now — the higher of what it pays for and what it was given; null once deleted. */
+  workspacePlan: PersonalPlan | null;
+  /** A billing hold in force on the workspace right now (`activeBillingHold`), or null. */
+  billingHold: BillingHold | null;
+  /** The best active admin/promo grant on the workspace (`grantedPlan`; "free" with none). */
+  grantedPlan: PersonalPlan;
+  /** Who started the checkout — the one who pays. Null once that account is deleted. */
+  buyer: AdminPerson | null;
+  plan: PersonalPlan;
+  period: Period;
+  /** The provider's own status word (`active`, `past_due`, `cancelled`, …). */
+  status: string;
+  state: PurchaseState;
+  /** Still inside its free trial (`inTrialNow`). */
+  inTrial: boolean;
+  trialDays: number;
+  trialEndsAt: string | null;
+  /** Won't renew: it ends at `nextBillingDate`. */
+  cancelAtPeriodEnd: boolean;
+  /** When the current run of failed payments started (past due / on hold). */
+  paymentFailedAt: string | null;
+  /** First entitled (`activated_at`), or when the row was made if it never was. */
+  startedAt: string;
+  nextBillingDate: string | null;
+  /** A downgrade waiting for the renewal (C3). */
+  scheduled: { plan: PersonalPlan; period: Period | null; at: string | null } | null;
+  endedAt: string | null;
+  /** When it was made void (`superseded_at`) and why. */
+  voidedAt: string | null;
+  voidReason: string | null;
+  /**
+   * Void, but the provider still reports a status that bills (`entitlesPlan`:
+   * active, past_due, on_hold): the cancellation we owe (`cancel_wanted`)
+   * hasn't gone through yet — it may still charge, and what it took is refunded
+   * by hand. A voided `pending` one (a checkout a newer one replaced) never
+   * charged anything, so it isn't flagged.
+   */
+  voidStillLive: boolean;
+  /**
+   * Its payments that went through — succeeded, took money (not a trial's $0
+   * start) and weren't refunded in full — renewals included. A count, never
+   * an amount (the privacy contract above).
+   */
+  payments: number;
+  /** Any of its payments was disputed, and the latest dispute's status. */
+  disputed: boolean;
+  disputeStatus: string | null;
+  createdAt: string;
+};
+
+/**
+ * Plans' summary strip: counts of subscriptions (not void) and of plans given
+ * away now — each the total of the view its tile links to.
+ */
+export type AdminPurchaseSummary = {
+  /** Paying subscriptions (`payingSubscription`) on each paid plan — plus + pro is the overview's "Subscribed". */
+  plus: number;
+  pro: number;
+  trialing: number;
+  cancelling: number;
+  /** Past due or on hold (`isFailingStatus`). */
+  failing: number;
+  /** Of those, on hold — every retry failed. */
+  onHold: number;
+  /** Live at the provider but not paying: `pending` (not paid yet) or `paused`. */
+  pending: number;
+  /** Active plan grants (admin or promo code). */
+  given: number;
+};
+
+export type ListGivenPlansInput = { page?: number; plan?: PaidPersonalPlan | "all" };
+
+/** An active grant on Plans → Given away. */
+export type AdminGivenPlanRow = AdminGrant & {
+  workspaceId: string;
+  /** What the workspace is on now — the higher of this and what it pays for. */
+  workspacePlan: PersonalPlan;
+  /** The plan its live subscription gives (`workspacePlanFor`; "free" with none). */
+  paidPlan: PersonalPlan;
+  owner: AdminPerson | null;
+  /** The site admin who gave it (an admin grant). */
+  grantedBy: { id: string; email: string | null } | null;
+  /** Who redeemed the code (a code grant); null once that account is deleted. */
+  redeemedBy: AdminPerson | null;
+};
+
 // ── Shared pieces ──────────────────────────────────────────────────────────
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -415,10 +552,20 @@ function liveSubscription(): SQL {
 
 /** The live statuses that give the plan (`entitlesPlan`) — not `pending` (unpaid yet) or `paused`. */
 const PAYING_STATUSES = LIVE_STATUSES.filter(entitlesPlan);
+/** The live statuses that don't: `pending` and `paused`. */
+const NOT_PAYING_STATUSES = LIVE_STATUSES.filter((s) => !entitlesPlan(s));
 
-/** A live subscription that pays for the plan now — what the overview's "Subscribed" counts. */
+/**
+ * A live subscription that pays for the plan now — what the overview's
+ * "Subscribed" counts, and Plans → Purchased's default view lists.
+ */
 function payingSubscription(): SQL {
   return and(inArray(workspaceSubscriptions.status, PAYING_STATUSES), isNull(workspaceSubscriptions.supersededAt))!;
+}
+
+/** A live subscription that doesn't pay (yet): an unpaid checkout or a paused one. */
+function notPayingSubscription(): SQL {
+  return and(inArray(workspaceSubscriptions.status, NOT_PAYING_STATUSES), isNull(workspaceSubscriptions.supersededAt))!;
 }
 
 /** `grantIsActive` (`lib/billing-rules.ts`) in SQL: not revoked, and no end or an end still ahead. */
@@ -570,15 +717,10 @@ export async function getOverview(admin: Admin): Promise<AdminOverview> {
       })
       .from(workspaces)
       .groupBy(workspaces.plan),
-    db
-      .select({ n: sql<number>`count(distinct ${workspaceSubscriptions.workspaceId})`.mapWith(Number) })
-      .from(workspaceSubscriptions)
-      .innerJoin(workspaces, eq(workspaces.id, workspaceSubscriptions.workspaceId))
-      .where(payingSubscription()),
-    db
-      .select({ n: sql<number>`count(distinct ${planGrants.workspaceId})`.mapWith(Number) })
-      .from(planGrants)
-      .where(activeGrant(now)),
+    // Rows, as the views these tiles open list them: Plans → Purchased (paying)
+    // and Plans → Given away (`getPurchaseSummary` counts the same two).
+    db.select({ n: count() }).from(workspaceSubscriptions).where(payingSubscription()),
+    db.select({ n: count() }).from(planGrants).where(activeGrant(now)),
     db
       .select({ n: count(), n7: countSince(transactions.createdAt, ago(now, 7)) })
       .from(transactions)
@@ -1381,4 +1523,303 @@ export async function getWorkspaceDetail(admin: Admin, workspaceId: string): Pro
     pendingInvites: invites?.n ?? 0,
     audit,
   };
+}
+
+// ── Plans: purchases and plans given away ──────────────────────────────────
+
+const PURCHASE_PLANS = ["all", ...PAID_PERSONAL_PLANS] as const;
+
+/** The live statuses that mean a payment is failing (`isFailingStatus`): past due and on hold. */
+const FAILING_STATUSES = LIVE_STATUSES.filter(isFailingStatus);
+
+/** `count(*) filter (where cond)`. */
+function countWhere(cond: SQL | undefined) {
+  return sql<number>`count(*) filter (where ${cond ?? sql`true`})`.mapWith(Number);
+}
+
+/** `inTrialNow` (`services/billing.ts`) in SQL, on a live subscription: active, its trial not over. */
+function inTrialSql(now: Date): SQL {
+  return and(liveSubscription(), eq(workspaceSubscriptions.status, "active"), gt(workspaceSubscriptions.trialEndsAt, now))!;
+}
+
+/**
+ * A status filter's `where` (`PURCHASE_FILTERS`), built fresh per query;
+ * undefined = every row. Trialing, cancelling and failing are parts of paying.
+ */
+function purchaseFilterSql(filter: PurchaseFilter, now: Date): SQL | undefined {
+  switch (filter) {
+    case "paying":
+      return payingSubscription();
+    case "trialing":
+      return inTrialSql(now);
+    case "cancelling":
+      return and(payingSubscription(), eq(workspaceSubscriptions.cancelAtPeriodEnd, true));
+    case "failing":
+      return and(inArray(workspaceSubscriptions.status, FAILING_STATUSES), isNull(workspaceSubscriptions.supersededAt));
+    case "pending":
+      return notPayingSubscription();
+    case "ended":
+      // Everything that isn't live — a void row included, whatever its status says.
+      return not(liveSubscription());
+    case "all":
+      return undefined;
+  }
+}
+
+function person(
+  id: string | null,
+  email: string | null,
+  name: string | null,
+  bannedAt: Date | null,
+): AdminPerson | null {
+  return id ? { id, email, name, bannedAt: iso(bannedAt) } : null;
+}
+
+/**
+ * Plans' summary strip — paying subscriptions by plan and by trouble, the
+ * ones not paying yet, and plans given away now. Each is the total of the
+ * view its tile opens (the same `purchaseFilterSql`).
+ */
+export async function getPurchaseSummary(admin: Admin): Promise<AdminPurchaseSummary> {
+  assertAdmin(admin);
+  const db = getDb();
+  const now = new Date();
+  const [[subs], [given]] = await Promise.all([
+    db
+      .select({
+        plus: countWhere(and(purchaseFilterSql("paying", now), eq(workspaceSubscriptions.plan, "plus"))),
+        pro: countWhere(and(purchaseFilterSql("paying", now), eq(workspaceSubscriptions.plan, "pro"))),
+        trialing: countWhere(purchaseFilterSql("trialing", now)),
+        cancelling: countWhere(purchaseFilterSql("cancelling", now)),
+        failing: countWhere(purchaseFilterSql("failing", now)),
+        onHold: countWhere(and(eq(workspaceSubscriptions.status, "on_hold"), isNull(workspaceSubscriptions.supersededAt))),
+        pending: countWhere(purchaseFilterSql("pending", now)),
+      })
+      .from(workspaceSubscriptions),
+    db.select({ n: count() }).from(planGrants).where(activeGrant(now)),
+  ]);
+  return {
+    plus: subs?.plus ?? 0,
+    pro: subs?.pro ?? 0,
+    trialing: subs?.trialing ?? 0,
+    cancelling: subs?.cancelling ?? 0,
+    failing: subs?.failing ?? 0,
+    onHold: subs?.onHold ?? 0,
+    pending: subs?.pending ?? 0,
+    given: given?.n ?? 0,
+  };
+}
+
+/**
+ * Every plan bought through the payment provider, newest first: one row per
+ * provider subscription, with its buyer (email and name), its workspace (by
+ * id), plan, period, status and dates, how many of its payments went through
+ * and whether one was disputed — never an amount (the privacy contract above).
+ * `status` narrows it (`PURCHASE_FILTERS`, default `paying`), `plan` to Plus or Pro.
+ */
+export async function listPurchases(admin: Admin, input: ListPurchasesInput): Promise<AdminPage<AdminPurchaseRow>> {
+  assertAdmin(admin);
+  const page = clampPage(input?.page);
+  const filter = oneOf(input?.status, PURCHASE_FILTERS, "paying");
+  const plan = oneOf(input?.plan, PURCHASE_PLANS, "all");
+  const now = new Date();
+  const where = () =>
+    and(purchaseFilterSql(filter, now), plan === "all" ? undefined : eq(workspaceSubscriptions.plan, plan));
+  const db = getDb();
+  const [[total], base] = await Promise.all([
+    db.select({ n: count() }).from(workspaceSubscriptions).where(where()),
+    db
+      .select({
+        id: workspaceSubscriptions.id,
+        subscriptionId: workspaceSubscriptions.subscriptionId,
+        workspaceId: workspaceSubscriptions.workspaceId,
+        plan: workspaceSubscriptions.plan,
+        period: workspaceSubscriptions.period,
+        status: workspaceSubscriptions.status,
+        trialDays: workspaceSubscriptions.trialDays,
+        trialEndsAt: workspaceSubscriptions.trialEndsAt,
+        activatedAt: workspaceSubscriptions.activatedAt,
+        nextBillingDate: workspaceSubscriptions.nextBillingDate,
+        cancelAtPeriodEnd: workspaceSubscriptions.cancelAtPeriodEnd,
+        scheduledPlan: workspaceSubscriptions.scheduledPlan,
+        scheduledPeriod: workspaceSubscriptions.scheduledPeriod,
+        scheduledAt: workspaceSubscriptions.scheduledAt,
+        paymentFailedAt: workspaceSubscriptions.paymentFailedAt,
+        endedAt: workspaceSubscriptions.endedAt,
+        supersededAt: workspaceSubscriptions.supersededAt,
+        voidReason: workspaceSubscriptions.voidReason,
+        createdAt: workspaceSubscriptions.createdAt,
+        buyerId: users.id,
+        buyerEmail: users.email,
+        buyerName: users.name,
+        buyerBannedAt: users.bannedAt,
+        // The workspace may be gone: billing rows have no FK to it.
+        wsId: workspaces.id,
+        wsPlan: workspaces.plan,
+        billingHold: workspaces.billingHold,
+        billingHoldFrom: workspaces.billingHoldFrom,
+      })
+      .from(workspaceSubscriptions)
+      .leftJoin(users, eq(users.id, workspaceSubscriptions.buyerUserId))
+      .leftJoin(workspaces, eq(workspaces.id, workspaceSubscriptions.workspaceId))
+      .where(where())
+      .orderBy(desc(workspaceSubscriptions.createdAt), desc(workspaceSubscriptions.id))
+      .limit(ADMIN_PAGE_SIZE)
+      .offset((page - 1) * ADMIN_PAGE_SIZE),
+  ]);
+  if (base.length === 0) return { rows: [], total: total?.n ?? 0, page, pageSize: ADMIN_PAGE_SIZE };
+
+  const subIds = base.map((r) => r.subscriptionId);
+  const wsIds = [...new Set(base.map((r) => r.workspaceId))];
+  const [payments, grants] = await Promise.all([
+    // Counts and the latest dispute's status only — never an amount, a currency or an invoice link.
+    db
+      .select({
+        subscriptionId: billingPayments.subscriptionId,
+        // Charges that went through: succeeded, took money (a trial starts with
+        // a $0 payment — the webhook's own `total_amount > 0` guard) and weren't
+        // refunded in full. The amounts are a condition only, never selected.
+        succeeded: countWhere(
+          and(
+            eq(billingPayments.status, "succeeded"),
+            gt(billingPayments.totalAmountMinor, 0),
+            lt(billingPayments.refundedMinor, billingPayments.totalAmountMinor),
+          ),
+        ),
+        disputed: countWhere(isNotNull(billingPayments.disputedAt)),
+        disputeStatus: sql<string | null>`(array_agg(${billingPayments.disputeStatus} order by ${billingPayments.disputedAt} desc) filter (where ${billingPayments.disputedAt} is not null))[1]`,
+      })
+      .from(billingPayments)
+      .where(and(inArray(billingPayments.workspaceId, wsIds), inArray(billingPayments.subscriptionId, subIds)))
+      .groupBy(billingPayments.subscriptionId),
+    db
+      .select({
+        workspaceId: planGrants.workspaceId,
+        plan: planGrants.plan,
+        revokedAt: planGrants.revokedAt,
+        endsAt: planGrants.endsAt,
+      })
+      .from(planGrants)
+      .where(and(inArray(planGrants.workspaceId, wsIds), activeGrant(now))),
+  ]);
+  const paymentsOf = new Map(payments.map((p) => [p.subscriptionId, p]));
+  const grantsOf = new Map<string, typeof grants>();
+  for (const g of grants) grantsOf.set(g.workspaceId, [...(grantsOf.get(g.workspaceId) ?? []), g]);
+
+  const rows = base.map((r): AdminPurchaseRow => {
+    const p = paymentsOf.get(r.subscriptionId);
+    const superseded = r.supersededAt !== null;
+    const inTrial = !superseded && inTrialNow(r, now);
+    return {
+      id: r.id,
+      subscriptionId: r.subscriptionId,
+      workspaceId: r.workspaceId,
+      workspaceExists: r.wsId !== null,
+      workspacePlan: r.wsPlan,
+      billingHold: r.wsId ? activeBillingHold({ billingHold: r.billingHold, billingHoldFrom: r.billingHoldFrom }, now) : null,
+      grantedPlan: grantedPlan(grantsOf.get(r.workspaceId) ?? [], now),
+      buyer: person(r.buyerId, r.buyerEmail, r.buyerName, r.buyerBannedAt),
+      plan: r.plan,
+      period: r.period,
+      status: r.status,
+      state: purchaseState({ status: r.status, superseded, cancelAtPeriodEnd: r.cancelAtPeriodEnd, inTrial }),
+      inTrial,
+      trialDays: r.trialDays,
+      trialEndsAt: iso(r.trialEndsAt),
+      cancelAtPeriodEnd: r.cancelAtPeriodEnd,
+      paymentFailedAt: iso(r.paymentFailedAt),
+      startedAt: (r.activatedAt ?? r.createdAt).toISOString(),
+      nextBillingDate: iso(r.nextBillingDate),
+      scheduled: r.scheduledPlan
+        ? { plan: r.scheduledPlan, period: r.scheduledPeriod, at: iso(r.scheduledAt) }
+        : null,
+      endedAt: iso(r.endedAt),
+      voidedAt: iso(r.supersededAt),
+      voidReason: r.voidReason,
+      voidStillLive: superseded && entitlesPlan(r.status),
+      payments: p?.succeeded ?? 0,
+      disputed: (p?.disputed ?? 0) > 0,
+      disputeStatus: p?.disputeStatus ?? null,
+      createdAt: r.createdAt.toISOString(),
+    };
+  });
+  return { rows, total: total?.n ?? 0, page, pageSize: ADMIN_PAGE_SIZE };
+}
+
+/**
+ * The plans given away that count right now — admin grants and redeemed
+ * promo codes, not revoked, with no end or an end still ahead — newest first:
+ * the workspace (by id) and its owner, the plan, where it came from and who
+ * gave or redeemed it, when, and when it ends; plus what the workspace pays
+ * for, since it gets the higher of the two. `plan` narrows it to Plus or Pro.
+ */
+export async function listGivenPlans(admin: Admin, input: ListGivenPlansInput): Promise<AdminPage<AdminGivenPlanRow>> {
+  assertAdmin(admin);
+  const page = clampPage(input?.page);
+  const plan = oneOf(input?.plan, PURCHASE_PLANS, "all");
+  const now = new Date();
+  const where = () => and(activeGrant(now), plan === "all" ? undefined : eq(planGrants.plan, plan));
+  const db = getDb();
+  const owner = alias(users, "grant_owner");
+  const granter = alias(users, "grant_granter");
+  const redeemer = alias(users, "grant_redeemer");
+  const [[total], base] = await Promise.all([
+    db.select({ n: count() }).from(planGrants).where(where()),
+    db
+      .select({
+        id: planGrants.id,
+        plan: planGrants.plan,
+        source: planGrants.source,
+        note: planGrants.note,
+        endsAt: planGrants.endsAt,
+        revokedAt: planGrants.revokedAt,
+        createdAt: planGrants.createdAt,
+        workspaceId: planGrants.workspaceId,
+        workspacePlan: workspaces.plan,
+        ownerId: owner.id,
+        ownerEmail: owner.email,
+        ownerName: owner.name,
+        ownerBannedAt: owner.bannedAt,
+        granterId: granter.id,
+        granterEmail: granter.email,
+        redeemerId: redeemer.id,
+        redeemerEmail: redeemer.email,
+        redeemerName: redeemer.name,
+        redeemerBannedAt: redeemer.bannedAt,
+      })
+      .from(planGrants)
+      .innerJoin(workspaces, eq(workspaces.id, planGrants.workspaceId))
+      .leftJoin(owner, eq(owner.id, workspaces.ownerId))
+      .leftJoin(granter, eq(granter.id, planGrants.grantedByUserId))
+      .leftJoin(redeemer, eq(redeemer.id, planGrants.redeemedByUserId))
+      .where(where())
+      .orderBy(desc(planGrants.createdAt), desc(planGrants.id))
+      .limit(ADMIN_PAGE_SIZE)
+      .offset((page - 1) * ADMIN_PAGE_SIZE),
+  ]);
+  if (base.length === 0) return { rows: [], total: total?.n ?? 0, page, pageSize: ADMIN_PAGE_SIZE };
+
+  const wsIds = [...new Set(base.map((r) => r.workspaceId))];
+  const subs = await db
+    .select({
+      workspaceId: workspaceSubscriptions.workspaceId,
+      status: workspaceSubscriptions.status,
+      plan: workspaceSubscriptions.plan,
+    })
+    .from(workspaceSubscriptions)
+    .where(and(inArray(workspaceSubscriptions.workspaceId, wsIds), liveSubscription()));
+  const subOf = new Map(subs.map((s) => [s.workspaceId, s]));
+
+  const rows = base.map(
+    (r): AdminGivenPlanRow => ({
+      ...toAdminGrant(r, now),
+      workspaceId: r.workspaceId,
+      workspacePlan: r.workspacePlan,
+      paidPlan: workspacePlanFor(subOf.get(r.workspaceId) ?? null),
+      owner: person(r.ownerId, r.ownerEmail, r.ownerName, r.ownerBannedAt),
+      grantedBy: r.granterId ? { id: r.granterId, email: r.granterEmail } : null,
+      redeemedBy: person(r.redeemerId, r.redeemerEmail, r.redeemerName, r.redeemerBannedAt),
+    }),
+  );
+  return { rows, total: total?.n ?? 0, page, pageSize: ADMIN_PAGE_SIZE };
 }

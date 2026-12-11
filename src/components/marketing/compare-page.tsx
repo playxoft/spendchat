@@ -19,6 +19,7 @@ import { getFeature } from "@/lib/features";
 import { breadcrumbJsonLd, faqJsonLd, type Faq } from "@/lib/seo";
 import { marketingCta } from "@/lib/marketing";
 import { siteConfig } from "@/lib/site";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
 /** One row of the at-a-glance table. Cells are short: a phrase, not a paragraph. */
 export type CompareRow = { label: string; spendchat: ReactNode; competitor: ReactNode };
@@ -98,18 +99,13 @@ export function ComparePage({
           {intro}
         </div>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Button asChild className={marketingCta}>
-            <Link
-              href="/sign-up"
-              data-track-event="cta_click"
-              data-track-params={JSON.stringify({
-                location: `compare_${slug}_hero`,
-                label: "start_tracking_free",
-              })}
-            >
-              Start tracking free <ArrowRight />
-            </Link>
-          </Button>
+          <PrimaryCtaButton
+            label="Start tracking free"
+            trackLabel="start_tracking_free"
+            location={`compare_${slug}_hero`}
+            icon={<ArrowRight />}
+            className={marketingCta}
+          />
           <Button asChild variant="outline" className={marketingCta}>
             <Link href="/compare">All comparisons</Link>
           </Button>
@@ -195,18 +191,13 @@ export function ComparePage({
           Free, no bank login, nothing to install. Log this week&apos;s spending in both and
           keep whichever one you still open on Friday.
         </p>
-        <Button asChild className={`mt-8 ${marketingCta}`}>
-          <Link
-            href="/sign-up"
-            data-track-event="cta_click"
-            data-track-params={JSON.stringify({
-              location: `compare_${slug}_footer`,
-              label: "create_free_account",
-            })}
-          >
-            Create your free account <ArrowRight />
-          </Link>
-        </Button>
+        <PrimaryCtaButton
+          label="Create your free account"
+          trackLabel="create_free_account"
+          location={`compare_${slug}_footer`}
+          icon={<ArrowRight />}
+          className={`mt-8 ${marketingCta}`}
+        />
       </div>
     </div>
   );

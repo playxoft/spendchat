@@ -30,6 +30,7 @@ import {
   type Period,
 } from "@/lib/pricing";
 import { PricingControls, usePricingState } from "./pricing-state";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
 /**
  * The three plans side by side, priced in the shared period + currency. Used
@@ -228,15 +229,14 @@ function PlanAction({
   if (!isPaidPersonalPlan(id)) {
     return (
       <div className="mt-2">
-        <Button asChild variant={featured ? "default" : "outline"} className={ctaClass}>
-          <Link
-            href="/sign-up"
-            data-track-event="cta_click"
-            data-track-params={JSON.stringify({ location: `pricing_${id}_plan`, label: "get_started" })}
-          >
-            Start free <ArrowRight className="size-4" />
-          </Link>
-        </Button>
+        <PrimaryCtaButton
+          label="Start free"
+          trackLabel="get_started"
+          location={`pricing_${id}_plan`}
+          icon={<ArrowRight className="size-4" />}
+          variant={featured ? "default" : "outline"}
+          className={ctaClass}
+        />
         <p className="mt-2 min-h-5 text-center text-xs text-muted-foreground">Set up in under a minute.</p>
       </div>
     );

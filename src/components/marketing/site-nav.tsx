@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * The keys that press the CTA: `s` or `o` anywhere on the marketing site, and you
- * land wherever the button points — "Get started" or "Open", whichever it says
+ * land wherever the button points — "Get started" or "Open app", whichever it says
  * (`CTA_KEYS` in `lib/landing-cta.ts`; `isCtaShortcut` is the filter).
  *
  * Deliberately **not** entries in `src/lib/shortcuts.ts`. That registry is the
@@ -100,7 +100,7 @@ const KEY_CLAIMING_ROLES = '[role="application"],[role="combobox"]';
  * bookmark or a password manager still lands where it always did.
  *
  * **The CTA follows the visitor.** With a session hint in this browser it says
- * "Open" and goes to `/app`; otherwise "Get started", to `/sign-up`. The server
+ * "Open app" and goes to `/app`; otherwise "Get started", to `/sign-up`. The server
  * always renders the second (the page is static), and the swap after hydration
  * keeps the button's width — see `CtaContents`.
  *

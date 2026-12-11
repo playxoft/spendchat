@@ -13,6 +13,7 @@ import { featurePath, getFeature, relatedFeatures } from "@/lib/features";
 import { scenariosForFeature } from "@/lib/scenarios";
 import { breadcrumbJsonLd, faqJsonLd, type Faq } from "@/lib/seo";
 import { marketingCta } from "@/lib/marketing";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
 /**
  * The shared skeleton every `/features/*` page is built on.
@@ -86,18 +87,13 @@ export function FeaturePage({
           {intro}
         </div>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Button asChild className={marketingCta}>
-            <Link
-              href="/sign-up"
-              data-track-event="cta_click"
-              data-track-params={JSON.stringify({
-                location: `${slug}_hero`,
-                label: "start_tracking_free",
-              })}
-            >
-              Start tracking free <ArrowRight />
-            </Link>
-          </Button>
+          <PrimaryCtaButton
+            label="Start tracking free"
+            trackLabel="start_tracking_free"
+            location={`${slug}_hero`}
+            icon={<ArrowRight />}
+            className={marketingCta}
+          />
           <Button asChild variant="outline" className={marketingCta}>
             <Link href="/features">All features</Link>
           </Button>
@@ -146,18 +142,13 @@ export function FeaturePage({
           Free, private, and no bank login. You can export everything and leave
           whenever you like.
         </p>
-        <Button asChild className={`mt-8 ${marketingCta}`}>
-          <Link
-            href="/sign-up"
-            data-track-event="cta_click"
-            data-track-params={JSON.stringify({
-              location: `${slug}_footer`,
-              label: "create_free_account",
-            })}
-          >
-            Create your free account <ArrowRight />
-          </Link>
-        </Button>
+        <PrimaryCtaButton
+          label="Create your free account"
+          trackLabel="create_free_account"
+          location={`${slug}_footer`}
+          icon={<ArrowRight />}
+          className={`mt-8 ${marketingCta}`}
+        />
       </div>
     </div>
   );

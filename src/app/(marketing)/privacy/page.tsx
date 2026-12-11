@@ -538,7 +538,12 @@ export default function PrivacyPage() {
             as when the account joined and was last used, how it found us, which plan its
             workspaces are on, how many workspaces, members, transactions, AI actions and files
             it has and how much storage they take, how much feedback it has sent, and whether it
-            is suspended. It never shows any amount or
+            is suspended. For a plan bought from us it also shows the billing period, the
+            subscription’s status and dates (a free trial, the next renewal, a scheduled change, a
+            cancellation, a failed renewal, or why we cancelled a purchase that shouldn’t count,
+            such as a duplicate), how many of its payments went through, whether one was disputed
+            and how that ended, and our payment provider’s reference for the subscription — and
+            any plan given to it for free, by us or with a promo code. It never shows any amount or
             balance, anything you have written in your records — notes, merchants, file names,
             chats — or the names of your workspaces.
           </p>

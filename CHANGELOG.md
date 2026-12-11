@@ -14,9 +14,46 @@ full rule is in [AGENTS.md](./AGENTS.md) § Versioning.
 
 The mobile REST API under `/api/v1` carries **its own** version, tracked
 separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changelog.md)
-(currently spec **6.15.0**) and reported as `apiVersion` by the same endpoint.
+(currently spec **6.16.0**) and reported as `apiVersion` by the same endpoint.
 
 ## [Unreleased]
+
+## [0.53.0] — 2026-12-11
+
+### Added
+- **Admin → Plans lists everyone who bought a plan.** A summary on top (paying Plus, paying
+  Pro, on trial, cancelling, payment failing, pending or paused, given away) and three tabs:
+  - **Purchased:** buyer (email and name), workspace, plan and billing period, one clear status
+    (active, trialing, cancelling, payment failing, on hold, pending, paused, ended, void — with
+    a warning when a voided one is still active at the provider and needs refunding by hand),
+    when it started, the next renewal, any scheduled downgrade, how many charges went through
+    (trial starts and full refunds don't count), a flag if one was disputed, and the provider's
+    subscription id to look it up there. Filter by status and plan; paying is the default.
+  - **Given away:** plans given free right now — by an admin or with a promo code — with who
+    gave or redeemed it and when it ends.
+  - **Give a plan:** the search that was already there.
+  Like the rest of the console it shows no amounts, currency or invoices. The Privacy Policy's
+  "Our team" paragraph now spells these details out. The overview's "Subscribed" and "Given
+  away" tiles now count exactly what the Plans lists they open show.
+- **Spaces can be reordered by dragging them** in the left sidebar (workspace admins), with the
+  mouse, by touch, or from the keyboard with the grip beside each space. A space only moves up or
+  down the list; it can't be dropped into another one.
+- **The mic shows on every plan.** On a plan without voice entry it carries a small lock, and
+  clicking it explains that voice entry is on Pro, with an Upgrade button, instead of recording.
+
+### Changed
+- **"Open app" instead of "Get started" when you're signed in.** Every "start free" button on the
+  website — the header, the home page, features, compare, pricing (the Free plan card too), the
+  free tools, docs, blog, about and FAQ — now reads "Open app" for a signed-in visitor and goes
+  straight to the app (it used to say "Open" in the header and send the rest round through the
+  sign-up page).
+- **A shorter bottom section in the left sidebar:** its links are 32px rows with tighter spacing,
+  about 64px less height in all.
+
+### Fixed
+- **The AI note's character counter no longer covers what you type.** The counter and the mic
+  and send buttons sit on their own row under the note, so a long note that scrolls never runs
+  underneath them.
 
 ## [0.52.0] — 2026-12-10
 

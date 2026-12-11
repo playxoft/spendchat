@@ -101,6 +101,44 @@ export function AdminChipLinks({
   );
 }
 
+/**
+ * A page's own views (Plans: Purchased / Given away / Give a plan) as a
+ * segmented row of links, the current one raised — set apart from the filter
+ * chips under it. Scrolls sideways on a narrow screen rather than wrapping.
+ */
+export function AdminTabLinks({
+  label,
+  items,
+  className,
+}: {
+  /** Names the group for screen readers ("Plans views"). */
+  label: string;
+  items: { key: string; label: React.ReactNode; href: string; active: boolean }[];
+  className?: string;
+}) {
+  return (
+    <nav aria-label={label} className={cn("no-scrollbar -mx-1 overflow-x-auto px-1 py-0.5", className)}>
+      <div className="inline-flex gap-0.5 rounded-lg border bg-muted/40 p-0.5">
+        {items.map((item) => (
+          <Link
+            key={item.key}
+            href={item.href}
+            aria-current={item.active ? "page" : undefined}
+            className={cn(
+              "inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+              item.active
+                ? "bg-background font-medium text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {item.label}
+          </Link>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
 export function AdminEmpty({ children }: { children: React.ReactNode }) {
   return (
     <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">{children}</p>

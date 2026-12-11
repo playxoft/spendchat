@@ -59,7 +59,8 @@ export function AppSidebar({
         />
       </div>
 
-      <Separator className="my-1" />
+      {/* No margin of its own: the list's bottom padding and the nav's top one space it. */}
+      <Separator />
       <SidebarNav
         initial={navLayout}
         profile={profile}

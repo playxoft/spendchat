@@ -1,11 +1,11 @@
 import { createMetadata } from "@/lib/seo";
-import Link from "next/link";
 import { ArrowRight, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GithubIcon } from "@/components/icons/github";
 import { siteConfig } from "@/lib/site";
 import { marketingCta } from "@/lib/marketing";
 import { docsSections } from "@/lib/docs";
+import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
 export const metadata = createMetadata({
   title: "Docs",
@@ -102,11 +102,13 @@ export default function DocsPage() {
               Create a free account, or dive into the source on GitHub.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <Button asChild className={marketingCta}>
-                <Link href="/sign-up">
-                  Get started <ArrowRight />
-                </Link>
-              </Button>
+              <PrimaryCtaButton
+                label="Get started"
+                trackLabel="get_started"
+                location="docs_footer"
+                icon={<ArrowRight />}
+                className={marketingCta}
+              />
               <Button asChild variant="outline" className={marketingCta}>
                 <a href={siteConfig.links.github} target="_blank" rel="noreferrer">
                   <GithubIcon /> View source

@@ -7,7 +7,7 @@ import { GithubIcon } from "@/components/icons/github";
 import { Logo } from "@/components/logo";
 import { useSignedInHint } from "@/components/marketing/primary-cta";
 import { trackEvent } from "@/lib/analytics";
-import { primaryCta } from "@/lib/landing-cta";
+import { SIGNED_IN_LABEL, primaryCta } from "@/lib/landing-cta";
 import { reopenConsentBanner } from "@/lib/consent";
 import { FEATURE_GROUPS, featurePath, featuresInGroup } from "@/lib/features";
 import { siteConfig } from "@/lib/site";
@@ -38,7 +38,7 @@ const product: FooterGroup = {
     { href: "/pricing", label: "Pricing" },
     { href: "/docs", label: "Docs" },
     { href: "/blog", label: "Blog" },
-    { href: "/app", label: "Open app" },
+    { href: "/app", label: SIGNED_IN_LABEL },
   ],
 };
 
@@ -161,7 +161,7 @@ export function SiteFooter() {
       { href: "/about", label: "About" },
       { href: "/faq", label: "FAQ" },
       { href: "/contact", label: "Contact" },
-      { href: cta.href, label: signedIn ? "Open app" : cta.label },
+      { href: cta.href, label: cta.label },
     ],
   };
 

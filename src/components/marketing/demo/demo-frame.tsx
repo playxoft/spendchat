@@ -94,8 +94,8 @@ export function DemoFrame({
 
           {sidebarTop}
 
-          <Separator className="my-1" />
-          <nav className="shrink-0 space-y-1 px-3 py-2">
+          <Separator />
+          <nav className="shrink-0 space-y-0.5 px-3 py-1.5">
             {navItems.map((item) => {
               const isCurrent = item.href === active;
               return (
@@ -103,7 +103,7 @@ export function DemoFrame({
                   key={item.href}
                   aria-current={isCurrent ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm",
+                    "flex h-8 items-center gap-3 rounded-lg px-3 text-sm",
                     isCurrent
                       ? "bg-accent font-medium text-accent-foreground"
                       : "text-muted-foreground",

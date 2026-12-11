@@ -12,7 +12,6 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Kbd } from "@/components/ui/kbd";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
@@ -41,7 +40,7 @@ import {
   isTypingTarget,
   normalizeKey,
 } from "@/lib/shortcuts";
-import { VoiceListeningStrip, VoiceMicButton } from "./voice-mic";
+import { VoiceListeningStrip, VoiceMicButton, VoiceMicUpsell } from "./voice-mic";
 import { useLoadingOverlay } from "./loading-overlay";
 import { usePlan } from "./upgrade-dialog";
 import { LockGlyph, useAddLock } from "./limit-lock";
@@ -137,6 +136,18 @@ function SwitchLock({
 }
 
 /**
+ * Whether a press on the note box's footer should move focus to the note: only
+ * on the footer's own bare stretch (or the count, which takes no pointer events)
+ * — never on a button, and never on something React merely bubbles up to it
+ * from a portal (the locked mic's upsell card sits under the footer in the React
+ * tree but not in the DOM; focusing the note there closed the card on a tap).
+ */
+export function footerPressFocusesNote(footer: Node, target: EventTarget | null): boolean {
+  if (!target || !footer.contains(target as Node)) return false;
+  return !(target as Element).closest?.("button");
+}
+
+/**
  * The composer's "AI" mode: the user types a free-text note, the model turns it
  * into one or more transaction drafts, and those are shown as an editable
  * preview to review before saving. Confirming reuses the existing bulk-save path
@@ -203,14 +214,16 @@ export function AiTransactionInput({
   // Hidden behind the feed's multi-select bar: the window-bound voice hold and
   // Enter-to-save below must not act on a pane nobody can see.
   const bulkSelecting = useBulkSelecting();
-  // Voice entry is a Pro feature. Without it the mic and the hold-M hint are
-  // hidden, and M opens the upgrade dialog instead of recording. Plan-limit
-  // failures from the model calls below open the same dialog.
+  // Voice entry is a Pro feature. Without it the mic stays, locked — a press
+  // explains and offers the upgrade (`VoiceMicUpsell`) — the hold-M hint goes,
+  // and M opens the upgrade dialog instead of recording. Plan-limit failures
+  // from the model calls below open the same dialog.
   const { voiceAllowed, plan, showUpgrade, reportFailure } = usePlan();
   /** This plan's longest note (`aiNoteChars`) — the box stops there, and counts toward it. */
   const noteMax = aiNoteMaxChars(plan);
   const noteCountId = useId();
   const voiceUpgrade: PlanLimitInfo = { limit: "voice", plan, upgradeTo: lowestPlanWith("voice") };
+  const voicePlanName = PLAN_NAMES[voiceUpgrade.upgradeTo ?? "pro"];
   // Re-seeded when the view changes (a sidebar click doesn't remount this), so
   // an entry never lands in a profile that isn't on screen.
   const [profileId, setProfileId] = useTargetProfile(activeProfileId, profiles);
@@ -949,9 +962,6 @@ export function AiTransactionInput({
             {canReset && resetButton}
           </div>
         </div>
-        {/* ChatGPT-style: one rounded box with the send button pinned inside its
-            bottom-right corner. The textarea reserves room (pr/pb) so the note
-            never runs under the button. */}
         {/* While the mic is held: interim words (or the level meter where the
             browser has no Web Speech API). Sits above the note so it never
             covers what's already typed. */}
@@ -961,15 +971,46 @@ export function AiTransactionInput({
           level={voice.level}
           liveSupported={voice.liveSupported}
         />
-        {/* Fills the leftover card height and grows with the note (the textarea
-            below is content-sized), capped here at ~12 lines — past that it
-            scrolls rather than climbing further up the screen. One cap for both
-            densities: they reserve the same vertical padding for the buttons
-            (`pb-10`), so the same max-height is the same number of lines. */}
-        <div className="relative flex min-h-0 max-h-84 flex-1 flex-col">
+        {/* ChatGPT-style: one rounded box holding the note and, under it, a
+            footer row — the character count on the left, mic + send on the
+            right. The box draws the border, the background and the focus ring;
+            the textarea inside has none of its own and scrolls within its part.
+
+            A row, not overlays. The count and the buttons used to be absolutely
+            positioned over the textarea's bottom padding, which only clears
+            them at the *end* of the text: once a long note scrolled, every line
+            passing through the bottom of the viewport ran underneath them (and
+            a caret scrolled into view could park its line there too). In a row
+            of their own the text's scrollport stops above them, so nothing can
+            reach them, at any length or scroll position, in either mode or
+            density.
+
+            Fills the leftover card height and grows with the note (the textarea
+            is content-sized), capped at ~12 lines (`max-h-84`) — past that the
+            textarea scrolls rather than the box climbing further up the screen.
+            The footer is the buttons' height plus `pb-1`, so dense (32px
+            buttons) gets back the 4px its old shared bottom padding wasted.
+
+            `min-h` is the floor, for browsers with no `field-sizing` support
+            (where the textarea's `rows` sizes it) and for a card too short to
+            stretch this: the empty heights — lines × 1.5rem (text-base) + the
+            textarea's pt-2 + the footer + the 2px border. */}
+        <div
+          className={cn(
+            "relative flex max-h-84 flex-1 flex-col rounded-lg border border-input bg-transparent transition-colors dark:bg-input/30",
+            // The ring the textarea used to draw, on the whole box: the footer
+            // is part of the field, so it stays lit while focus is on the mic
+            // or send as well.
+            "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
+            // Tinted whenever the note is disabled — a parse in flight, or the
+            // fieldset's profile switch — not only while parsing.
+            "has-[textarea:disabled]:bg-input/50 dark:has-[textarea:disabled]:bg-input/80",
+            dense ? "min-h-[4.375rem]" : "min-h-[6.125rem]",
+          )}
+        >
           {categoryMenu}
           {tagMenu}
-          <Textarea
+          <textarea
             ref={taRef}
             value={text}
             onChange={(e) => {
@@ -988,7 +1029,8 @@ export function AiTransactionInput({
             onClick={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
             // Ignored by browsers that honour `field-sizing: content` (they
             // size to the text instead) — kept as the fallback everywhere else,
-            // where it still gives the empty box the height `min-h` pins below.
+            // where it still gives the empty box the height the box's `min-h`
+            // pins above.
             rows={dense ? 1 : 2}
             // The plan's cap. The server rejects anything longer; stop it here
             // so a big paste doesn't cost a round-trip just to be refused.
@@ -1017,77 +1059,83 @@ export function AiTransactionInput({
             // was one row, so the second line was already clipped out of sight.
             // Normal is wide enough to show the whole thing, so it keeps it.
             //
-            // `min-h` is the floor, for browsers with no `field-sizing` support
-            // (where `rows` above sizes the box) and for a card too short to
-            // stretch this: the heights `rows` gives — lines × 1.5rem
-            // (text-base) + pt-2 + the pb below + the 2px border.
-            //
-            // pr reserves the corner for both buttons — mic and send — so a long
-            // note never runs underneath them; it shrinks with the buttons at
-            // dense (size-8 rather than size-9). pb clears them vertically and
-            // is the same at both densities: it's sized to the taller pair, and
-            // dense's 4px of slack is cheaper than a second cap to keep in sync.
+            // No border, ring or background of its own — the box above draws
+            // them — and no bottom padding: the footer row is the gap. `min-h-0`
+            // lets it shrink below its text once the box hits its cap, which is
+            // what makes it scroll *inside* rather than push the footer out.
             className={cn(
-              "flex-1 resize-none md:text-base",
+              "min-h-0 w-full flex-1 resize-none rounded-t-lg bg-transparent px-2.5 pt-2 pb-0 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
               mode === "ai" ? "field-sizing-content" : "field-sizing-fixed",
-              dense
-                ? "min-h-[4.625rem] pb-10 placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap"
-                : "min-h-[6.125rem] pb-10",
-              // Room for the mic + send pair, or for send alone when this plan
-              // has no voice entry.
-              voiceAllowed ? (dense ? "pr-20" : "pr-24") : dense ? "pr-11" : "pr-12",
+              dense &&
+                "placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap",
             )}
             disabled={parsing}
           />
-          {/* "120 / 1,000" in the corner opposite the buttons, inside the room
-              the box's `pb` already keeps clear for them, so it costs no height.
-              Centred on the buttons' row; its right edge stops where they start. */}
-          <NoteCharCount
-            id={noteCountId}
-            length={text.length}
-            plan={plan}
-            className={cn(
-              "absolute left-3",
-              dense ? "bottom-3" : "bottom-3.5",
-              voiceAllowed ? (dense ? "right-20" : "right-24") : dense ? "right-11" : "right-12",
-            )}
-          />
-          {/* Mic left of send: dictate, then send — left to right, in order. */}
-          {/* Tucked to the box's corner: the `pb` above is sized to exactly clear
-              this cluster, so every pixel it gives back is a pixel off the card —
-              which both modes share. */}
-          <div className="absolute right-1.5 bottom-1 flex items-center gap-1">
-            {voiceAllowed && (
-              <VoiceMicButton
-                state={voice.state}
-                level={voice.level}
-                disabled={parsing}
-                onStart={voice.start}
-                onStop={voice.stop}
-                hint={voiceHint ? `hold ${voiceHint}` : undefined}
-                dense={dense}
-              />
-            )}
-            <Button
-              type="button"
-              onClick={handleParse}
-              disabled={parsing || !text.trim()}
-              aria-label="Turn your note into transactions"
-              title="Turn your note into transactions"
-              className={cn("shrink-0 rounded-full p-0", dense ? "size-8" : "size-9", AI_BTN)}
-            >
-              {parsing ? (
-                <Loader2 className={cn("animate-spin", dense ? "size-4" : "size-5")} />
+          {/* The footer. A press on its bare stretch (or on the count, which
+              takes no pointer events) goes to the note, as it did when this
+              strip was the textarea's own padding — the whole box is the field. */}
+          <div
+            className="flex shrink-0 cursor-text items-center gap-2 pr-1.5 pb-1 pl-2.5"
+            onMouseDown={(e) => {
+              if (!footerPressFocusesNote(e.currentTarget, e.target)) return;
+              e.preventDefault();
+              taRef.current?.focus();
+            }}
+          >
+            {/* "120 / 1,000", in line with the note's text; it truncates
+                before it can reach the buttons. */}
+            <NoteCharCount
+              id={noteCountId}
+              length={text.length}
+              plan={plan}
+              className="min-w-0 flex-1"
+            />
+            {/* Mic left of send: dictate, then send — left to right, in order.
+                The mic is there on every plan; without voice entry it's the
+                locked stand-in, whose press explains and offers the upgrade
+                rather than recording. */}
+            <div className="flex shrink-0 items-center gap-1">
+              {voiceAllowed ? (
+                <VoiceMicButton
+                  state={voice.state}
+                  level={voice.level}
+                  disabled={parsing}
+                  onStart={voice.start}
+                  onStop={voice.stop}
+                  hint={voiceHint ? `hold ${voiceHint}` : undefined}
+                  dense={dense}
+                />
               ) : (
-                <ArrowUp className={dense ? "size-4" : "size-5"} />
+                <VoiceMicUpsell
+                  planName={voicePlanName}
+                  onUpgrade={() => showUpgrade(voiceUpgrade)}
+                  disabled={parsing}
+                  dense={dense}
+                />
               )}
-            </Button>
+              <Button
+                type="button"
+                onClick={handleParse}
+                disabled={parsing || !text.trim()}
+                aria-label="Turn your note into transactions"
+                title="Turn your note into transactions"
+                className={cn("shrink-0 rounded-full p-0", dense ? "size-8" : "size-9", AI_BTN)}
+              >
+                {parsing ? (
+                  <Loader2 className={cn("animate-spin", dense ? "size-4" : "size-5")} />
+                ) : (
+                  <ArrowUp className={dense ? "size-4" : "size-5"} />
+                )}
+              </Button>
+            </div>
           </div>
         </div>
         {/* Compact drops this line entirely — it's the tallest thing here that
             isn't the note box. What it taught doesn't vanish: the mic carries
-            "Hold to talk" on hover, and the ⓘ dialog above still documents the
-            `/` and `( )` markers in full. */}
+            "Hold to talk" on hover (or, locked, says which plan has voice), and
+            the ⓘ dialog above still documents the `/` and `( )` markers in full.
+            Without voice the line's link says what the locked mic's card says,
+            in the same words, and opens the same upgrade. */}
         {!dense && (
           // `text-xs`: it's a hint, and at `text-sm` it was the second-tallest
           // thing in the pane — height the card charges to Manual as well.
@@ -1114,7 +1162,7 @@ export function AiTransactionInput({
                   onClick={() => showUpgrade(voiceUpgrade)}
                   className="underline underline-offset-2 hover:text-foreground"
                 >
-                  Voice entry is on {PLAN_NAMES[voiceUpgrade.upgradeTo ?? "pro"]}
+                  Voice entry is on {voicePlanName}
                 </button>
               </>
             )}
