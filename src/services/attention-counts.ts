@@ -1,8 +1,8 @@
 import "server-only";
-import { and, count, eq, gt, gte, inArray, isNull } from "drizzle-orm";
+import { and, count, eq, gt, gte, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { accountAppeals, contactMessages, feedback, users, workspaceSubscriptions, workspaces } from "@/db/schema";
-import { LIVE_STATUSES, entitlesPlan } from "@/lib/billing-rules";
+import { payingSubscription } from "@/services/admin-monitor";
 
 /**
  * Counts of what's waiting for the site admins and what arrived since a given
@@ -26,15 +26,18 @@ export async function countWaiting(): Promise<WaitingCounts> {
   return { feedback: fb?.n ?? 0, contact: contact?.n ?? 0, appeals: appeals?.n ?? 0 };
 }
 
-/** A subscription that pays for its plan now — the Plans list's default ("Paying") filter. */
-const PAYING_STATUSES = LIVE_STATUSES.filter(entitlesPlan);
-
 export type ArrivalCounts = { users: number; workspaces: number; plans: number };
 
 /**
- * Rows created after each instant: accounts, workspaces, and paying
- * subscriptions (the ones the Plans list shows by default, so the badge never
- * points at something the list hides).
+ * What arrived after each instant: accounts and workspaces created, and
+ * subscriptions that started paying — the Plans list's default rows, through
+ * the list's own predicate, so the badge never points at something it hides.
+ *
+ * A subscription arrives when it starts paying, not when its row was written:
+ * the webhook writes the row on the first event, which can be an unpaid
+ * `pending`, and `activated_at` is set when it first gives the plan. Whichever
+ * is later counts, because `activated_at` is the provider's event time — a
+ * webhook retried after the admin looked would otherwise land in the past.
  */
 export async function countArrivals(since: { users: Date; workspaces: Date; plans: Date }): Promise<ArrivalCounts> {
   const db = getDb();
@@ -46,9 +49,8 @@ export async function countArrivals(since: { users: Date; workspaces: Date; plan
       .from(workspaceSubscriptions)
       .where(
         and(
-          gt(workspaceSubscriptions.createdAt, since.plans),
-          inArray(workspaceSubscriptions.status, PAYING_STATUSES),
-          isNull(workspaceSubscriptions.supersededAt),
+          payingSubscription(),
+          sql`greatest(${workspaceSubscriptions.activatedAt}, ${workspaceSubscriptions.createdAt}) > ${since.plans.toISOString()}::timestamptz`,
         ),
       ),
   ]);

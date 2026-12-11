@@ -23,9 +23,10 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
 ### Added
 - **Search in every category and tag dropdown.** The category and tag pickers in the composer,
   the AI review rows and the edit dialog (and the tag filter on Transactions) open with a search
-  box: type to filter, ↑/↓ to move, Enter or Tab to pick. Tags stay open after a pick so you can
-  type the next one, and a tag name that doesn't exist yet offers "Create" right in the list. On
-  a phone the box is there but doesn't pop the keyboard until you tap it.
+  box: type to filter, ↑/↓ to move, Enter or Tab to pick. In a tag list, Tab picks once you've
+  typed or arrowed to a tag, and otherwise moves on. Tags stay open after a pick so you can type
+  the next one, and a tag name that doesn't exist yet offers "Create" right in the list. On a
+  phone the box is there but doesn't pop the keyboard until you tap it.
 - **Admin console: every detail opens in a side panel.** Clicking a user, workspace, feedback
   item, contact message or appeal opens it in a panel on the right, and so does a buyer or
   workspace in Plans and Activity. The panel has everything the old page had: stats, badges,

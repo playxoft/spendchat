@@ -579,9 +579,11 @@ const NOT_PAYING_STATUSES = LIVE_STATUSES.filter((s) => !entitlesPlan(s));
 
 /**
  * A live subscription that pays for the plan now — what the overview's
- * "Subscribed" counts, and Plans → Purchased's default view lists.
+ * "Subscribed" counts, and Plans → Purchased's default view lists. Exported
+ * for the Plans tab badge (`services/attention-counts.ts`), which counts the
+ * same rows.
  */
-function payingSubscription(): SQL {
+export function payingSubscription(): SQL {
   return and(inArray(workspaceSubscriptions.status, PAYING_STATUSES), isNull(workspaceSubscriptions.supersededAt))!;
 }
 

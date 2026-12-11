@@ -204,8 +204,8 @@ Authentication, secrets via Doppler.
   row and the rendered tables for money. The overview tiles and the Plans tiles count with the same
   predicates as the lists they link to (`payingSubscription()`, grant rows) — keep them in step.
   **Tab badges** (`lib/admin-attention.ts`, `services/admin-attention.ts`): Feedback/Contact/Appeals
-  count what's still waiting (`new`/`new`/`open`); Users/Workspaces/Plans count rows created since
-  this browser last opened the tab (stamps in `localStorage`, sent as action arguments — not a
+  count what's still waiting (`new`/`new`/`open`); Users/Workspaces count rows created, and Plans
+  subscriptions that started paying, since this browser last opened the tab (stamps in `localStorage`, sent as action arguments — not a
   cookie, which would re-render the page on every poll). The numbers come from
   `services/attention-counts.ts`, which the Telegram alerts read too, so the two agree.
   Search takes an id or a

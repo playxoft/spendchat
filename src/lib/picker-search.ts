@@ -58,16 +58,24 @@ export type PickerKeyAction = "next" | "prev" | "pick";
  * Shift+Tab is left alone so it still steps back out of the box, and Enter
  * with a modifier belongs to whatever chord it is (⌘↵ saves the AI review). An
  * Enter that commits an IME composition is the input method's, not a pick.
+ *
+ * `tabPicks: false` leaves Tab to move focus. The multi-select tag picker sets
+ * it until the user has typed or arrowed to a row: there an untouched list
+ * highlights its first tag, so a Tab meant to move on would tick a tag nobody
+ * chose — and, the list staying open, never reach the buttons under it.
  */
-export function pickerKeyAction(e: {
-  key: string;
-  shiftKey?: boolean;
-  altKey?: boolean;
-  ctrlKey?: boolean;
-  metaKey?: boolean;
-  isComposing?: boolean;
-  keyCode?: number;
-}): PickerKeyAction | null {
+export function pickerKeyAction(
+  e: {
+    key: string;
+    shiftKey?: boolean;
+    altKey?: boolean;
+    ctrlKey?: boolean;
+    metaKey?: boolean;
+    isComposing?: boolean;
+    keyCode?: number;
+  },
+  { tabPicks = true }: { tabPicks?: boolean } = {},
+): PickerKeyAction | null {
   if (e.isComposing || e.keyCode === 229) return null;
   const modified = !!(e.altKey || e.ctrlKey || e.metaKey);
   switch (e.key) {
@@ -78,7 +86,7 @@ export function pickerKeyAction(e: {
     case "Enter":
       return modified || e.shiftKey ? null : "pick";
     case "Tab":
-      return modified || e.shiftKey ? null : "pick";
+      return modified || e.shiftKey || !tabPicks ? null : "pick";
     default:
       return null;
   }

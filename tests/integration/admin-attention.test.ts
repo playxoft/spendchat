@@ -116,6 +116,38 @@ describe("arrival counts", () => {
     });
   });
 
+  it("counts a plan when it starts paying, not when its row was written", async () => {
+    const stamp = new Date(Date.now() - HOUR);
+    const longAgo = new Date(Date.now() - 3 * HOUR);
+    await registerUser("cy");
+    await ensureBootstrap(uid("cy"));
+    await registerUser("di");
+    await ensureBootstrap(uid("di"));
+    const insert = async (who: string, activatedAt: Date) =>
+      db()
+        .insert(workspaceSubscriptions)
+        .values({
+          workspaceId: await workspaceIdOf(who),
+          customerId: `cus_${who}`,
+          subscriptionId: `sub_${who}`,
+          productId: "prod_plus_yearly",
+          plan: "plus",
+          period: "yearly",
+          currency: "INR",
+          status: "active",
+          buyerUserId: uid(who),
+          createdAt: longAgo,
+          activatedAt,
+        });
+    // Written (as an unpaid `pending`) before the admin looked, paying after: new.
+    await insert("cy", new Date());
+    // Paying since before the admin looked: not new.
+    await insert("di", longAgo);
+
+    const counts = await countArrivals({ users: stamp, workspaces: stamp, plans: stamp });
+    expect(counts.plans).toBe(1);
+  });
+
   it("counts today's signups from UTC midnight", async () => {
     const now = new Date();
     await registerUser("cal");

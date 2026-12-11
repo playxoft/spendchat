@@ -24,15 +24,22 @@ import { cn } from "@/lib/utils";
 export function usePickerSearch({
   open,
   startIndex = 0,
+  tabNeedsAim = false,
 }: {
   open: boolean;
   /** Where the highlight starts each time the picker opens — the current
    *  value's row, so Enter straight away keeps it. */
   startIndex?: number;
+  /** Tab picks only once the user has typed or arrowed to a row since the
+   *  picker opened or last picked; until then it moves focus. For the
+   *  multi-select tag picker (see `pickerKeyAction`). */
+  tabNeedsAim?: boolean;
 }) {
   const id = React.useId();
   const [query, setQueryState] = React.useState("");
   const [rawActive, setActive] = React.useState(startIndex);
+  // Whether the highlight is somewhere the user put it — by typing or arrows.
+  const [aimed, setAimed] = React.useState(false);
   // The box and the list, as state set from callback refs (`ref={bindList}`)
   // rather than `useRef`s: the pickers read the rest of what this returns while
   // rendering, and a ref object in that bundle would make every such read a
@@ -48,6 +55,7 @@ export function usePickerSearch({
     if (open) {
       setQueryState("");
       setActive(startIndex);
+      setAimed(false);
     }
   }
 
@@ -67,6 +75,7 @@ export function usePickerSearch({
     setQueryState(next);
     // A new query means a new best match, and that's the first row.
     setActive(0);
+    setAimed(next.trim().length > 0);
   }
 
   /**
@@ -95,17 +104,23 @@ export function usePickerSearch({
       // and a keystroke here is the search's, not theirs. Escape is left to
       // the popover, which closes on it.
       if (e.key !== "Escape") e.stopPropagation();
-      const action = pickerKeyAction(e.nativeEvent);
+      const action = pickerKeyAction(e.nativeEvent, { tabPicks: !tabNeedsAim || aimed });
       if (!action) return;
       if (action === "pick") {
         // Nothing to pick: let Tab move on to the buttons under the list.
         if (active < 0) return;
         e.preventDefault();
         onPick(active);
+        // A list that stays open (tags) is untouched again after a pick, so
+        // the next Tab moves on instead of picking the same row back off.
+        setAimed(false);
         return;
       }
       e.preventDefault();
-      if (count > 0) setActive(stepPickerIndex(active, count, action === "next" ? 1 : -1));
+      if (count > 0) {
+        setActive(stepPickerIndex(active, count, action === "next" ? 1 : -1));
+        setAimed(true);
+      }
     }
 
     /** Spread on each row (which says `role="option"` itself, where the

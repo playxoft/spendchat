@@ -22,8 +22,10 @@ import { PickerSearchInput, usePickerSearch } from "../picker-search";
  * field are the same control with different triggers.
  *
  * It opens with a search box (`usePickerSearch`): type to filter, ↓/↑ to move,
- * Enter or Tab to tick or untick the highlighted tag. The list stays open and
- * the box clears after a pick, so the next name can be typed straight away;
+ * Enter or Tab to tick or untick the highlighted tag — Tab only once you've
+ * typed or arrowed to one, so a Tab meant to move on to the buttons under the
+ * list never ticks the first tag. The list stays open and the box clears after
+ * a pick, so the next name can be typed straight away;
  * with `canCreate`, a name that matches nothing offers "Create" as the last
  * row, so Enter on a new name makes it.
  *
@@ -116,7 +118,7 @@ export function TagSelect({
     else if (!atMax) onChange([...value, id]);
   }
 
-  const search = usePickerSearch({ open: isOpen });
+  const search = usePickerSearch({ open: isOpen, tabNeedsAim: true });
   // Taken apart up front: `bindList` goes to `ref`, and reading the rest off
   // the same object after that would count as reading a ref during render.
   const { bindList, listId, onOpenAutoFocus, query, setQuery, nav } = search;

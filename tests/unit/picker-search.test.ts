@@ -65,6 +65,14 @@ describe("pickerKeyAction", () => {
     expect(pickerKeyAction({ key: "Escape" })).toBeNull();
   });
 
+  it("leaves Tab to move focus when the picker says Tab doesn't pick yet", () => {
+    expect(pickerKeyAction({ key: "Tab" }, { tabPicks: false })).toBeNull();
+    // Enter and the arrows are unaffected.
+    expect(pickerKeyAction({ key: "Enter" }, { tabPicks: false })).toBe("pick");
+    expect(pickerKeyAction({ key: "ArrowDown" }, { tabPicks: false })).toBe("next");
+    expect(pickerKeyAction({ key: "Tab" }, { tabPicks: true })).toBe("pick");
+  });
+
   it("never picks on an IME composition's Enter", () => {
     expect(pickerKeyAction({ key: "Enter", isComposing: true })).toBeNull();
     expect(pickerKeyAction({ key: "Enter", keyCode: 229 })).toBeNull();
