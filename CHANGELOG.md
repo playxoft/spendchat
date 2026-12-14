@@ -18,6 +18,13 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
 
 ## [Unreleased]
 
+## [0.55.1] — 2026-12-14
+
+### Changed
+- **Settings → Input puts Composer density first**, then Transaction input.
+  The input layouts now preview just the field row they change, instead of the
+  whole composer again.
+
 ## [0.55.0] — 2026-12-14
 
 ### Changed

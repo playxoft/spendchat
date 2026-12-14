@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { updateInputMode } from "@/actions/settings";
 import { ComposerPreview } from "./composer-preview";
-import type { ComposerDensity, InputMode } from "@/lib/validation";
+import type { InputMode } from "@/lib/validation";
 
 type Option = {
   value: InputMode;
@@ -36,16 +36,12 @@ const OPTIONS: Option[] = [
 
 export function InputModeForm({
   inputMode,
-  density,
   onSelectedChange,
   preview,
 }: {
   inputMode: string;
-  /** The density the previews below should render at — so the two cards on
-   *  this page agree about what the composer currently looks like. */
-  density: ComposerDensity;
   /** Reports the *selected* (not yet saved) layout, so the density card's
-   *  preview follows it as you click through the options. */
+   *  previews follow it as you click through the options. */
   onSelectedChange?: (mode: InputMode) => void;
   /** Workspace facts the preview renders — currency symbol, locale, today. */
   preview: { symbol: string; locale: string; today: string };
@@ -118,12 +114,12 @@ export function InputModeForm({
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {opt.description}
               </p>
-              {/* The composer as it would actually look, at the density
-                  currently in force — not a drawing of it. */}
+              {/* Only the composer's field row: the layout changes nothing
+                  else, and the density card above shows the whole composer. */}
               <ComposerPreview
                 {...preview}
-                density={density}
                 inputMode={opt.value}
+                fieldsOnly
                 className="mt-auto"
               />
             </button>
