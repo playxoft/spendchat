@@ -80,7 +80,6 @@ export type PlanLimitKey =
   | "budgets"
   | "storage"
   | "aiActions"
-  | "voice"
   | "profileLevelAccess"
   | "freeWorkspaces"
   // Invoicing: the monthly allowance, saved clients, business details, templates.

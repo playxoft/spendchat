@@ -1347,11 +1347,12 @@ export function TransactionComposer({
                   <div className="mt-auto flex flex-col gap-1.5">
                   {/* Expanded (stored `normal`): the full category slider, on its
                       own row on desktop (a phone has the tag icon in the strip).
-                      It hangs with the fields rather than under the strip: the
-                      AI pane is taller than this one, and whatever the two differ
-                      by lands above `mt-auto` — between the strip and the
-                      categories, not between the categories and the amount they
-                      belong to. */}
+                      It hangs with the fields rather than under the strip, so if
+                      the AI pane is ever the taller one, the difference lands
+                      above `mt-auto` — between the strip and the categories, not
+                      inside the entry. Staged files and the over-limit warning
+                      still sit between it and the field row, as they always
+                      have: right above the input they belong to. */}
                   {!dense && categorySlider}
                   {/* The single field used to carry a line of parse feedback under it
                       ("Amount ₹0 — add a title"). The amount chip says the same thing
