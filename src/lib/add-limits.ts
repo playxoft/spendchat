@@ -50,7 +50,6 @@ export type AddLimitsData = {
   /** Free workspaces the person owns; optional so older callers/tests still fit. */
   freeOwned?: number;
   profileLevelAccess: boolean;
-  voice: boolean;
   /**
    * Invoicing's free tier: invoices + quotes this month, saved clients and
    * business details. Optional so older callers/tests fit; absent = no lock.

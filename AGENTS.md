@@ -425,7 +425,11 @@ Authentication, secrets via Doppler.
   drops the text into the AI note for the user to check — it never creates
   transactions directly, so the existing parse→review→confirm path is unchanged
   and a misheard merchant is caught by a human. Audio is transcribed and
-  discarded; nothing is stored. The languages the model is told to expect are a
+  discarded; nothing is stored. **It's on every plan** (since 0.55.0 — there is no
+  plan gate; don't add one back without the owner): a clip costs one AI action per
+  started minute from the workspace's allowance, and a note with a dictated clip in
+  it (`source: "voice"`) may run to `VOICE_NOTE_MAX_CHARS` whatever the plan's
+  typed-note cap, so a two-minute transcript always fits. The languages the model is told to expect are a
   per-user setting (`user_settings.voice_languages`, Settings → Voice) and a
   *list*, because the transcription prompt can name several at once — that's what
   makes code-mixed speech work. Whisper-style hosts take a single language code,

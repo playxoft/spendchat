@@ -154,7 +154,8 @@ describe("buildLlmsTxt", () => {
     }
     expect(out).toContain(`${PLAN_LIMITS.free.aiActionsPerMonth} AI actions a month`);
     expect(out).toContain("Plans belong to a **workspace**");
-    expect(out).toContain("Voice entry is Pro only");
+    expect(out).toContain("and voice entry (clips up to 2 minutes");
+    expect(out).not.toMatch(/voice entry is (on the )?pro/i);
     expect(out).toContain("bought per workspace, in the app");
     expect(out).not.toMatch(/\bsoon\b|not open yet|can be charged/i);
     expect(out).not.toMatch(/say it is free/i);

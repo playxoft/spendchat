@@ -31,7 +31,7 @@ import { aiNoteMaxChars } from "@/lib/ai-limits";
 import { primaryBcp47 } from "@/lib/voice-languages";
 import { useVoiceRecorder } from "@/hooks/use-voice-recorder";
 import { useBulkSelecting } from "@/hooks/use-bulk-selecting";
-import { hasOpenOverlay, useHoldShortcut, useIsMac, useShortcut } from "@/hooks/use-shortcut";
+import { hasOpenOverlay, useHoldShortcut, useIsMac } from "@/hooks/use-shortcut";
 import {
   comboFor,
   describeShortcut,
@@ -39,12 +39,11 @@ import {
   isTypingTarget,
   normalizeKey,
 } from "@/lib/shortcuts";
-import { VoiceListeningStrip, VoiceMicButton, VoiceMicUpsell } from "./voice-mic";
+import { VoiceListeningStrip, VoiceMicButton } from "./voice-mic";
 import { useLoadingOverlay } from "./loading-overlay";
 import { usePlan } from "./upgrade-dialog";
 import { LockGlyph, useAddLock } from "./limit-lock";
-import { PLAN_NAMES, lowestPlanWith } from "@/lib/plans";
-import { planLimitOf, type PlanLimitInfo } from "@/lib/plan-limit";
+import { planLimitOf } from "@/lib/plan-limit";
 import type { AiActionsLeft } from "@/lib/ai-limits";
 import { AiActionsLeftLine } from "./ai-actions-left";
 import { NoteCharCount } from "./note-char-count";
@@ -138,8 +137,8 @@ function SwitchLock({
  * Whether a press on the note box's footer should move focus to the note: only
  * on the footer's own bare stretch (or the count, which takes no pointer events)
  * — never on a button, and never on something React merely bubbles up to it
- * from a portal (the locked mic's upsell card sits under the footer in the React
- * tree but not in the DOM; focusing the note there closed the card on a tap).
+ * from a portal (anything portaled from under the footer sits there in the
+ * React tree but not in the DOM; focusing the note there would close it on a tap).
  */
 export function footerPressFocusesNote(footer: Node, target: EventTarget | null): boolean {
   if (!target || !footer.contains(target as Node)) return false;
@@ -172,7 +171,7 @@ export function AiTransactionInput({
   profiles,
   activeProfileId,
   allProfiles = false,
-  density = "normal",
+  density = "compact",
   voiceLanguages,
   aiAllowance,
 }: {
@@ -213,16 +212,17 @@ export function AiTransactionInput({
   // Hidden behind the feed's multi-select bar: the window-bound voice hold and
   // Enter-to-save below must not act on a pane nobody can see.
   const bulkSelecting = useBulkSelecting();
-  // Voice entry is a Pro feature. Without it the mic stays, locked — a press
-  // explains and offers the upgrade (`VoiceMicUpsell`) — the hold-M hint goes,
-  // and M opens the upgrade dialog instead of recording. Plan-limit failures
-  // from the model calls below open the same dialog.
-  const { voiceAllowed, plan, showUpgrade, reportFailure } = usePlan();
-  /** This plan's longest note (`aiNoteChars`) — the box stops there, and counts toward it. */
-  const noteMax = aiNoteMaxChars(plan);
+  // Voice entry is on every plan. Plan-limit failures from the model calls
+  // below (the monthly AI allowance) open the upgrade dialog.
+  const { plan, reportFailure } = usePlan();
+  // Whether a dictated clip is in the current note — it decides the parse's
+  // `source` (see `handleParse`) and how long the note may be: a dictated note
+  // may run to `VOICE_NOTE_MAX_CHARS` on every plan, so a two-minute transcript
+  // fits even where typed notes are capped lower.
+  const [dictated, setDictated] = useState(false);
+  /** The longest note this one may be — the box stops there, and counts toward it. */
+  const noteMax = aiNoteMaxChars(plan, dictated ? "voice" : "typed");
   const noteCountId = useId();
-  const voiceUpgrade: PlanLimitInfo = { limit: "voice", plan, upgradeTo: lowestPlanWith("voice") };
-  const voicePlanName = PLAN_NAMES[voiceUpgrade.upgradeTo ?? "pro"];
   // Re-seeded when the view changes (a sidebar click doesn't remount this), so
   // an entry never lands in a profile that isn't on screen.
   const [profileId, setProfileId] = useTargetProfile(activeProfileId, profiles);
@@ -249,9 +249,6 @@ export function AiTransactionInput({
 
   // "/" category autocomplete over the note textarea.
   const taRef = useRef<HTMLTextAreaElement>(null);
-  // Whether a dictated clip went into the current note since its last parse —
-  // decides the parse's `source` (see `handleParse`).
-  const dictatedRef = useRef(false);
   const [caret, setCaret] = useState(0);
   const [categoryDismissed, setCategoryDismissed] = useState(false);
   const [categoryIndex, setCategoryIndex] = useState(0);
@@ -370,7 +367,7 @@ export function AiTransactionInput({
     setRows(null);
     setCaret(0);
     setCategoryDismissed(false);
-    dictatedRef.current = false;
+    setDictated(false);
   }
 
   // Replace the "/query" before the caret with the picked category name.
@@ -470,10 +467,10 @@ export function AiTransactionInput({
     }
     // A note with a dictated clip in it parses as "voice": the clip's charge
     // already covered one parse (one action per started minute for transcribe
-    // + parse together). Only the first parse after a clip — a re-parse of the
-    // same note is a typed one, and the server pairs each voice parse with a
-    // transcribe anyway.
-    const source = dictatedRef.current ? "voice" : "typed";
+    // + parse together). A re-parse stays "voice" too, so a long dictated note
+    // keeps its longer cap — the server pairs each free voice parse with one
+    // paid clip and charges the rest like typed notes.
+    const source = dictated ? "voice" : "typed";
     startParse(async () => {
       const res = await parseTransactionsWithAI(note, { source });
       noteAiResult(res);
@@ -481,7 +478,6 @@ export function AiTransactionInput({
         reportFailure(res);
         return;
       }
-      dictatedRef.current = false;
       // Resolve against the list that came back with the drafts, not against
       // `knownTags`. The server resolved these names live; this page's copy can
       // be older (a teammate added a tag since it rendered), and a name it
@@ -540,11 +536,13 @@ export function AiTransactionInput({
       // Dictating onto an already-long note can overflow the cap. Say so —
       // silently dropping the tail means the user watches the mic finish and
       // never learns that part of what they just said didn't make it.
-      if (joined.length > noteMax) {
+      // The note becomes a dictated one, so it gets the dictated cap.
+      const max = aiNoteMaxChars(plan, "voice");
+      if (joined.length > max) {
         toast.warning("Your note is full — the end of that recording was cut off.");
       }
-      setText(joined.slice(0, noteMax));
-      dictatedRef.current = true;
+      setText(joined.slice(0, max));
+      setDictated(true);
       setCategoryDismissed(true);
       requestAnimationFrame(() => {
         const node = taRef.current;
@@ -569,12 +567,7 @@ export function AiTransactionInput({
   // button itself, which watches for being disabled mid-gesture.)
   const voiceEnabled = mode === "ai" && !rows && !parsing && !switching && !bulkSelecting;
   useHoldShortcut(voiceCombo, voice.start, voice.stop, {
-    enabled: voiceEnabled && voiceAllowed,
-    requireNoOverlay: true,
-  });
-  // Without voice on this plan, the same key explains why instead of recording.
-  useShortcut(voiceCombo, () => showUpgrade(voiceUpgrade), {
-    enabled: voiceEnabled && !voiceAllowed,
+    enabled: voiceEnabled,
     requireNoOverlay: true,
   });
 
@@ -992,8 +985,13 @@ export function AiTransactionInput({
 
             `min-h` is the floor, for browsers with no `field-sizing` support
             (where the textarea's `rows` sizes it) and for a card too short to
-            stretch this: the empty heights — lines × 1.5rem (text-base) + the
-            textarea's pt-2 + the footer + the 2px border. */}
+            stretch this: the empty heights — one line × 1.5rem (text-base) +
+            the textarea's pt-2 + the footer + the 2px border.
+
+            One line at both densities. Expanded used to reserve two, and since
+            this pane sets the card's height, the empty second line became a
+            14px gap in Manual too, between its control strip and its fields.
+            The box still fills whatever height Manual's rows give the card. */}
         <div
           className={cn(
             "relative flex max-h-84 flex-1 flex-col rounded-lg border border-input bg-transparent transition-colors dark:bg-input/30",
@@ -1004,7 +1002,7 @@ export function AiTransactionInput({
             // Tinted whenever the note is disabled — a parse in flight, or the
             // fieldset's profile switch — not only while parsing.
             "has-[textarea:disabled]:bg-input/50 dark:has-[textarea:disabled]:bg-input/80",
-            dense ? "min-h-[4.625rem]" : "min-h-[6.375rem]",
+            dense ? "min-h-[4.625rem]" : "min-h-[4.875rem]",
           )}
         >
           {categoryMenu}
@@ -1014,6 +1012,8 @@ export function AiTransactionInput({
             value={text}
             onChange={(e) => {
               setText(e.target.value);
+              // A note cleared by hand starts over as a typed one.
+              if (!e.target.value) setDictated(false);
               setCaret(e.target.selectionStart ?? e.target.value.length);
               // Re-arm both pickers on every edit. The manual composer learned
               // this the hard way: forgetting one of them made its marker work
@@ -1030,7 +1030,7 @@ export function AiTransactionInput({
             // size to the text instead) — kept as the fallback everywhere else,
             // where it still gives the empty box the height the box's `min-h`
             // pins above.
-            rows={dense ? 1 : 2}
+            rows={1}
             // The plan's cap. The server rejects anything longer; stop it here
             // so a big paste doesn't cost a round-trip just to be refused.
             maxLength={noteMax}
@@ -1051,12 +1051,11 @@ export function AiTransactionInput({
             // reserved; the note itself is untouched and grows again on return.
             //
             // Content sizing measures the *placeholder* too when the note is
-            // empty, and this placeholder wraps to two lines in dense's narrower
-            // box — which silently made the empty compact composer 20px taller
-            // than it used to be. Clamping the placeholder to one elided line
-            // there puts it back exactly, and costs nothing: at dense the box
-            // was one row, so the second line was already clipped out of sight.
-            // Normal is wide enough to show the whole thing, so it keeps it.
+            // empty, and this placeholder wraps to two lines in a narrow box —
+            // which would make the empty AI pane a line taller than Manual, so
+            // the card (and the Manual/AI toggle) jumps on every switch.
+            // Clamping the placeholder to one elided line keeps it at the one
+            // line the box reserves, at both densities.
             //
             // No border, ring or background of its own — the box above draws
             // them — and no bottom padding: the footer row is the gap. `min-h-0`
@@ -1065,8 +1064,7 @@ export function AiTransactionInput({
             className={cn(
               "min-h-0 w-full flex-1 resize-none rounded-t-lg bg-transparent px-2.5 pt-2 pb-0 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
               mode === "ai" ? "field-sizing-content" : "field-sizing-fixed",
-              dense &&
-                "placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap",
+              "placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap",
             )}
             disabled={parsing}
           />
@@ -1087,31 +1085,21 @@ export function AiTransactionInput({
               id={noteCountId}
               length={text.length}
               plan={plan}
+              source={dictated ? "voice" : "typed"}
               className="min-w-0 flex-1"
             />
             {/* Mic left of send: dictate, then send — left to right, in order.
-                The mic is there on every plan; without voice entry it's the
-                locked stand-in, whose press explains and offers the upgrade
-                rather than recording. */}
+                Voice entry is on every plan. */}
             <div className="flex shrink-0 items-center gap-1">
-              {voiceAllowed ? (
-                <VoiceMicButton
-                  state={voice.state}
-                  level={voice.level}
-                  disabled={parsing}
-                  onStart={voice.start}
-                  onStop={voice.stop}
-                  hint={voiceHint ? `hold ${voiceHint}` : undefined}
-                  dense={dense}
-                />
-              ) : (
-                <VoiceMicUpsell
-                  planName={voicePlanName}
-                  onUpgrade={() => showUpgrade(voiceUpgrade)}
-                  disabled={parsing}
-                  dense={dense}
-                />
-              )}
+              <VoiceMicButton
+                state={voice.state}
+                level={voice.level}
+                disabled={parsing}
+                onStart={voice.start}
+                onStop={voice.stop}
+                hint={voiceHint ? `hold ${voiceHint}` : undefined}
+                dense={dense}
+              />
               <Button
                 type="button"
                 onClick={handleParse}
@@ -1131,10 +1119,8 @@ export function AiTransactionInput({
         </div>
         {/* Compact drops this line entirely — it's the tallest thing here that
             isn't the note box. What it taught doesn't vanish: the mic carries
-            "Hold to talk" on hover (or, locked, says which plan has voice), and
-            the ⓘ dialog above still documents the `/` and `( )` markers in full.
-            Without voice the line's link says what the locked mic's card says,
-            in the same words, and opens the same upgrade. */}
+            "Hold to talk" on hover, and the ⓘ dialog above still documents the
+            `/` and `( )` markers in full. */}
         {!dense && (
           // `text-xs`: it's a hint, and at `text-sm` it was the second-tallest
           // thing in the pane — height the card charges to Manual as well.
@@ -1142,29 +1128,11 @@ export function AiTransactionInput({
             {/* `describe`: the chip is the subject of this sentence, and the
                 glyphs are `aria-hidden`, so without it the line read aloud as
                 "Type or hold to speak". */}
-            {voiceAllowed ? (
-              <>
-                Type or hold{" "}
-                <Kbd combo={voiceCombo} className="align-middle" describe /> to speak — use{" "}
-              </>
-            ) : (
-              <>Type a note — use </>
-            )}
+            Type or hold{" "}
+            <Kbd combo={voiceCombo} className="align-middle" describe /> to speak — use{" "}
             <span className="font-mono text-foreground">/</span> for a category,{" "}
             <span className="font-mono text-foreground">#</span> for tags and{" "}
             <span className="font-mono text-foreground">( )</span> for a note.
-            {!voiceAllowed && (
-              <>
-                {" "}
-                <button
-                  type="button"
-                  onClick={() => showUpgrade(voiceUpgrade)}
-                  className="underline underline-offset-2 hover:text-foreground"
-                >
-                  Voice entry is on {voicePlanName}
-                </button>
-              </>
-            )}
           </p>
         )}
 

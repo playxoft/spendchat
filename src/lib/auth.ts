@@ -277,13 +277,26 @@ export const getUserWorkspaces = cache(async (userId: string) => {
 /**
  * The user's current workspace: `last_workspace_id` when still accessible,
  * else their first workspace (bootstrap guarantees at least one — their own).
+ *
+ * A brand-new account's first requests can race: `ensureBootstrap` writes the
+ * settings row *before* it creates the workspace, so a parallel request (a
+ * prefetch beside the navigation) finds settings, skips bootstrap and sees no
+ * workspace yet. With none listed, bootstrap runs here too — it waits on the
+ * per-user creation lock and creates nothing once one exists — and the list is
+ * read again, instead of the page reading `.id` off `undefined`.
  */
 export const getCurrentWorkspace = cache(async (userId: string): Promise<WorkspaceSummary> => {
   const [settings, list] = await Promise.all([
     getUserSettings(userId),
     getUserWorkspaces(userId),
   ]);
-  return list.find((w) => w.id === settings.lastWorkspaceId) ?? list[0]!;
+  const current = list.find((w) => w.id === settings.lastWorkspaceId) ?? list[0];
+  if (current) return current;
+  await ensureBootstrap(userId);
+  const fresh = await listUserWorkspaces(userId);
+  const workspace = fresh.find((w) => w.id === settings.lastWorkspaceId) ?? fresh[0];
+  if (!workspace) throw new Error(`Account ${userId} has no workspace after bootstrap`);
+  return workspace;
 });
 
 /**

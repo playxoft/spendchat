@@ -24,7 +24,7 @@ const everything = () => true;
 
 describe("tourStepsFor", () => {
   it("gives everyone with every target and voice the whole tour, in order", () => {
-    expect(ids(tourStepsFor({ voice: true, hasTarget: everything }))).toEqual(ids([...TOUR_STEPS]));
+    expect(ids(tourStepsFor({ hasTarget: everything }))).toEqual(ids([...TOUR_STEPS]));
   });
 
   it("walks Manual, the switch to AI, AI, voice, spaces, SpendChat AI, the other pages, help, then how to replay it", () => {
@@ -41,22 +41,13 @@ describe("tourStepsFor", () => {
     ]);
   });
 
-  it("drops the voice step for a plan without voice entry", () => {
-    expect(ids(tourStepsFor({ voice: false, hasTarget: everything }))).toEqual([
-      "manual",
-      "switch",
-      "ai",
-      "spaces",
-      "ask",
-      "pages",
-      "help",
-      "replay",
-    ]);
+  it("keeps the voice step for everyone — voice entry is on every plan", () => {
+    expect(ids(tourStepsFor({ hasTarget: everything }))).toContain("voice");
   });
 
   it("drops a step whose element isn't on the page (a viewer has no composer)", () => {
     const present = new Set<TourTarget>(["spaces", "nav", "nav-ask", "account-menu"]);
-    expect(ids(tourStepsFor({ voice: true, hasTarget: (t) => present.has(t) }))).toEqual([
+    expect(ids(tourStepsFor({ hasTarget: (t) => present.has(t) }))).toEqual([
       "spaces",
       "ask",
       "pages",
@@ -67,12 +58,12 @@ describe("tourStepsFor", () => {
 
   it("drops the voice step when there's no mic (AI mode holding a review list)", () => {
     const hasTarget = (t: TourTarget) => t !== "voice";
-    expect(ids(tourStepsFor({ voice: true, hasTarget }))).not.toContain("voice");
+    expect(ids(tourStepsFor({ hasTarget }))).not.toContain("voice");
   });
 
   it("drops SpendChat AI's stop when its row is folded under More, and keeps the pages", () => {
     const hasTarget = (t: TourTarget) => t !== "nav-ask";
-    const steps = ids(tourStepsFor({ voice: true, hasTarget }));
+    const steps = ids(tourStepsFor({ hasTarget }));
     expect(steps).not.toContain("ask");
     expect(steps).toContain("pages");
   });
@@ -90,11 +81,11 @@ describe("tourStepsFor", () => {
       "nav-transactions",
       "account-menu",
     ]);
-    expect(tourStepsFor({ voice: true, hasTarget: (t) => phone.has(t) })).toHaveLength(TOUR_STEPS.length);
+    expect(tourStepsFor({ hasTarget: (t) => phone.has(t) })).toHaveLength(TOUR_STEPS.length);
   });
 
   it("is empty when nothing is there to point at", () => {
-    expect(tourStepsFor({ voice: true, hasTarget: () => false })).toEqual([]);
+    expect(tourStepsFor({ hasTarget: () => false })).toEqual([]);
   });
 });
 
@@ -126,7 +117,7 @@ describe("the composer steps", () => {
 });
 
 describe("tourModeFor", () => {
-  const all = tourStepsFor({ voice: true, hasTarget: everything });
+  const all = tourStepsFor({ hasTarget: everything });
 
   it("shows each composer step's own mode, and keeps the last one after them", () => {
     expect(all.map((_, i) => tourModeFor(all, i))).toEqual([
@@ -150,7 +141,7 @@ describe("tourModeFor", () => {
 
   it("is null for a tour without the composer — the person's own mode stays", () => {
     const composerParts = new Set<TourTarget>(["composer", "voice", "entry-mode", "entry-mode-ai"]);
-    const viewer = tourStepsFor({ voice: true, hasTarget: (t) => !composerParts.has(t) });
+    const viewer = tourStepsFor({ hasTarget: (t) => !composerParts.has(t) });
     expect(ids(viewer)).toEqual(["spaces", "ask", "pages", "help", "replay"]);
     expect(viewer.map((_, i) => tourModeFor(viewer, i)).every((m) => m === null)).toBe(true);
   });
@@ -236,9 +227,9 @@ describe("the account menu's steps", () => {
   it("keeps the replay step while the menu is shut, as long as its button is there", () => {
     // At the start the row isn't on the page: the menu opens on the step itself.
     const shut = (t: TourTarget) => t !== "take-the-tour";
-    expect(ids(tourStepsFor({ voice: true, hasTarget: shut }))).toContain("replay");
+    expect(ids(tourStepsFor({ hasTarget: shut }))).toContain("replay");
     const noMenu = (t: TourTarget) => t !== "take-the-tour" && t !== "account-menu";
-    expect(ids(tourStepsFor({ voice: true, hasTarget: noMenu }))).not.toContain("replay");
+    expect(ids(tourStepsFor({ hasTarget: noMenu }))).not.toContain("replay");
   });
 });
 

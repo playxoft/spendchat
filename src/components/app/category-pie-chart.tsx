@@ -24,6 +24,82 @@ const OUTER = 90;
 /** How far the highlighted slice grows — the selection is the slice's own shape. */
 const GROW = 6;
 
+type Slice = { name: string; value: number; icon?: string | null };
+
+/**
+ * The highlighted slice's index (hover over selection), handed to the slices
+ * through context rather than through `<Pie>`'s props.
+ *
+ * That's what keeps the entry animation running. Recharts restarts a pie's
+ * animation whenever `<Pie>` re-renders — it keys the animation on the props
+ * object's identity, and every render makes a new one — and each restart
+ * waits out `animationBegin` again. With the highlight passed as props, every
+ * mouse move over a slice or a legend row re-rendered the pie, so sweeping
+ * the legend while it drew froze the ring part-way. Now the pie lives in
+ * `PieGraphic`, a memo whose props never change on hover; only the slices,
+ * which read this context, re-render.
+ */
+const ActiveSliceContext = React.createContext<number | null>(null);
+
+function HighlightSector(props: PieSectorShapeProps) {
+  const active = React.useContext(ActiveSliceContext);
+  const on = props.index === active;
+  return (
+    <Sector
+      {...props}
+      outerRadius={(props.outerRadius ?? OUTER) + (on ? GROW : 0)}
+      fillOpacity={active === null || on ? 1 : 0.35}
+      className="cursor-pointer outline-none"
+    />
+  );
+}
+
+/** Module-level, so `<Pie shape>` is the same function on every render. */
+const sliceShape = (props: PieSectorShapeProps) => <HighlightSector {...props} />;
+
+/**
+ * The donut itself. Memoised, and every prop it takes is stable across a hover
+ * (the data comes from the page, the handlers are `useCallback`s), so a hover
+ * never re-renders `<Pie>` — see `ActiveSliceContext`.
+ */
+const PieGraphic = React.memo(function PieGraphic({
+  data,
+  animate,
+  onHover,
+  onToggle,
+}: {
+  data: Slice[];
+  animate: boolean;
+  onHover: (index: number | null) => void;
+  onToggle: (index: number) => void;
+}) {
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <PieChart accessibilityLayer={false}>
+        <Pie
+          data={data}
+          dataKey="value"
+          nameKey="name"
+          innerRadius={INNER}
+          outerRadius={OUTER}
+          paddingAngle={2}
+          strokeWidth={1}
+          rootTabIndex={-1}
+          isAnimationActive={animate}
+          shape={sliceShape}
+          onMouseEnter={(_, i) => onHover(i)}
+          onMouseLeave={() => onHover(null)}
+          onClick={(_, i) => onToggle(i)}
+        >
+          {data.map((_, i) => (
+            <Cell key={i} fill={COLORS[i % COLORS.length]} />
+          ))}
+        </Pie>
+      </PieChart>
+    </ResponsiveContainer>
+  );
+});
+
 /**
  * The category donut, with the legend beside it.
  *
@@ -46,7 +122,7 @@ export function CategoryPieChart({
   locale,
   animate = true,
 }: {
-  data: { name: string; value: number; icon?: string | null }[];
+  data: Slice[];
   currency: string;
   locale: string;
   /**
@@ -70,12 +146,13 @@ export function CategoryPieChart({
   // (`aria-pressed`), so after Tab the pressed row still reads as pressed.
   const [hovered, setHovered] = React.useState<number | null>(null);
   const [selected, setSelected] = React.useState<number | null>(null);
-  const toggle = (i: number) => {
+  // Stable (no deps): `PieGraphic` must see the same function on every render.
+  const toggle = React.useCallback((i: number) => {
     setSelected((s) => (s === i ? null : i));
     // A tap also fires an emulated mouseenter first; clearing the preview here
     // is what lets a second tap visibly deselect.
     setHovered(null);
-  };
+  }, []);
 
   if (data.length === 0) {
     return (
@@ -90,18 +167,6 @@ export function CategoryPieChart({
   const focus = active !== null ? data[active] : null;
   const share = (v: number) => (total > 0 ? Math.round((v / total) * 100) : 0);
 
-  const shape = (props: PieSectorShapeProps) => {
-    const on = props.index === active;
-    return (
-      <Sector
-        {...props}
-        outerRadius={(props.outerRadius ?? OUTER) + (on ? GROW : 0)}
-        fillOpacity={active === null || on ? 1 : 0.35}
-        className="cursor-pointer outline-none"
-      />
-    );
-  };
-
   return (
     <div className="flex flex-col items-center gap-6 sm:flex-row">
       <div
@@ -112,29 +177,9 @@ export function CategoryPieChart({
         )}
         onMouseLeave={() => setHovered(null)}
       >
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart accessibilityLayer={false}>
-            <Pie
-              data={data}
-              dataKey="value"
-              nameKey="name"
-              innerRadius={INNER}
-              outerRadius={OUTER}
-              paddingAngle={2}
-              strokeWidth={1}
-              rootTabIndex={-1}
-              isAnimationActive={animate}
-              shape={shape}
-              onMouseEnter={(_, i) => setHovered(i)}
-              onMouseLeave={() => setHovered(null)}
-              onClick={(_, i) => toggle(i)}
-            >
-              {data.map((_, i) => (
-                <Cell key={i} fill={COLORS[i % COLORS.length]} />
-              ))}
-            </Pie>
-          </PieChart>
-        </ResponsiveContainer>
+        <ActiveSliceContext.Provider value={active}>
+          <PieGraphic data={data} animate={animate} onHover={setHovered} onToggle={toggle} />
+        </ActiveSliceContext.Provider>
         {/* The hole: the highlighted category, or the total. */}
         <div
           aria-hidden

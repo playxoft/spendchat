@@ -61,7 +61,7 @@ export function InputSettings({
 
       <Card>
         <CardHeader>
-          {/* The "Unavailable on mobile" badge lives on the Normal option
+          {/* The "Unavailable on mobile" badge lives on the Expanded option
               itself (see `ComposerDensityForm`) — that's the thing that's
               actually unavailable, and putting it there means the user reads it
               exactly where they'd otherwise tap. */}
@@ -71,7 +71,7 @@ export function InputSettings({
             profile and workspace, on any device you sign in from.{" "}
             <span className="md:hidden">
               Phones always use <strong className="font-medium">Compact</strong> —
-              Normal spends a second row on the category slider, which is
+              Expanded spends a second row on the category slider, which is
               desktop-only — so this setting changes what you see on a larger
               screen, not here.
             </span>

@@ -15,7 +15,6 @@ import {
   TOPUP,
   TRASH_DAYS,
   VOICE,
-  lowestPlanWith,
   type PersonalPlan,
 } from "@/lib/plans";
 import {
@@ -91,7 +90,6 @@ function limitsLine(plan: PersonalPlan): string {
   const l = PLAN_LIMITS[plan];
   const extras = [
     l.profileLevelAccess ? "per-profile access" : null,
-    l.voice ? "voice entry" : null,
     l.advancedAnalytics ? "analytics insights and trends (month-end projection, savings rate, recurring and unusual spends)" : null,
     l.topUps ? "AI top-ups" : null,
   ].filter(Boolean);
@@ -109,7 +107,6 @@ function limitsLine(plan: PersonalPlan): string {
 
 /** The pricing facts, generated from the price list so they can't go stale. */
 function pricingLines(): string[] {
-  const voicePlan = PLAN_NAMES[lowestPlanWith("voice")];
   return [
     `- Plans belong to a **workspace**, not a person: everyone in a workspace shares its plan, its AI actions and its storage. Each person gets one free workspace; an extra workspace needs its own paid plan.`,
     ...PERSONAL_PLANS.map((plan) => {
@@ -119,7 +116,7 @@ function pricingLines(): string[] {
           : `${priceLine(plan, "INR")} in rupees; ${priceLine(plan, "USD")} in US dollars`;
       return `- **${PLAN_NAMES[plan]}** (${price}): ${limitsLine(plan)}.`;
     }),
-    `- On every plan: unlimited transactions, CSV and PDF export, and AI drafts that always wait for review. Voice entry is ${voicePlan} only (clips up to ${VOICE.maxClipMs / 60_000} minutes). An AI top-up adds ${n(TOPUP.actions)} actions for ${formatAmount(topUpPrice("INR"), "INR")} / ${formatAmount(topUpPrice("USD"), "USD")}.`,
+    `- On every plan: unlimited transactions, CSV and PDF export, and AI drafts that always wait for review, and voice entry (clips up to ${VOICE.maxClipMs / 60_000} minutes, one AI action per started minute). An AI top-up adds ${n(TOPUP.actions)} actions for ${formatAmount(topUpPrice("INR"), "INR")} / ${formatAmount(topUpPrice("USD"), "USD")}.`,
     `- A workspace's first paid plan starts with a ${TRIAL_DAYS}-day free trial; students get ${pct(STUDENT_DISCOUNT)} off. Billing periods: ${PERIODS.map((p) => PERIOD_LABEL[p].toggle).join(", ")}. Prices are also set in EUR, GBP, AUD and JPY, and exclude tax.`,
     `- Plus and Pro are bought per workspace, in the app (see ${abs("/pricing")}), by card (or UPI when paying in rupees); each workspace gets one trial. Reaching a limit never deletes anything. Self-hosting the open-source code stays free.`,
   ];
@@ -142,7 +139,7 @@ export function buildLlmsTxt({ features, comparisons, posts, faqs, docs, tools =
     "",
     "**What it is**",
     "",
-    `- A **manual** income and expense tracker. Every transaction is entered by a person — typed into a chat-style composer, pasted in bulk from a spreadsheet, written as a plain-English sentence for the AI to draft, or spoken with the microphone (voice entry is on the Pro plan). There is no bank, card, or SMS integration and none is planned; that is a deliberate privacy choice, not a gap.`,
+    `- A **manual** income and expense tracker. Every transaction is entered by a person — typed into a chat-style composer, pasted in bulk from a spreadsheet, written as a plain-English sentence for the AI to draft, or spoken with the microphone (voice entry is on every plan). There is no bank, card, or SMS integration and none is planned; that is a deliberate privacy choice, not a gap.`,
     `- **Free to start**, with paid Plus and Pro plans for a workspace that needs more people, AI or storage (see Pricing below). The source is public under **${siteConfig.license}** at ${siteConfig.links.github}, so it can also be self-hosted for free.`,
     `- A **web app** for any modern browser on phone, tablet, or desktop, with light and dark themes. Sign-in is by Google or by email and password (Firebase Authentication). Nothing to install.`,
     `- **Multi-user.** Every account owns a workspace and can invite others by email with a role of viewer, editor, or admin — workspace-wide, or per profile on Plus and Pro. Workspaces share one currency, one number format, and one category list; a person can be in several workspaces.`,

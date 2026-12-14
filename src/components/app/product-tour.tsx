@@ -21,7 +21,6 @@ import {
 } from "@/lib/product-tour";
 import { showEntryMode } from "./entry-mode-store";
 import { useOnboardingFlow } from "./onboarding-flow";
-import { usePlan } from "./upgrade-dialog";
 import {
   onProductTourRequest,
   productTourRequested,
@@ -152,7 +151,6 @@ type Run = {
  * rotating, without a re-render per frame. The maths is `lib/product-tour.ts`.
  */
 export function ProductTour({ autoStart }: { autoStart: boolean }) {
-  const { voiceAllowed } = usePlan();
   const { turn } = useOnboardingFlow();
   // The welcome's popups before it go first: the tour is due once it's its turn.
   const due = autoStart && turn === "tour";
@@ -174,7 +172,6 @@ export function ProductTour({ autoStart }: { autoStart: boolean }) {
       // reader. A step whose target later disappears (a resize across the
       // phone breakpoint) re-anchors to its fallback or centres its card.
       const steps = tourStepsFor({
-        voice: voiceAllowed,
         hasTarget: (target) => findTarget([target], isPresent) !== null,
       });
       if (steps.length === 0) return;
@@ -188,7 +185,7 @@ export function ProductTour({ autoStart }: { autoStart: boolean }) {
       setIndex(0);
       setRun({ steps, persist, notes });
     },
-    [voiceAllowed],
+    [],
   );
   // The timers below read the latest `start` without restarting on every change of it.
   const startRef = useRef(start);

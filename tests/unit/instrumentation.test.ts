@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-const error = vi.hoisted(() => vi.fn());
+const { error, info } = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
 vi.mock("@/lib/logger", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/logger")>();
-  return { ...actual, logger: { ...actual.logger, error } };
+  return { ...actual, logger: { ...actual.logger, error, info } };
 });
 
 import { onRequestError } from "@/instrumentation";
@@ -78,5 +78,36 @@ describe("onRequestError", () => {
     );
     expect(error.mock.calls[0]![0]).toBe("Unhandled error in GET /invite/<token>: boom");
     expect(JSON.stringify(error.mock.calls)).not.toContain(token);
+  });
+
+  it("logs a browser hanging up mid-render as info, not an error", async () => {
+    error.mockClear();
+    info.mockClear();
+    for (const message of [
+      "The destination stream errored while writing data.",
+      "The destination stream closed early.",
+    ]) {
+      await onRequestError(
+        new Error(message),
+        { path: "/app?space=x", method: "GET", headers: {} },
+        { routerKind: "App Router", routePath: "/app/page", routeType: "render" },
+      );
+    }
+    expect(error).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledTimes(2);
+    expect(info.mock.calls[0]![0]).toBe("Browser left GET /app before the page finished");
+    expect(info.mock.calls[0]![1]).toMatchObject({ event: "request.aborted", path: "/app" });
+  });
+
+  it("still reports an error that only mentions a stream", async () => {
+    error.mockClear();
+    info.mockClear();
+    await onRequestError(
+      new Error("The destination stream errored while writing data. (and more)"),
+      { path: "/app", method: "GET", headers: {} },
+      { routerKind: "App Router", routePath: "/app/page", routeType: "render" },
+    );
+    expect(info).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledTimes(1);
   });
 });

@@ -41,7 +41,6 @@ function limitsFor(
     canCreateFreeWorkspace: true,
     freeSlotHere: false,
     profileLevelAccess: l.profileLevelAccess,
-    voice: l.voice,
     ...extra,
   };
 }

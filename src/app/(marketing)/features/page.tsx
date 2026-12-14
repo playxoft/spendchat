@@ -61,7 +61,6 @@ import {
   PLAN_NAMES,
   SPLIT_GROUP_MAX_PEOPLE,
   TRASH_DAYS,
-  lowestPlanWith,
 } from "@/lib/plans";
 import { budgetsAllowance, formatPlanStorage } from "@/lib/plan-limit";
 import { plansWith } from "@/lib/plan-copy";
@@ -151,7 +150,7 @@ const principlesBento: BentoItem[] = [
   {
     label: "A free plan worth using",
     body:
-      `No ads, and unlimited transactions and export on every plan. Paid plans add more AI, storage and room for more people; ${PLAN_NAMES[lowestPlanWith("voice")]} adds voice entry.`,
+      "No ads, and unlimited transactions, export and voice entry on every plan. Paid plans add more AI, storage and room for more people.",
     visual: <GlyphMock icon={Wallet} />,
   },
   {
@@ -187,7 +186,7 @@ const groups = [
       {
         icon: Mic,
         title: "Voice entry",
-        body: `Hold M and say what you spent. The recording is transcribed and dropped into the AI note for you to check. You name the languages you speak in Settings, and because the model is told all of them at once, sentences that switch mid-way still come out right. Part of the ${PLAN_NAMES[lowestPlanWith("voice")]} plan.`,
+        body: `Hold M and say what you spent. The recording is transcribed and dropped into the AI note for you to check. You name the languages you speak in Settings, and because the model is told all of them at once, sentences that switch mid-way still come out right. On every plan, Free included.`,
       },
       {
         icon: ListPlus,
@@ -296,7 +295,7 @@ const groups = [
       {
         icon: Moon,
         title: "Light & dark, minimal by design",
-        body: "A calm, neutral interface with no noisy gradients. Switch between light, dark, or system themes, and turn on compact density when you want more rows on screen.",
+        body: "A calm, neutral interface with no noisy gradients. Switch between light, dark, or system themes, and expand the compact composer when you want every control labelled.",
       },
       {
         icon: Keyboard,

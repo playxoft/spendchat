@@ -98,7 +98,6 @@ export default async function WorkspaceSettingsPage() {
         categories: usage.categories,
         tags: usage.tags,
         profilesPerSpace: usage.profilesPerSpace,
-        voice: usage.voice,
       }}
     />
   );

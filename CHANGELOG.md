@@ -14,9 +14,48 @@ full rule is in [AGENTS.md](./AGENTS.md) § Versioning.
 
 The mobile REST API under `/api/v1` carries **its own** version, tracked
 separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changelog.md)
-(currently spec **6.16.0**) and reported as `apiVersion` by the same endpoint.
+(currently spec **6.17.0**) and reported as `apiVersion` by the same endpoint.
 
 ## [Unreleased]
+
+## [0.55.0] — 2026-12-14
+
+### Changed
+- **Voice entry is on every plan — Free and Plus as well as Pro.** Hold M (or the
+  mic) and say what you spent, on any workspace. A clip is still up to two
+  minutes and costs one AI action per started minute, from the workspace's
+  monthly allowance. The mic no longer shows a lock or an upgrade card, the
+  product tour's voice step is shown to everyone, and the pricing page, the
+  plan cards, the features pages, the comparison pages, the FAQ and two blog
+  posts say so.
+- **A note with a recording in it can be up to 3,000 characters on every
+  plan.** A two-minute recording can come back longer than Free's 1,000- or
+  Plus's 2,000-character note, so a dictated note isn't held to those caps
+  (typed notes still are). The counter switches to 3,000 once a recording is in
+  the note.
+- Mobile API 6.17.0: `POST /ai/transcribe` works on every plan,
+  `GET /usage` → `voice` is always true, and `ai.voiceNoteMaxChars` is new.
+- **The composer is compact for everyone who hasn't picked a layout.** It sits
+  on one line, with icons for the controls, and comes first in Settings →
+  Input. The roomier layout, with labelled controls and the category list on a
+  row of its own, is now called **Expanded**. If you chose a layout before, you
+  keep it. Expanded is tighter too: the rows sit an even 6px apart, the empty
+  AI note box reserves one line instead of two, and the card is 16px shorter.
+  The previews in Settings → Input show seven categories on the row.
+
+### Fixed
+- **A brand-new account could hit an error page on its very first load of the
+  app.** Setting up a new account saves its settings a moment before it creates
+  the first workspace, so a second request arriving in that gap (a prefetch
+  beside the page load) found no workspace and crashed. The app now waits for the
+  setup to finish and carries on. Nothing was lost: a reload always worked.
+- Leaving a page before it finished loading (a refresh, a click away, closing
+  the tab) was reported to us as a server error. It's now logged as a normal
+  event, so real errors aren't buried under it.
+- **The "Spending by category" chart froze part-way if you hovered it while it
+  was drawing.** Each hover restarted the animation, so moving across the legend
+  kept it from ever finishing. It now always completes, and hovering still
+  highlights a category.
 
 ## [0.54.0] — 2026-12-12
 

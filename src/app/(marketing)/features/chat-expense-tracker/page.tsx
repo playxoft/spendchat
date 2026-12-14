@@ -41,7 +41,7 @@ const faqs = [
   },
   {
     q: "Is the chat expense tracker free?",
-    a: "Yes. Chat-style entry is part of the Free plan, with unlimited transactions and no ads. Paid plans add more AI and room for more people, and Pro adds voice entry — the tracker itself is the same on every plan. SpendChat is open source under the AGPL and does not sell data.",
+    a: "Yes. Chat-style entry is part of the Free plan, with unlimited transactions and no ads. Paid plans add more AI and room for more people — the tracker itself, voice entry included, is the same on every plan. SpendChat is open source under the AGPL and does not sell data.",
   },
 ];
 
@@ -158,14 +158,15 @@ export default function ChatExpenseTrackerPage() {
         </p>
       </FeatureSection>
 
-      <FeatureSection title="Compact density, when you want more on screen">
+      <FeatureSection title="Compact by default, expanded when you want it">
         <p>
-          The default layout is roomy — it&apos;s built for a phone held in one
-          hand. If you&apos;re at a desk and would rather see more rows at once,
-          compact density gathers the whole control strip into a single line and
-          tightens the feed. It&apos;s a per-person preference that follows you
-          between devices, not a per-workspace setting, so switching it on
-          doesn&apos;t change what anyone else sees.
+          The composer starts compact: the whole control strip sits on a single
+          line, with icons in place of labels, so the feed gets the room. If
+          you&apos;d rather see every control spelled out, the expanded layout
+          labels them and gives the category list a row of its own. It&apos;s a
+          per-person preference that follows you between devices, not a
+          per-workspace setting, so switching it doesn&apos;t change what anyone
+          else sees.
         </p>
       </FeatureSection>
 

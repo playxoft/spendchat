@@ -133,7 +133,7 @@ export const PLAN_PITCH: Record<PersonalPlan, PlanPitch> = {
     lead: "Includes",
     outcomes: [
       "Unlimited transactions, with a running balance",
-      `${count(L.free.aiActionsPerMonth)} AI actions a month: notes to rows, or ask SpendChat AI`,
+      `${count(L.free.aiActionsPerMonth)} AI actions a month: notes or voice to rows, or ask SpendChat AI`,
       `${count(L.free.spaces)} spaces, ${count(L.free.profilesPerSpace)} profiles in each`,
       `${capitalize(budgetsAllowance("free"))} with alerts`,
       `${formatPlanStorage(L.free.storageBytes)} for receipts and files`,
@@ -164,11 +164,10 @@ export const PLAN_PITCH: Record<PersonalPlan, PlanPitch> = {
     audience: "For freelancers, small businesses and big families with a lot to track.",
     headline: "Stop re-typing receipts at midnight",
     story:
-      "When you track for clients, staff and family, the typing never ends. With Pro you say what you spent as it happens, in any mix of languages, and check the rows when you have a minute.",
+      `When you track for clients, staff and family, the typing never ends. Pro gives the AI ${count(L.pro.aiActionsPerMonth)} actions a month, so you can say or paste what you spent as it happens and check the rows when you have a minute.`,
     people: people("pro"),
     lead: "Everything in Plus, and",
     outcomes: [
-      `Voice entry in any mix of languages, up to ${minutes(voiceClipMinutes)} a clip`,
       `${count(L.pro.aiActionsPerMonth)} AI actions a month, plus top-ups`,
       `${count(L.pro.spaces)} spaces, ${count(L.pro.profilesPerSpace)} profiles in each`,
       `${capitalize(budgetsAllowance("pro"))} with alerts`,
@@ -284,7 +283,6 @@ export function planChanges(from: PersonalPlan, to: PersonalPlan): PlanChange[] 
   if (b.budgets.max > a.budgets.max) {
     out.push({ label: "Budgets", from: budgetsLimitLabel(from), to: budgetsLimitLabel(to) });
   }
-  flag("Voice entry", a.voice, b.voice);
   flag("Access per profile", a.profileLevelAccess, b.profileLevelAccess);
   flag("AI top-ups", a.topUps, b.topUps);
   flag(`Trash for files (${TRASH_DAYS} days)`, a.fileTrash, b.fileTrash);
@@ -340,13 +338,6 @@ export const LIMIT_PITCH: Record<UpgradeLimit, LimitPitchDef> = {
       `This workspace has used all ${count(max)} AI actions for this month. They come back on ${formatResetDate(nextMonthStartUtc(now))}, and typing entries by hand works as always.`,
     pitch: ({ next, nextLimits }) =>
       `${next} gives the workspace ${count(nextLimits.aiActionsPerMonth)} a month, so the AI keeps doing the typing until the month is over.`,
-  },
-  voice: {
-    headline: "Say it instead of typing it",
-    status: () =>
-      "Voice entry isn't part of this workspace's plan. You can still type or paste a note for the AI.",
-    pitch: ({ next }) =>
-      `With ${next}, hold M and say what you spent — in English, Hindi, Tamil or a mix — and check the rows it writes. Clips can be up to ${minutes(voiceClipMinutes)}.`,
   },
   members: {
     headline: "Bring everyone who spends into one place",

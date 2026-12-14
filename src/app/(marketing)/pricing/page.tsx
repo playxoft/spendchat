@@ -11,7 +11,7 @@ import { parseAcceptLanguage, regionFromLocale } from "@/lib/geo";
 import { requestCountry } from "@/lib/geo.server";
 import { marketingCta } from "@/lib/marketing";
 import { PLAN_PITCH, PRICING_HERO, pricingFaqs } from "@/lib/plan-copy";
-import { PERSONAL_PLANS, PLAN_NAMES, lowestPlanWith } from "@/lib/plans";
+import { PERSONAL_PLANS, PLAN_NAMES } from "@/lib/plans";
 import { checkoutCurrencies, checkoutCurrency, currencyChoiceAllowed } from "@/lib/checkout";
 import { STUDENT_DISCOUNT, TRIAL_DAYS, pct } from "@/lib/pricing";
 import { createMetadata, faqJsonLd } from "@/lib/seo";
@@ -28,7 +28,7 @@ import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
  */
 export const metadata = createMetadata({
   title: "Pricing — Free Expense Tracker, Plus and Pro Plans",
-  description: `Start free with unlimited transactions. Plus and Pro add more AI, storage and people, and ${PLAN_NAMES[lowestPlanWith("voice")]} adds voice — priced per workspace, with a ${TRIAL_DAYS}-day trial.`,
+  description: `Start free with unlimited transactions and voice entry. Plus and Pro add more AI, storage and people — priced per workspace, with a ${TRIAL_DAYS}-day trial.`,
   path: "/pricing",
 });
 

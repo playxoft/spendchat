@@ -35,6 +35,18 @@ export async function onRequestError(
   const route = routeOf(context.routePath) ?? scrubTokens(path);
   const get = (name: string) => request.headers[name.toLowerCase()] ?? null;
   runWithLogContext(seedFromHeaders(get, fallbackPlatform), () => {
+    // The browser hung up mid-render (a refresh, a click away, a closed tab,
+    // a dev reload). Nothing broke on our side, so it's an info line, not an
+    // error that pages the owner on Telegram.
+    if (isClientDisconnect(error)) {
+      logger.info(`Browser left ${request.method} ${route} before the page finished`, {
+        event: "request.aborted",
+        path: route,
+        method: request.method,
+        routeType: context.routeType,
+      });
+      return;
+    }
     logger.error(
       `Unhandled error in ${request.method} ${route}: ${describeError(error)}`,
       {
@@ -49,6 +61,21 @@ export async function onRequestError(
       },
     );
   });
+}
+
+/**
+ * React's server renderer, when the response stream it's writing to errors
+ * or closes before the page is done: that's the client going away, never a
+ * fault in the page. The texts are React's own (`createCancelHandler`
+ * in `react-server-dom-*`), matched exactly so a real error never hides here.
+ */
+const CLIENT_DISCONNECT_MESSAGES = new Set([
+  "The destination stream errored while writing data.",
+  "The destination stream closed early.",
+]);
+
+function isClientDisconnect(error: unknown): boolean {
+  return error instanceof Error && CLIENT_DISCONNECT_MESSAGES.has(error.message);
 }
 
 /** `request.path` up to its `?` or `#` — Next hands the hook the URL's path *and* query. */

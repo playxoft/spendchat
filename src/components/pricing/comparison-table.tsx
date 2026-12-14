@@ -136,8 +136,8 @@ function sections(currency: Currency, selfHost: boolean): { title: string; rows:
         },
         {
           label: "Voice entry",
-          hint: `Hold M and talk, in several languages at once. Clips up to ${clipMinutes} minutes; one AI action per started minute.`,
-          cell: (p) => PLAN_LIMITS[p].voice,
+          hint: `Hold M and talk, in several languages at once. On every plan: clips up to ${clipMinutes} minutes, one AI action per started minute.`,
+          cell: () => true,
         },
       ],
     },

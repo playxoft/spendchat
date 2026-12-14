@@ -50,6 +50,8 @@ describe("GET /api/v1/usage", () => {
         topUpExpiresAt: null,
         resetsAt: expect.stringMatching(/^\d{4}-\d{2}-01T00:00:00\.000Z$/),
         noteMaxChars: free.aiNoteChars,
+        // A note with a dictated clip in it gets the top cap on every plan (6.17.0).
+        voiceNoteMaxChars: PLAN_LIMITS.pro.aiNoteChars,
       },
       storage: {
         usedBytes: 0,
@@ -63,7 +65,8 @@ describe("GET /api/v1/usage", () => {
       tags: { used: DEFAULT_TAGS.length, limit: free.tags },
       budgets: { used: 0, limit: free.budgets.max, unlimited: false },
       profilesPerSpace: free.profilesPerSpace,
-      voice: false,
+      // Voice entry is on every plan (6.17.0); the flag stays for older clients.
+      voice: true,
       profileLevelAccess: false,
       invoicing: {
         tier: "free",

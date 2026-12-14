@@ -9,9 +9,10 @@ const n = (value: number) => value.toLocaleString("en-US");
 
 /**
  * "120 / 1,000" in the AI note's bottom-left corner: how much of this plan's
- * note length (`aiNoteChars`) is used. Quiet until the last tenth, amber
- * there, red at the cap, where it also names the plan that takes a longer
- * note. The textarea's `maxLength` is what actually stops typing; this only
+ * note length (`aiNoteChars`) is used — or, once a dictated clip is in the note
+ * (`source: "voice"`), of `VOICE_NOTE_MAX_CHARS`, the same on every plan. Quiet
+ * until the last tenth, amber there, red at the cap, where it also names the
+ * plan that takes a longer note (never for a dictated one: no plan does). The textarea's `maxLength` is what actually stops typing; this only
  * shows where that is.
  *
  * Screen readers get it as the field's description ("120 of 1,000
@@ -21,16 +22,19 @@ export function NoteCharCount({
   id,
   length,
   plan,
+  source = "typed",
   className,
 }: {
   id: string;
   length: number;
   plan: PersonalPlan;
+  /** "voice" once a dictated clip is in the note. */
+  source?: "typed" | "voice";
   className?: string;
 }) {
-  const max = aiNoteMaxChars(plan);
+  const max = aiNoteMaxChars(plan, source);
   const full = length >= max;
-  const roomier = full ? aiNoteRoomierPlan(plan) : null;
+  const roomier = full && source === "typed" ? aiNoteRoomierPlan(plan) : null;
   return (
     <p
       id={id}

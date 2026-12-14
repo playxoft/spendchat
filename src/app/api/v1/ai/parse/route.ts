@@ -44,9 +44,12 @@ export async function POST(request: NextRequest) {
 
     const note = body.text.trim();
     if (!note) throw badRequest("Type a note for the AI to turn into transactions");
-    // The workspace's plan sets how long a note may be (`usage.ai.noteMaxChars`).
-    if (note.length > aiNoteMaxChars(workspace.plan)) {
-      throw badRequest(aiNoteTooLongMessage(workspace.plan));
+    // The workspace's plan sets how long a typed note may be
+    // (`usage.ai.noteMaxChars`); one with a dictated clip in it (`source: "voice"`)
+    // may run to `usage.ai.voiceNoteMaxChars` on every plan (6.17.0).
+    const source = body.source === "voice" ? "voice" : "typed";
+    if (note.length > aiNoteMaxChars(workspace.plan, source)) {
+      throw badRequest(aiNoteTooLongMessage(workspace.plan, source));
     }
     if (body.timezone !== undefined && !isValidTimeZone(body.timezone)) {
       throw badRequest("Invalid timezone — send an IANA name like Asia/Kolkata");

@@ -18,16 +18,17 @@ type Option = {
 
 const OPTIONS: Option[] = [
   {
-    value: "normal",
-    label: "Normal",
-    description:
-      "The full layout. Controls are labelled and the category list gets a row of its own.",
-  },
-  {
     value: "compact",
     label: "Compact",
     description:
-      "One line. Controls drop to icons and the date to “Aug 3”, freeing the rest of the row for the category list. Hover any control to see its name and shortcut.",
+      "The default. One line: controls drop to icons and the date to “Aug 3”, freeing the rest of the row for the category list. Hover any control to see its name and shortcut.",
+  },
+  {
+    // Stored as `normal` (the name it had before 0.55.0); shown as Expanded.
+    value: "normal",
+    label: "Expanded",
+    description:
+      "The full layout. Controls are labelled and the category list gets a row of its own.",
   },
 ];
 
@@ -56,11 +57,11 @@ export function ComposerDensityForm({
 }) {
   const initial = (OPTIONS.some((o) => o.value === density)
     ? density
-    : "normal") as ComposerDensity;
+    : "compact") as ComposerDensity;
   const [selected, setSelected] = useState<ComposerDensity>(initial);
   const [baseline, setBaseline] = useState<ComposerDensity>(initial);
   const [pending, startTransition] = useTransition();
-  // Phones render the composer at Compact whatever is stored, so Normal isn't a
+  // Phones render the composer at Compact whatever is stored, so Expanded isn't a
   // real choice here — it's disabled rather than silently ignored. Width-based,
   // so a landscape phone (>= 768px, where the full layout does fit) keeps both
   // options. Saving is blocked too: submitting a value the device can't show is
@@ -86,7 +87,7 @@ export function ComposerDensityForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {/* One per row, like the input layouts above: side by side, the Normal
+      {/* One per row, like the input layouts above: side by side, the Expanded
           preview's control strip was cut off. */}
       <div
         role="radiogroup"
@@ -95,7 +96,7 @@ export function ComposerDensityForm({
       >
         {OPTIONS.map((opt) => {
           const active = selected === opt.value;
-          // Only Normal is unavailable — Compact is what a phone already shows.
+          // Only Expanded is unavailable — Compact is what a phone already shows.
           const blocked = isMobile && opt.value === "normal";
           return (
             <button

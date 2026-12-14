@@ -15,7 +15,7 @@ import { POST as transcribeRoute } from "@/app/api/v1/ai/transcribe/route";
 import { parseTransactionsWithAI, transcribeVoiceNoteAction } from "@/actions/transactions";
 import { aiUsageLog } from "@/db/schema";
 import { chargeAiParse, chargeVoiceTranscribe, withAiCharge } from "@/lib/ai-quota";
-import { aiNoteTooLongMessage } from "@/lib/ai-limits";
+import { VOICE_NOTE_MAX_CHARS, aiNoteTooLongMessage } from "@/lib/ai-limits";
 import { getAiAllowance } from "@/lib/entitlements";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { resetRateLimitState } from "@/lib/rate-limit";
@@ -30,7 +30,7 @@ import { apiReq, jsonBody } from "./api/helpers";
  * The monthly AI allowance (personal phase 5): AI actions per workspace per
  * UTC calendar month, charged in `ai_usage_log.units` under a per-user lock and
  * an allowance lock. A typed note is one action; a voice clip is one per started
- * minute and covers the parse of its transcript; voice itself is Pro-only.
+ * minute and covers the parse of its transcript; voice is on every plan.
  *
  * Unlike `api/ai.test.ts` (which proves the gates stop a request *before* the
  * provider), these let the call through to a stubbed Gemini — the charge is
@@ -374,8 +374,32 @@ describe("AI note length per plan", () => {
     await setWorkspacePlan(await workspaceIdOf("a"), "plus");
     const { GET } = await import("@/app/api/v1/usage/route");
     const res = await GET(apiReq("/api/v1/usage"));
-    const body = (await res.json()) as { data: { ai: { noteMaxChars: number } } };
+    const body = (await res.json()) as {
+      data: { ai: { noteMaxChars: number; voiceNoteMaxChars: number }; voice: boolean };
+    };
     expect(body.data.ai.noteMaxChars).toBe(PLAN_LIMITS.plus.aiNoteChars);
+    expect(body.data.ai.voiceNoteMaxChars).toBe(VOICE_NOTE_MAX_CHARS);
+    expect(body.data.voice).toBe(true);
+  });
+
+  it("lets a dictated note run past Free's typed cap, up to the dictated cap — on the API and the action", async () => {
+    stubGemini();
+    signInAs("a");
+    await bootstrapUser("a");
+
+    // A two-minute transcript is longer than Free's 1,000-character note.
+    const long = noteOf(PLAN_LIMITS.free.aiNoteChars + 500);
+    expect((await parse({ text: long })).status).toBe(400);
+    expect((await parse({ text: long, source: "voice" })).status).toBe(200);
+    expect((await parse({ text: noteOf(VOICE_NOTE_MAX_CHARS), source: "voice" })).status).toBe(200);
+    const over = await parse({ text: noteOf(VOICE_NOTE_MAX_CHARS + 1), source: "voice" });
+    expect(over.status).toBe(400);
+    expect((await errorOf(over)).message).toBe(aiNoteTooLongMessage("free", "voice"));
+
+    expect(await parseTransactionsWithAI(long)).toMatchObject({ ok: false, code: "bad_request" });
+    expect(await parseTransactionsWithAI(long, { source: "voice" })).toMatchObject({ ok: true });
+    // No paid clip behind these, so every voice-labelled parse was charged like a typed one.
+    expect((await ledger("a")).map((r) => r.units)).toEqual([1, 1, 1]);
   });
 });
 
@@ -386,36 +410,33 @@ describe("voice", () => {
     vi.unstubAllEnvs();
   });
 
-  it("is refused on Free and Plus with plan_limit voice — before any charge", async () => {
-    const fetchSpy = stubGemini();
+  it("works on Free and Plus — through the API and the server action — from that plan's allowance", async () => {
+    stubGemini();
     signInAs("a");
     await bootstrapUser("a");
     const W = await workspaceIdOf("a");
 
     const free = await transcribe(30_000);
-    expect(free.status).toBe(403);
-    expect((await errorOf(free)).details).toMatchObject({ limit: "voice", plan: "free", upgradeTo: "pro" });
-
-    await setWorkspacePlan(W, "plus");
-    const plus = await transcribe(30_000);
-    expect(plus.status).toBe(403);
-    expect((await errorOf(plus)).details).toMatchObject({ limit: "voice", plan: "plus", upgradeTo: "pro" });
-
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(await ledger("a")).toHaveLength(0);
-  });
-
-  it("is refused by the server action on Free too", async () => {
-    const fetchSpy = stubGemini();
-    signInAs("a");
-    await bootstrapUser("a");
+    expect(free.status).toBe(200);
+    expect(((await free.json()) as { data: { text: string } }).data.text).toBe("200 fruits");
 
     const form = new FormData();
     form.append("audio", new Blob([AUDIO as unknown as BlobPart], { type: "audio/webm" }));
     form.append("durationMs", "5000");
-    const res = await transcribeVoiceNoteAction(form);
-    expect(res).toMatchObject({ ok: false, code: "plan_limit", details: { limit: "voice" } });
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(await transcribeVoiceNoteAction(form)).toMatchObject({
+      ok: true,
+      text: "200 fruits",
+      ai: { remaining: PLAN_LIMITS.free.aiActionsPerMonth - 2, limit: PLAN_LIMITS.free.aiActionsPerMonth },
+    });
+
+    await setWorkspacePlan(W, "plus");
+    expect((await transcribe(30_000)).status).toBe(200);
+
+    expect(await ledger("a")).toEqual([
+      expect.objectContaining({ kind: "voice_transcribe", units: 1, plan: "free" }),
+      expect.objectContaining({ kind: "voice_transcribe", units: 1, plan: "free" }),
+      expect.objectContaining({ kind: "voice_transcribe", units: 1, plan: "plus" }),
+    ]);
   });
 
   it("works on Pro — through the API and the server action — recording the measured audio", async () => {

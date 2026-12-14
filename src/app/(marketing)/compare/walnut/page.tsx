@@ -42,7 +42,7 @@ const rows: CompareRow[] = [
   },
   {
     label: "Price",
-    spendchat: "Free plan with no ads. Paid plans add more AI, storage and people; Pro adds voice entry.",
+    spendchat: "Free plan with no ads, voice entry included. Paid plans add more AI, storage and people.",
     competitor:
       "Free. The app also sells pay-later credit, personal loans and fixed deposits.",
   },

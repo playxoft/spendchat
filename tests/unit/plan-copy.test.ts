@@ -57,11 +57,11 @@ describe("PLAN_PITCH", () => {
     }
   });
 
-  it("only sells voice on a plan that has it", () => {
-    for (const plan of PERSONAL_PLANS) {
-      // A whole word: "Invoices and quotes" isn't selling voice entry.
-      const mentionsVoice = /\bvoice\b/i.test(PLAN_PITCH[plan].outcomes.join(" "));
-      if (mentionsVoice) expect(PLAN_LIMITS[plan].voice).toBe(true);
+  it("sells voice on Free — it's on every plan — and never as a paid-plan extra", () => {
+    // A whole word: "Invoices and quotes" isn't selling voice entry.
+    expect(PLAN_PITCH.free.outcomes.join(" ")).toMatch(/\bvoice\b/i);
+    for (const plan of ["plus", "pro"] as const) {
+      expect(PLAN_PITCH[plan].outcomes.join(" ")).not.toMatch(/\bvoice\b/i);
     }
   });
 
@@ -210,7 +210,6 @@ describe("helpers", () => {
   });
 
   it("names the plans that include a feature", () => {
-    expect(plansWith("voice")).toBe("Pro");
     expect(plansWith("profileLevelAccess")).toBe("Plus and Pro");
   });
 
@@ -280,7 +279,8 @@ describe("planChanges", () => {
       to: count(PLAN_LIMITS.plus.members),
     });
     expect(changes.find((c) => c.label === "Storage")?.to).toBe(formatPlanStorage(PLAN_LIMITS.plus.storageBytes));
-    expect(changes.some((c) => c.label === "Voice entry")).toBe(PLAN_LIMITS.plus.voice);
+    // Voice entry is on every plan, so an upgrade never lists it.
+    expect(changes.some((c) => c.label === "Voice entry")).toBe(false);
   });
 
   it("shows budgets going up — and Pro's as Unlimited, never its safety cap", () => {
@@ -302,8 +302,8 @@ describe("planChanges", () => {
     expect(planChanges("plus", "pro").some((c) => c.label === "Insights and trends")).toBe(false);
   });
 
-  it("adds voice on the way to Pro, and nothing when the plan doesn't change", () => {
-    expect(planChanges("plus", "pro").some((c) => c.label === "Voice entry")).toBe(true);
+  it("never lists voice (it's on every plan), and nothing when the plan doesn't change", () => {
+    expect(planChanges("plus", "pro").some((c) => c.label === "Voice entry")).toBe(false);
     expect(planChanges("pro", "pro")).toEqual([]);
     expect(planChanges("pro", "free")).toEqual([]);
   });
@@ -317,7 +317,7 @@ describe("upgradeAction", () => {
       label: "Upgrade to Plus",
       trialDays: TRIAL_DAYS,
     });
-    const fromPlus = upgradeAction({ limit: "voice", plan: "plus", upgradeTo: "pro" });
+    const fromPlus = upgradeAction({ limit: "aiActions", plan: "plus", max: 300, used: 300, upgradeTo: "pro" });
     expect(fromPlus.href).toBe("/app/upgrade/checkout?plan=pro&period=yearly");
     expect(fromPlus.trialDays).toBe(0);
   });
