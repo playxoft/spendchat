@@ -100,15 +100,20 @@ const PREVIEW_CATEGORIES = [
 const PREVIEW_TAG_COLOR = TAG_COLORS[12];
 
 export function ComposerPreview({
-  density,
+  density = "compact",
   inputMode,
+  fieldsOnly = false,
   symbol,
   locale,
   today,
   className,
 }: {
-  density: ComposerDensity;
+  /** Shapes the control strip only; the field row is the same at both. */
+  density?: ComposerDensity;
   inputMode: InputMode;
+  /** Just the field row, without the control strip above it — for a setting
+   *  that only changes the fields (the input layout). */
+  fieldsOnly?: boolean;
   /** The workspace's currency symbol — the real chip renders this, and a
    *  preview showing "₹" to a dollar workspace is exactly the kind of drift
    *  this component replaced. */
@@ -202,7 +207,7 @@ export function ComposerPreview({
       )}
     >
       <span className="flex flex-col gap-1.5">
-        {dense ? (
+        {fieldsOnly ? null : dense ? (
           // Compact: one row, controls gathered into a single grouped widget
           // with the category slider sharing it.
           <span className="flex items-center gap-1.5">

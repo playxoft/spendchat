@@ -46,10 +46,9 @@ export function ComposerDensityForm({
 }: {
   density: string;
   /** The layout the previews render — follows the *selected* option in the
-   *  card above, so changing one shows its effect on the other before either
-   *  is saved. They describe the same strip of UI. */
+   *  layout card below, so a layout shows here before it's saved. */
   inputMode: InputMode;
-  /** Reports the *selected* (not yet saved) density, so the layout card above
+  /** Reports the *selected* (not yet saved) density, for a caller that wants
    *  previews at it. */
   onSelectedChange?: (density: ComposerDensity) => void;
   /** Workspace facts the preview renders — currency symbol, locale, today. */
@@ -87,7 +86,7 @@ export function ComposerDensityForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {/* One per row, like the input layouts above: side by side, the Expanded
+      {/* One per row, like the input layouts below: side by side, the Expanded
           preview's control strip was cut off. */}
       <div
         role="radiogroup"
@@ -151,7 +150,7 @@ export function ComposerDensityForm({
                 {opt.description}
               </p>
               {/* The composer as it would actually look at this density,
-                  in the layout selected above — not a drawing of it. */}
+                  in the layout selected below — not a drawing of it. */}
               <ComposerPreview
                 {...preview}
                 density={opt.value}

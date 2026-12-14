@@ -13,17 +13,13 @@ import { ComposerDensityForm } from "./composer-density-form";
 import type { ComposerDensity, InputMode } from "@/lib/validation";
 
 /**
- * Settings → Input: the two settings that change the composer's shape, and the
- * one piece of state they share.
+ * Settings → Input: the two settings that change the composer's shape.
  *
- * They are separate saves — you can change the layout without touching the
- * density — but they describe the same strip of UI, so each one's preview has
- * to render at the *other's* current selection. Otherwise the density cards
- * show a layout you just moved away from, which is what made them look broken:
- * a picture of a composer nobody has.
- *
- * The shared value is the selection, not the saved setting, so the previews
- * follow a click before either card is saved.
+ * Density comes first, with whole-composer previews; the input layout under it
+ * previews only the field row, since that's all it changes. They are separate
+ * saves, but the density previews render at the layout *selected* below — not
+ * the saved one — so a click there shows up in the whole composer before either
+ * card is saved, rather than a picture of a composer nobody has.
  */
 export function InputSettings({
   inputMode,
@@ -37,28 +33,9 @@ export function InputSettings({
   preview: { symbol: string; locale: string; today: string };
 }) {
   const [selectedMode, setSelectedMode] = useState<InputMode>(inputMode);
-  const [selectedDensity, setSelectedDensity] = useState<ComposerDensity>(density);
 
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Transaction input</CardTitle>
-          <CardDescription>
-            Choose how the composer at the bottom of the tracker lays out its
-            fields when you add a transaction.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <InputModeForm
-            inputMode={inputMode}
-            density={selectedDensity}
-            onSelectedChange={setSelectedMode}
-            preview={preview}
-          />
-        </CardContent>
-      </Card>
-
       <Card>
         <CardHeader>
           {/* The "Unavailable on mobile" badge lives on the Expanded option
@@ -81,12 +58,20 @@ export function InputSettings({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <ComposerDensityForm
-            density={density}
-            inputMode={selectedMode}
-            onSelectedChange={setSelectedDensity}
-            preview={preview}
-          />
+          <ComposerDensityForm density={density} inputMode={selectedMode} preview={preview} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Transaction input</CardTitle>
+          <CardDescription>
+            Choose how the composer at the bottom of the tracker lays out its
+            fields when you add a transaction.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <InputModeForm inputMode={inputMode} onSelectedChange={setSelectedMode} preview={preview} />
         </CardContent>
       </Card>
     </div>
