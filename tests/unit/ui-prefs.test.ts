@@ -17,7 +17,7 @@ import { defaultSidebarNav } from "@/lib/sidebar-nav";
 
 /** Every namespace's default — what an empty or unreadable bag reads as. */
 const DEFAULTS = {
-  composer: { density: "normal" },
+  composer: { density: "compact" },
   onboarding: { inviteNudgeDismissed: false, tourPending: false, aboutDone: false, currencyPending: false },
   sidebar: { collapsedSpaces: [], nav: defaultSidebarNav() },
 };
@@ -26,10 +26,10 @@ describe("normalizeUiPrefs", () => {
   it("defaults an empty bag (what every existing row holds)", () => {
     expect(normalizeUiPrefs({})).toEqual(DEFAULTS);
   });
-  it("keeps a stored value", () => {
-    expect(normalizeUiPrefs({ composer: { density: "compact" } })).toEqual({
+  it("keeps a stored value, even one that isn't the default", () => {
+    expect(normalizeUiPrefs({ composer: { density: "normal" } })).toEqual({
       ...DEFAULTS,
-      composer: { density: "compact" },
+      composer: { density: "normal" },
     });
   });
   it("degrades a bad value to the default instead of throwing", () => {
@@ -121,8 +121,8 @@ describe("normalizeUiPrefs — sidebar namespace (folded spaces)", () => {
 
   it("degrades a non-list to empty without touching the other namespaces", () => {
     expect(
-      normalizeUiPrefs({ composer: { density: "compact" }, sidebar: { collapsedSpaces: "x" } }),
-    ).toEqual({ ...DEFAULTS, composer: { density: "compact" } });
+      normalizeUiPrefs({ composer: { density: "normal" }, sidebar: { collapsedSpaces: "x" } }),
+    ).toEqual({ ...DEFAULTS, composer: { density: "normal" } });
     expect(normalizeUiPrefs({ sidebar: "x" }).sidebar).toEqual({ collapsedSpaces: [], nav: defaultSidebarNav() });
   });
 

@@ -4,7 +4,6 @@ import { apiOk, handle } from "@/lib/api-response";
 import { badRequest, forbidden } from "@/lib/errors";
 import { canWriteInWorkspace } from "@/lib/workspaces";
 import { chargeVoiceTranscribe, withAiCharge } from "@/lib/ai-quota";
-import { assertVoiceAllowed } from "@/lib/entitlements";
 import { MAX_AUDIO_BYTES } from "@/lib/ai-limits";
 import { assertUploadBodySize } from "@/lib/upload-form";
 import {
@@ -29,7 +28,7 @@ export const dynamic = "force-dynamic";
  * languages the model is told to expect come from the caller's
  * `voiceLanguages` setting.
  *
- * Voice is a plan feature (Pro) and costs one AI action per started minute of
+ * Voice entry is on every plan. A clip costs one AI action per started minute of
  * the clip — `durationMs`,
  * clamped to two minutes; a request without it is charged for the full two.
  * That charge also covers parsing the transcript: send it to `/ai/parse` with
@@ -37,8 +36,8 @@ export const dynamic = "force-dynamic";
  *
  * Gated like `/ai/parse` and in the same order: the per-person `ai` rate limit
  * (429 + `Retry-After`, in `getApiContext`), cheap local checks (format, size,
- * declared length), then the editor role, then the voice plan gate (403
- * `plan_limit`), then the AI charge (monthly allowance → 403 `plan_limit`).
+ * declared length), then the editor role, then the AI charge (monthly
+ * allowance → 403 `plan_limit`).
  */
 export async function POST(request: NextRequest) {
   return handle(async () => {
@@ -78,7 +77,6 @@ export async function POST(request: NextRequest) {
     if (!(await canWriteInWorkspace(user.id, workspace.id))) {
       throw forbidden("You don't have permission to add transactions in this workspace");
     }
-    await assertVoiceAllowed(workspace.id);
     const charge = await chargeVoiceTranscribe(user.id, workspace.id, { durationMs });
 
     const text = await withAiCharge(charge, async (onUsage) => {

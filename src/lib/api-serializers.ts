@@ -8,7 +8,8 @@ import type { TransactionRow, TrashedTransactionRow } from "@/lib/queries";
 import { purgeAt } from "@/lib/trash";
 import type { WorkspaceSummary } from "@/lib/workspaces";
 import type { WorkspaceUsage } from "@/lib/entitlements";
-import { PLAN_LIMITS, type PersonalPlan } from "@/lib/plans";
+import { type PersonalPlan } from "@/lib/plans";
+import { aiNoteMaxChars } from "@/lib/ai-limits";
 import type { BudgetView } from "@/services/budgets";
 import type { OrganizationOverview } from "@/services/organizations";
 import type { SpaceAccess, SpaceSummary } from "@/services/spaces";
@@ -376,6 +377,11 @@ export type ApiUsage = {
     resetsAt: string;
     /** Longest note `POST /ai/parse` takes on this plan, in characters. Since 6.15.0. */
     noteMaxChars: number;
+    /**
+     * Longest note with a dictated clip in it (`source: "voice"`), in characters —
+     * the same on every plan, so a full transcript always fits. Since 6.17.0.
+     */
+    voiceNoteMaxChars: number;
   };
   storage: {
     usedBytes: number;
@@ -391,6 +397,7 @@ export type ApiUsage = {
   /** `unlimited`: show "Unlimited" instead of `limit` (Pro). Since 6.8.0. */
   budgets: ApiMeter & { unlimited: boolean };
   profilesPerSpace: number;
+  /** Voice entry. Always true since 6.17.0 (it's on every plan); kept for older clients. */
   voice: boolean;
   profileLevelAccess: boolean;
   /** Invoicing's allowances (the same on every personal plan). Since 6.13.0. */
@@ -417,7 +424,8 @@ export function serializeUsage(u: WorkspaceUsage): ApiUsage {
       topUpRemaining: u.ai.topUpRemaining,
       topUpExpiresAt: u.ai.topUpExpiresAt,
       resetsAt: u.ai.resetsAt,
-      noteMaxChars: PLAN_LIMITS[u.plan].aiNoteChars,
+      noteMaxChars: aiNoteMaxChars(u.plan),
+      voiceNoteMaxChars: aiNoteMaxChars(u.plan, "voice"),
     },
     storage: {
       usedBytes: u.storage.usedBytes,

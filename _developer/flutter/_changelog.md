@@ -19,6 +19,33 @@ The **Flutter impact** line tells the app team what, if anything, to change.
 
 ---
 
+## 6.17.0 — 2026-12-14
+
+**Voice entry is on every plan.**
+
+- `POST /ai/transcribe` works on Free and Plus as well as Pro. It no longer
+  answers `403 plan_limit` with `limit: "voice"`; that limit is never sent now.
+  A clip still costs one AI action per started minute (clamped to two minutes),
+  drawn from the workspace's monthly allowance, so `403 plan_limit`
+  `aiActions` is still the gate when the allowance is spent.
+- `GET /usage` → `voice` is always `true`. It stays in the payload for older
+  builds.
+- New `GET /usage` → `ai.voiceNoteMaxChars` (3000 on every plan): the longest
+  note `POST /ai/parse` takes with `source: "voice"`. A two-minute transcript
+  can be up to 2400 characters, more than Free's (1000) or Plus's (2000)
+  typed-note cap, so a dictated note gets the higher cap on every plan.
+  Typed notes keep `ai.noteMaxChars`.
+
+**Flutter impact:**
+- Show the mic on every plan, and drop any "Pro only" upsell for voice.
+- Once a transcript is in the note, cap the field and the counter at
+  `usage.ai.voiceNoteMaxChars`.
+- Keep sending `source: "voice"` for a note with a transcript in it.
+- Nothing breaks if the app isn't updated. An old build gating on
+  `usage.voice` simply shows the mic.
+
+---
+
 ## 6.16.0 — 2026-11-25
 
 **Suspended accounts get `403 account_suspended`.**

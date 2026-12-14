@@ -6,7 +6,7 @@ machine-readable spec is **[openapi.yaml](./openapi.yaml)** (OpenAPI 3.1) — yo
 can generate Dart models from it. **Where they differ, this doc reflects the
 actual server code.**
 
-**API spec version: 6.16.0.** Every API change bumps this version and is logged
+**API spec version: 6.17.0.** Every API change bumps this version and is logged
 in **[_changelog.md](./_changelog.md)** — check it to see what the Flutter app
 needs to update.
 
@@ -115,7 +115,7 @@ action would go past one, the server answers **403** with
 | `budgets` | 5 / 20 / "Unlimited" (Pro's safety cap is 200 → `upgradeTo: null`, show "Contact us") — since 6.8.0 | `POST /budgets` |
 | `storage` | 1 / 5 / 20 GB | **413 `storage_quota_exceeded`** (not 403) on `POST /files` and `POST /transactions/{id}/attachments` — same `details` |
 | `aiActions` | 30 / 300 / 1,000 per UTC calendar month (Free was 50 before 6.15.0) | `POST /ai/parse`, `POST /ai/transcribe` |
-| `voice` | Pro only | `POST /ai/transcribe` |
+| `voice` | never sent since 6.17.0 — voice entry is on every plan (Pro only from 6.5.0 to 6.16.0) | — |
 | `profileLevelAccess` | Plus / Pro | `PUT /profiles/{id}/overrides` |
 | `freeWorkspaces` | one free workspace per person | `POST /workspaces`; writes into a view-only workspace — any endpoint that adds or edits data (below) |
 | `invoices` | 20 invoices + quotes a month per workspace, on **every** plan (`upgradeTo: null` — show the message) — since 6.13.0 | `POST /invoices`, `POST /invoices/{id}/convert` |
@@ -552,7 +552,8 @@ inside their space; `read` / `write` open it even in a space they're not in.
           "topUpRemaining": 450,                           // 6.11.0: real top-up balance, spent after `remaining`
           "topUpExpiresAt": "2027-09-30T10:00:00.000Z",    // 6.11.0: soonest top-up expiry, or null
           "resetsAt": "2026-11-01T00:00:00.000Z",     // first instant of next month, UTC
-          "noteMaxChars": 1000 },                      // 6.15.0: longest /ai/parse note on this plan
+          "noteMaxChars": 1000,                        // 6.15.0: longest /ai/parse note on this plan
+          "voiceNoteMaxChars": 3000 },                 // 6.17.0: longest note with a dictated clip (source "voice"), every plan
   "storage": { "usedBytes": 52428800, "limitBytes": 1073741824,
                "trashBytes": 1048576,  // 6.7.0: the part of usedBytes in the trash
                "breakdown": {          // 6.13.0: where usedBytes goes (adds up to it)
@@ -564,7 +565,7 @@ inside their space; `read` / `write` open it even in a space they're not in.
   "tags":       { "used": 2, "limit": 5 },   // the 2 seeded defaults count
   "budgets":    { "used": 1, "limit": 5, "unlimited": false }, // 6.8.0; Pro: unlimited → show "Unlimited"
   "profilesPerSpace": 3,       // compare with each Space.profileCount
-  "voice": false,              // POST /ai/transcribe available
+  "voice": true,               // POST /ai/transcribe available — always true since 6.17.0 (every plan)
   "profileLevelAccess": false, // per-profile overrides can be changed
   "invoicing": {               // 6.13.0 — the same on every plan
     "tier": "free",
@@ -1074,15 +1075,16 @@ before 6.15.0; always read the number from `GET /usage` →
 `ai`); once it's spent the call is **403 `plan_limit`**, `limit: "aiActions"`,
 until `ai.resetsAt`. A typed parse costs one action; a transcription costs one
 per started minute of the clip and also pays for parsing its transcript (send
-that parse with `source: "voice"`). Voice entry is **Pro** only — elsewhere
-transcribe is **403 `plan_limit`**, `limit: "voice"`. `503 ai_unavailable` = that feature's model
+that parse with `source: "voice"`). Voice entry is on **every plan** since
+6.17.0 (it was Pro only, with **403 `plan_limit`** `limit: "voice"` elsewhere,
+from 6.5.0 to 6.16.0). `503 ai_unavailable` = that feature's model
 isn't configured (treat as feature-off, like the web); `502 ai_failed` =
 provider hiccup, offer retry — a call that fails on our side gives its actions
 back. Neither writes any user data.
 | Method & path | Body | Success | Notes / errors |
 |---|---|---|---|
-| `POST /ai/parse` | `{ text, timezone?, source? }` — text ≤ the plan's `usage.ai.noteMaxChars` (Free 1000 · Plus 2000 · Pro 3000, since 6.15.0; 3000 on every plan before); timezone = IANA device zone (omitted → UTC); `source` = `typed` (default) \| `voice` (6.5.0; anything else → 422) | 200 `data: { drafts: AiDraft[], today }` | Free text → ≤ 50 reviewable drafts. **Nothing is saved** — user reviews/edits, then commit kept drafts via `POST /transactions/bulk`. Note hints: `/Category` picks a category (slash + a letter; a slash between digits is a date), `#Tag` tags it (hash + a letter, repeatable, max 10), `(parens)` → description, relative dates resolve against `timezone`. Since 6.4.0 the model **also infers** tags, so a draft may carry one the note never named — always a real workspace tag, and the user drops it in review. **Cost:** one AI action; a `source: "voice"` parse is free when the caller has an unclaimed paid transcription in this workspace from the last 15 minutes (each paid clip covers one), else charged like a typed note. 400 empty/too-long text, bad timezone, or nothing parseable ("I couldn't find any transactions in that…"); 403 `plan_limit` `aiActions` |
-| `POST /ai/transcribe` | **multipart** — recording under `audio` (+ optional `mimeType` text field fallback) + `durationMs` (6.5.0, integer ms) | 200 `data: { text }` | Voice note → transcript (≤ 2400 chars) for the composer; user fixes it, then it goes through `/ai/parse` (with `source: "voice"`) like a typed note. Audio is discarded, never stored. Accepted: webm/ogg/mp4(m4a)/mpeg/wav; ≤ 4 MB and up to **2 minutes** (cap recording at 120 s; 60 s before 6.5.0). **Cost:** one AI action per started minute of `durationMs` (clamped to 120000; 61 s → 2); omitted → charged as a full two minutes, so always send it; malformed/negative → 400. **403 `plan_limit`** `voice` off Pro, `aiActions` when the allowance is spent. Languages guided by `settings.voiceLanguages`; amounts come back as digits. **413** when the request's `Content-Length` alone exceeds 4 MB (refused before the body is read); 400 bad/empty/oversized audio or no speech — a 400 on format/size/emptiness costs **no AI action** (those checks precede the role + allowance gates), though like any request it counts once against the `ai` rate limit. 413 and 400 mean the same thing here (recording too long) and differ only in whether the client declared its size |
+| `POST /ai/parse` | `{ text, timezone?, source? }` — text ≤ the plan's `usage.ai.noteMaxChars` (Free 1000 · Plus 2000 · Pro 3000, since 6.15.0; 3000 on every plan before) — a `source: "voice"` note ≤ `usage.ai.voiceNoteMaxChars` (3000 on every plan, since 6.17.0); timezone = IANA device zone (omitted → UTC); `source` = `typed` (default) \| `voice` (6.5.0; anything else → 422) | 200 `data: { drafts: AiDraft[], today }` | Free text → ≤ 50 reviewable drafts. **Nothing is saved** — user reviews/edits, then commit kept drafts via `POST /transactions/bulk`. Note hints: `/Category` picks a category (slash + a letter; a slash between digits is a date), `#Tag` tags it (hash + a letter, repeatable, max 10), `(parens)` → description, relative dates resolve against `timezone`. Since 6.4.0 the model **also infers** tags, so a draft may carry one the note never named — always a real workspace tag, and the user drops it in review. **Cost:** one AI action; a `source: "voice"` parse is free when the caller has an unclaimed paid transcription in this workspace from the last 15 minutes (each paid clip covers one), else charged like a typed note. 400 empty/too-long text, bad timezone, or nothing parseable ("I couldn't find any transactions in that…"); 403 `plan_limit` `aiActions` |
+| `POST /ai/transcribe` | **multipart** — recording under `audio` (+ optional `mimeType` text field fallback) + `durationMs` (6.5.0, integer ms) | 200 `data: { text }` | Voice note → transcript (≤ 2400 chars) for the composer; user fixes it, then it goes through `/ai/parse` (with `source: "voice"`) like a typed note. Audio is discarded, never stored. Accepted: webm/ogg/mp4(m4a)/mpeg/wav; ≤ 4 MB and up to **2 minutes** (cap recording at 120 s; 60 s before 6.5.0). **Cost:** one AI action per started minute of `durationMs` (clamped to 120000; 61 s → 2); omitted → charged as a full two minutes, so always send it; malformed/negative → 400. **403 `plan_limit`** `aiActions` when the allowance is spent (on every plan since 6.17.0; `voice` off Pro before). Languages guided by `settings.voiceLanguages`; amounts come back as digits. **413** when the request's `Content-Length` alone exceeds 4 MB (refused before the body is read); 400 bad/empty/oversized audio or no speech — a 400 on format/size/emptiness costs **no AI action** (those checks precede the role + allowance gates), though like any request it counts once against the `ai` rate limit. 413 and 400 mean the same thing here (recording too long) and differ only in whether the client declared its size |
 
 ### Categories (scoped to the current workspace via `X-Workspace-Id`)
 Shared by every member of the workspace. Reads need workspace access; writes
@@ -1273,7 +1275,8 @@ one key.
 `WorkspaceCurrencyPatch` — `{ currency (one of 59 codes), locale (2–20 chars) }`;
 both required. Admin only (`PATCH /workspaces/{id}`).
 `AiParseInput` — `{ text (1 to the plan's `usage.ai.noteMaxChars` chars after trim —
-Free 1000, Plus 2000, Pro 3000 since 6.15.0; 3000 on every plan from 6.5.0, 2000 before),
+Free 1000, Plus 2000, Pro 3000 since 6.15.0; 3000 on every plan from 6.5.0, 2000 before;
+with `source: "voice"`, up to `usage.ai.voiceNoteMaxChars` — 3000 on every plan — since 6.17.0),
 timezone? (IANA name, e.g. "Asia/Kolkata"), source? (typed|voice, 6.5.0) }`.
 `AttachmentMetaPatch` — `{ label? (≤ 80, nullable), kind?
 (receipt|bill|invoice|other, nullable) }`; at least one key.

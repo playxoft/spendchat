@@ -56,7 +56,7 @@ const trustPoints = [
   {
     icon: Wallet,
     label: "Free to use",
-    body: "A free plan with no ads. Pay only for more AI, voice and room.",
+    body: "A free plan with no ads, voice entry included. Pay only for more AI and room.",
     href: "/pricing",
   },
   {

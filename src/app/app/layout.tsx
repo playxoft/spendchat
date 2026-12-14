@@ -117,7 +117,6 @@ export default async function AppLayout({
     <PlanProvider
       plan={addLimits.plan}
       readOnly={addLimits.readOnly}
-      voiceAllowed={addLimits.voice}
       profileLevelAccess={addLimits.profileLevelAccess}
       addLimits={addLimits}
       currency={workspacePriceCurrency(workspace.currency, country)}

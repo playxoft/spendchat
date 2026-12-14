@@ -359,7 +359,7 @@ export async function chargeAiParse(
  * A client that under-declares is bounded by `MAX_AUDIO_BYTES`, and the row's
  * provider-measured `audio_ms` (Gemini) makes it visible after the fact.
  *
- * Voice is a plan feature: the caller checks `assertVoiceAllowed` first.
+ * Voice entry is on every plan; the monthly allowance is the only gate.
  */
 export async function chargeVoiceTranscribe(
   userId: string,

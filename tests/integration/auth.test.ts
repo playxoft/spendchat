@@ -156,4 +156,21 @@ describe("getAppContext", () => {
     expect(ctx.user.id).toBe(uid("u1"));
     expect(ctx.workspace.currency).toBe("USD");
   });
+
+  it("still finds a workspace when the settings row exists before the workspace does", async () => {
+    // Bootstrap writes the settings row first and the workspace after it, so a
+    // parallel first request can see settings and no workspace yet (prod, 2026-12-12:
+    // "Cannot read properties of undefined (reading 'id')" on GET /app).
+    signInAs("racer");
+    await getTestDb().insert(userSettings).values({ userId: uid("racer") });
+
+    const ctx = await getAppContext();
+    expect(ctx.workspace.id).toBeTruthy();
+
+    const owned = await getTestDb()
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(eq(workspaces.ownerId, uid("racer")));
+    expect(owned).toEqual([{ id: ctx.workspace.id }]);
+  });
 });

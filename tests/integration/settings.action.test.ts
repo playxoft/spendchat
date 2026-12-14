@@ -220,14 +220,14 @@ describe("onboarding cards", () => {
   it("dismissInviteNudge flips ui_prefs.onboarding and leaves the composer alone", async () => {
     signInAs("d");
     await bootstrapUser("d");
-    expect((await updateComposerDensity("compact")).ok).toBe(true);
+    expect((await updateComposerDensity("normal")).ok).toBe(true);
     expect((await dismissInviteNudge()).ok).toBe(true);
     const [row] = await getTestDb()
       .select({ uiPrefs: userSettings.uiPrefs })
       .from(userSettings)
       .where(eq(userSettings.userId, uid("d")));
     expect(row.uiPrefs).toEqual({
-      composer: { density: "compact" },
+      composer: { density: "normal" },
       // A new account is owed the currency step, the tour and About you;
       // dismissing the nudge leaves those alone.
       onboarding: { inviteNudgeDismissed: true, tourPending: true, aboutDone: false, currencyPending: true },

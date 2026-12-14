@@ -1,4 +1,4 @@
-import { PLAN_LIMITS, PLAN_NAMES, lowestPlanWith } from "@/lib/plans";
+import { PLAN_LIMITS } from "@/lib/plans";
 import { formatPlanStorage } from "@/lib/plan-limit";
 import { TRIAL_DAYS } from "@/lib/pricing";
 
@@ -21,7 +21,7 @@ const storage = (plan: keyof typeof PLAN_LIMITS) => formatPlanStorage(L[plan].st
 export const faqs: Faq[] = [
   {
     q: "Is SpendChat free to use?",
-    a: `Yes. The Free plan has no time limit and no ads: unlimited income and expense transactions, filters, CSV and PDF export, and ${n(L.free.aiActionsPerMonth)} AI actions a month. Paid plans — Plus and Pro, starting with a ${TRIAL_DAYS}-day free trial — add more AI, storage and room for more people, and ${PLAN_NAMES[lowestPlanWith("voice")]} adds voice entry. A plan covers a whole workspace.`,
+    a: `Yes. The Free plan has no time limit and no ads: unlimited income and expense transactions, filters, CSV and PDF export, and ${n(L.free.aiActionsPerMonth)} AI actions a month. Paid plans — Plus and Pro, starting with a ${TRIAL_DAYS}-day free trial — add more AI, storage and room for more people. Voice entry is on every plan. A plan covers a whole workspace.`,
   },
   {
     q: "How do I add a transaction?",
@@ -61,7 +61,7 @@ export const faqs: Faq[] = [
   },
   {
     q: "Can I add expenses by speaking?",
-    a: `Yes, on the ${PLAN_NAMES[lowestPlanWith("voice")]} plan. Hold M and say what you spent; the recording is transcribed and turned into drafts for you to check. You pick which languages to expect in Settings, and because several can be named at once, sentences that mix two languages are transcribed as spoken.`,
+    a: `Yes, on every plan, Free included. Hold M and say what you spent; the recording is transcribed and turned into drafts for you to check. You pick which languages to expect in Settings, and because several can be named at once, sentences that mix two languages are transcribed as spoken.`,
   },
   {
     q: "Can I keep business and personal expenses separate?",

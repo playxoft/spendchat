@@ -16,9 +16,28 @@ import { PERSONAL_PLANS, PLAN_LIMITS, PLAN_NAMES, VOICE, type PersonalPlan } fro
  */
 export const MAX_INPUT_CHARS = Math.max(...PERSONAL_PLANS.map((p) => PLAN_LIMITS[p].aiNoteChars));
 
-/** Longest AI note `plan` accepts, in characters — what the composer counts against. */
-export function aiNoteMaxChars(plan: PersonalPlan): number {
-  return PLAN_LIMITS[plan].aiNoteChars;
+/**
+ * Longest note with a dictated clip in it, on every plan: the top plan's cap.
+ * Voice entry is on every plan, and a two-minute transcript
+ * (`MAX_TRANSCRIPT_CHARS`) is longer than Free's or Plus's typed-note cap — so
+ * a dictated note isn't held to `aiNoteChars`, or a long clip on a lower plan
+ * would arrive as a note it can't parse.
+ *
+ * The client only *claims* `source: "voice"`. A typed note labelled "voice"
+ * gets this length too, but nothing else: it's charged like any typed note
+ * unless a paid clip covers it (`chargeAiParse`), and the parser's own backstop
+ * (`MAX_INPUT_CHARS`) is the same number.
+ */
+export const VOICE_NOTE_MAX_CHARS = MAX_INPUT_CHARS;
+
+/**
+ * Longest AI note `plan` accepts, in characters — what the composer counts
+ * against. A note with a dictated clip in it (`source: "voice"`) may run to
+ * `VOICE_NOTE_MAX_CHARS` on any plan.
+ */
+export function aiNoteMaxChars(plan: PersonalPlan, source: "typed" | "voice" = "typed"): number {
+  const cap = PLAN_LIMITS[plan].aiNoteChars;
+  return source === "voice" ? Math.max(cap, VOICE_NOTE_MAX_CHARS) : cap;
 }
 
 /** The cheapest plan above `plan` whose `key` cap is higher, or null at the top. */
@@ -42,8 +61,11 @@ function tooLongMessage(plan: PersonalPlan, key: "aiNoteChars" | "aiQuestionChar
   return `Keep it under ${cap.toLocaleString("en-US")} characters${more}.`;
 }
 
-/** The 400 for an AI note over `plan`'s cap. */
-export function aiNoteTooLongMessage(plan: PersonalPlan): string {
+/** The 400 for an AI note over `plan`'s cap (a dictated one: over `VOICE_NOTE_MAX_CHARS`). */
+export function aiNoteTooLongMessage(plan: PersonalPlan, source: "typed" | "voice" = "typed"): string {
+  if (source === "voice" && aiNoteMaxChars(plan, "voice") > PLAN_LIMITS[plan].aiNoteChars) {
+    return `That's a lot of text. Keep it under ${VOICE_NOTE_MAX_CHARS.toLocaleString("en-US")} characters.`;
+  }
   return `That's a lot of text. ${tooLongMessage(plan, "aiNoteChars")}`;
 }
 
@@ -80,9 +102,9 @@ export const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 /**
  * Longest transcript we keep from one recording. Two minutes of speech is
  * ~300 words (~1,800 chars); this caps a runaway/looping model response with
- * some headroom for fast talkers, and stays under the `aiNoteChars` of every
- * plan with voice entry (a test holds it there) so the text still fits the
- * composer with room to edit.
+ * some headroom for fast talkers, and stays under `VOICE_NOTE_MAX_CHARS` (a
+ * test holds it there) so the text still fits the composer with room to edit,
+ * on every plan.
  */
 export const MAX_TRANSCRIPT_CHARS = 2400;
 

@@ -45,8 +45,9 @@ export type PlanLimits = {
   /**
    * Longest note the tracker's AI mode turns into drafts, in characters. The
    * composer counts against it ("120 / 1,000") and the parse action and
-   * `/api/v1/ai/parse` refuse a longer one. A plan with voice entry needs room
-   * for a full two-minute transcript (`MAX_TRANSCRIPT_CHARS`) plus a fix.
+   * `/api/v1/ai/parse` refuse a longer one. A note with a dictated clip in it
+   * isn't held to this: it may run to `VOICE_NOTE_MAX_CHARS` on every plan, so a
+   * full two-minute transcript (`MAX_TRANSCRIPT_CHARS`) always fits with room to fix.
    */
   aiNoteChars: number;
   /** Longest question one SpendChat AI message may ask, in characters. */
@@ -62,8 +63,6 @@ export type PlanLimits = {
   /** The seeded defaults (`DEFAULT_CATEGORIES`) count towards this. */
   categories: number;
   tags: number;
-  /** Hold-M voice entry. */
-  voice: boolean;
   /** Files and folders go to the 30-day trash (transactions always do). */
   fileTrash: boolean;
   /** Per-profile No access / Read / Read + write inside a space. */
@@ -92,7 +91,6 @@ export const PLAN_LIMITS: Record<PersonalPlan, PlanLimits> = {
     budgets: { max: 5, displayUnlimited: false },
     categories: 20,
     tags: 5,
-    voice: false,
     fileTrash: false,
     profileLevelAccess: false,
     topUps: false,
@@ -109,7 +107,6 @@ export const PLAN_LIMITS: Record<PersonalPlan, PlanLimits> = {
     budgets: { max: 20, displayUnlimited: false },
     categories: 30,
     tags: 10,
-    voice: false,
     fileTrash: true,
     profileLevelAccess: true,
     topUps: true,
@@ -126,7 +123,6 @@ export const PLAN_LIMITS: Record<PersonalPlan, PlanLimits> = {
     budgets: { max: 200, displayUnlimited: true },
     categories: 50,
     tags: 20,
-    voice: true,
     fileTrash: true,
     profileLevelAccess: true,
     topUps: true,
@@ -136,7 +132,7 @@ export const PLAN_LIMITS: Record<PersonalPlan, PlanLimits> = {
 
 /** The cheapest plan that unlocks a boolean feature — what an upgrade hint names. */
 export function lowestPlanWith(
-  feature: "voice" | "fileTrash" | "profileLevelAccess" | "topUps" | "advancedAnalytics",
+  feature: "fileTrash" | "profileLevelAccess" | "topUps" | "advancedAnalytics",
 ): PersonalPlan {
   return PERSONAL_PLANS.find((p) => PLAN_LIMITS[p][feature]) ?? "pro";
 }
@@ -145,8 +141,9 @@ export function lowestPlanWith(
 export const TOPUP = { actions: 500, validityMonths: 12 } as const;
 
 /**
- * Voice entry: one clip is capped at two minutes and costs one AI action per
- * *started* minute (transcribe + parse together), so a 61-second clip is two.
+ * Voice entry (hold M) is on every plan. One clip is capped at two minutes and
+ * costs one AI action per *started* minute (transcribe + parse together), so a
+ * 61-second clip is two — the monthly allowance is what differs by plan.
  */
 export const VOICE = { maxClipMs: 120_000, msPerAction: 60_000 } as const;
 

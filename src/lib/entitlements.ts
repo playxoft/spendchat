@@ -50,7 +50,7 @@ import { notTrashed } from "@/lib/trash-scope";
 /**
  * What a workspace's plan allows, and the checks that enforce it — the server
  * half of `lib/plans.ts`. Every limit lives on the **workspace** (members,
- * spaces, profiles per space, categories, tags, storage, AI actions, voice,
+ * spaces, profiles per space, categories, tags, storage, AI actions,
  * per-profile access) and is shared by everyone in it.
  *
  * Two rules from the abuse catalogue shape all of it:
@@ -191,7 +191,7 @@ export function upgradeForLimit(plan: PersonalPlan, limit: NumericLimit): Person
 /** The cheapest plan at or above `plan` that has a boolean feature. */
 export function upgradeForFeature(
   plan: PersonalPlan,
-  feature: "voice" | "profileLevelAccess" | "fileTrash" | "topUps" | "advancedAnalytics",
+  feature: "profileLevelAccess" | "fileTrash" | "topUps" | "advancedAnalytics",
 ): PersonalPlan | null {
   return PERSONAL_PLANS.find((p) => planAtLeast(p, plan) && PLAN_LIMITS[p][feature]) ?? null;
 }
@@ -551,21 +551,6 @@ export async function assertProfileLevelAccess(workspaceId: string): Promise<voi
   throw planLimit(
     `Per-profile access is part of ${upgradeTo ? PLAN_NAMES[upgradeTo] : "a paid plan"}. On ${PLAN_NAMES[ent.plan]}, give people Read or Read + write on a whole space.`,
     { limit: "profileLevelAccess", plan: ent.plan, upgradeTo },
-  );
-}
-
-/** Voice is on Pro. */
-export function voiceAllowed(ent: WorkspaceEntitlements): boolean {
-  return ent.limits.voice;
-}
-
-export async function assertVoiceAllowed(workspaceId: string): Promise<void> {
-  const ent = await getWorkspaceEntitlements(workspaceId);
-  if (voiceAllowed(ent)) return;
-  const upgradeTo = upgradeForFeature(ent.plan, "voice");
-  throw planLimit(
-    `Voice entry is part of ${upgradeTo ? PLAN_NAMES[upgradeTo] : "a paid plan"}. You can still type or paste a note for the AI.`,
-    { limit: "voice", plan: ent.plan, upgradeTo },
   );
 }
 
@@ -929,7 +914,6 @@ export type AddLimits = {
   /** How many free workspaces this person owns (only one may stay free). */
   freeOwned: number;
   profileLevelAccess: boolean;
-  voice: boolean;
   /** Invoices + quotes made this month, against the invoice tier's monthly allowance. */
   invoices: AddMeter;
   /** Saved invoice clients (live profiles). */
@@ -1000,7 +984,6 @@ export async function getAddLimits(workspaceId: string, userId: string): Promise
     freeSlotHere: ent.plan === "free" && ent.ownerId === userId && freeOwned === 1,
     freeOwned,
     profileLevelAccess: ent.limits.profileLevelAccess,
-    voice: voiceAllowed(ent),
     invoices: meter(Number(row?.invoices ?? 0), invoiceLimits.perMonth),
     invoiceClients: meter(Number(row?.invoice_clients ?? 0), invoiceLimits.clients ?? Number.MAX_SAFE_INTEGER),
     invoiceSellers: meter(Number(row?.invoice_sellers ?? 0), invoiceLimits.sellerDetails),
@@ -1097,7 +1080,9 @@ export async function getUsage(workspaceId: string): Promise<WorkspaceUsage> {
       unlimited: ent.limits.budgets.displayUnlimited,
     },
     profilesPerSpace: ent.limits.profilesPerSpace,
-    voice: voiceAllowed(ent),
+    // Voice entry is on every plan. Kept for API clients that read it (spec
+    // ≤ 6.16 gated `/ai/transcribe` on it); always true.
+    voice: true as const,
     profileLevelAccess: ent.limits.profileLevelAccess,
     invoicing: {
       tier: invoiceTierOf(ent),

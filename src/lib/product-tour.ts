@@ -64,8 +64,6 @@ export type TourStep = {
   align?: "center" | "start";
   /** A shortcut worth knowing at this step, shown only where there's a keyboard. */
   hint?: { text: string; combo: string };
-  /** Shown only when the feature is on for this person (voice entry is a plan feature). */
-  requires?: "voice";
   /**
    * The composer is switched to this mode for the step — for real, through its
    * own store, so the switch shows it checked — and stays in it until a later
@@ -132,7 +130,6 @@ export const TOUR_STEPS: readonly TourStep[] = [
     targets: ["voice"],
     sides: ["top", "bottom", "left"],
     hint: { text: "Hold", combo: comboFor("tracker.voice") },
-    requires: "voice",
     // The mic is AI mode's; named here too so Back from a later step shows it.
     mode: "ai",
   },
@@ -223,27 +220,22 @@ export function navTourTarget(sectionId: string): TourTarget | undefined {
 }
 
 /**
- * The steps this person gets, now: the ones whose feature they have and whose
- * element is on the page. A viewer has no composer, a Free plan no mic, and a
- * sidebar section folded under More has no row — a step pointing at nothing
- * would be a card about something the reader can't see, so it's dropped and
- * "Step n of N" counts only what's left.
+ * The steps this person gets, now: the ones whose element is on the page. A
+ * viewer has no composer, and a sidebar section folded under More has no row —
+ * a step pointing at nothing would be a card about something the reader can't
+ * see, so it's dropped and "Step n of N" counts only what's left.
  *
  * `hasTarget` judges an element in the composer's hidden pane as there: the
  * step that needs it switches the composer to that pane first. A step inside a
  * menu is there when the menu's button is: the step opens it (`TourStep.opens`).
  */
 export function tourStepsFor({
-  voice,
   hasTarget,
 }: {
-  voice: boolean;
   hasTarget: (target: TourTarget) => boolean;
 }): TourStep[] {
-  return TOUR_STEPS.filter(
-    (step) =>
-      (step.requires !== "voice" || voice) &&
-      (step.opens ? hasTarget(step.opens) : step.targets.some(hasTarget)),
+  return TOUR_STEPS.filter((step) =>
+    step.opens ? hasTarget(step.opens) : step.targets.some(hasTarget),
   );
 }
 

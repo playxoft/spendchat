@@ -62,7 +62,7 @@ describe("PLAN_LIMITS", () => {
       ]),
     );
     expect(BOOLEAN_KEYS).toEqual(
-      expect.arrayContaining(["voice", "fileTrash", "profileLevelAccess", "topUps"]),
+      expect.arrayContaining(["fileTrash", "profileLevelAccess", "topUps"]),
     );
   });
 
@@ -129,8 +129,8 @@ describe("voiceActionsFor", () => {
 });
 
 describe("voice", () => {
-  it("is a Pro feature from day one — no grace period keeps it on Free or Plus", () => {
-    expect(PERSONAL_PLANS.filter((p) => PLAN_LIMITS[p].voice)).toEqual(["pro"]);
+  it("is on every plan — not a plan limit at all", () => {
+    for (const plan of PERSONAL_PLANS) expect(Object.keys(PLAN_LIMITS[plan])).not.toContain("voice");
   });
 });
 

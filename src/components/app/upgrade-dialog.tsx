@@ -28,7 +28,7 @@ import { PlanBadge } from "./plan-badge";
 
 /**
  * The workspace's plan, shared with deep client components (the composer's
- * voice gate, the viewer notice, the access pickers), plus the one upgrade
+ * note cap, the viewer notice, the access pickers), plus the one upgrade
  * dialog every plan-limit failure opens. Resolved once on the server in the app
  * layout, like `PermissionsProvider` beside it — the server still enforces every
  * limit; this only decides what to show.
@@ -37,8 +37,6 @@ export type PlanState = {
   plan: PersonalPlan;
   /** An extra free workspace (the owner has an older free one): everything is view-only. */
   readOnly: boolean;
-  /** Voice entry works here (Pro). */
-  voiceAllowed: boolean;
   /** Per-profile access can be changed (Plus/Pro). */
   profileLevelAccess: boolean;
   /**
@@ -70,11 +68,10 @@ type PlanContextValue = PlanState & {
 };
 
 // Permissive defaults so a component rendered outside the app layout behaves
-// as it did before plans: voice on, and failures fall back to a toast.
+// as it did before plans: failures fall back to a toast.
 const DEFAULT_VALUE: PlanContextValue = {
   plan: "free",
   readOnly: false,
-  voiceAllowed: true,
   profileLevelAccess: false,
   addLimits: null,
   showUpgrade: () => {},
@@ -116,13 +113,12 @@ export function PlanProvider({
     [handlePlanLimit],
   );
 
-  const { plan, readOnly, voiceAllowed, profileLevelAccess } = state;
+  const { plan, readOnly, profileLevelAccess } = state;
   const addLimits = state.addLimits ?? null;
   const value = React.useMemo<PlanContextValue>(
     () => ({
       plan,
       readOnly,
-      voiceAllowed,
       profileLevelAccess,
       addLimits,
       showUpgrade,
@@ -132,7 +128,6 @@ export function PlanProvider({
     [
       plan,
       readOnly,
-      voiceAllowed,
       profileLevelAccess,
       addLimits,
       showUpgrade,
@@ -262,8 +257,8 @@ export function UpgradeDialog({
 }
 
 /**
- * A small "Upgrade" hint for a feature the plan doesn't include — the composer's
- * voice note, the Free access matrix. Opens the upgrade dialog for `info`.
+ * A small "Upgrade" hint for a feature the plan doesn't include — the Free
+ * access matrix. Opens the upgrade dialog for `info`.
  */
 export function UpgradeHint({
   info,

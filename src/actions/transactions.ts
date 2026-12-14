@@ -38,7 +38,6 @@ import { MAX_AUDIO_BYTES, aiNoteMaxChars, aiNoteTooLongMessage } from "@/lib/ai-
 import { isSupportedAudioType, parseClipDurationMs, transcribeVoiceNote } from "@/lib/ai-transcribe";
 import { chargeAiParse, chargeVoiceTranscribe, withAiCharge, type AiCharge } from "@/lib/ai-quota";
 import type { AiActionsLeft } from "@/lib/ai-limits";
-import { assertVoiceAllowed } from "@/lib/entitlements";
 import { getTimeZone } from "@/lib/timezone.server";
 import { todayISO } from "@/lib/dates";
 
@@ -378,13 +377,14 @@ export async function parseTransactionsWithAI(
       if (!note) throw badRequest("Type a note for the AI to turn into transactions");
       // Cheap local checks first, then permission, then quota — a denied caller
       // must never burn another caller's budget.
-      // The workspace's plan sets how long a note may be (`aiNoteChars`).
-      if (note.length > aiNoteMaxChars(workspace.plan)) {
-        throw badRequest(aiNoteTooLongMessage(workspace.plan));
-      }
       // Anything but an explicit "voice" is a typed note — the cautious default,
       // since a typed note is the one that's charged.
       const source = opts?.source === "voice" ? "voice" : "typed";
+      // The workspace's plan sets how long a typed note may be (`aiNoteChars`);
+      // one with a dictated clip in it may run to `VOICE_NOTE_MAX_CHARS` on every plan.
+      if (note.length > aiNoteMaxChars(workspace.plan, source)) {
+        throw badRequest(aiNoteTooLongMessage(workspace.plan, source));
+      }
       if (!(await canWriteInWorkspace(user.id, workspace.id))) {
         throw forbidden("You don't have permission to add transactions in this workspace");
       }
@@ -427,9 +427,9 @@ export async function parseTransactionsWithAI(
  * Gated like the parse action, and for the same reason: it costs money per
  * call and a server action is invocable by any signed-in user regardless of
  * what the UI rendered. Cheap local checks first (format, size, declared
- * length), then the editor role, then the plan (voice is Pro), then the AI
- * charge — a denied
- * caller must never burn another caller's budget.
+ * length), then the editor role, then the AI charge — a denied caller must
+ * never burn another caller's budget. Voice entry is on every plan; what
+ * differs is the monthly allowance the charge draws from.
  *
  * The clip costs one AI action per started minute, which also covers parsing
  * its transcript (`parseTransactionsWithAI(text, { source: "voice" })`). The
@@ -483,7 +483,6 @@ export async function transcribeVoiceNoteAction(
       if (!(await canWriteInWorkspace(user.id, workspace.id))) {
         throw forbidden("You don't have permission to add transactions in this workspace");
       }
-      await assertVoiceAllowed(workspace.id);
       const charge = await chargeVoiceTranscribe(user.id, workspace.id, { durationMs });
 
       return withAiCharge(charge, async (onUsage) => {

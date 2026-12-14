@@ -25,14 +25,11 @@ import type { NextRequest } from "next/server";
 /**
  * The two AI endpoints cost real money per call, so what's asserted here is the
  * *gate order*, not the model output: the per-person AI rate limit → cheap local
- * checks → editor role → (voice: the Pro plan gate) → monthly allowance →
- * provider. A denied caller must never reach `fetch`, and must never consume an
+ * checks → editor role → monthly allowance → provider. Voice entry is on
+ * every plan, so there's no plan gate in between. A denied caller must never reach `fetch`, and must never consume an
  * allowance slot that belongs to someone who was allowed. The allowance itself —
  * what each call charges, and a burst at its last action — is covered in
  * `ai-allowance.test.ts`.
- *
- * Voice is Pro-only, and bootstrap creates Free workspaces, so every test that
- * means to get a transcription past the plan gate puts the workspace on Pro.
  *
  * `fetch` is stubbed with a throwing spy throughout — every test that expects a
  * rejection also asserts it was never called, which is the part that actually
@@ -142,26 +139,13 @@ describe("/api/v1/ai — gating before the provider", () => {
     expect(await quotaUsed("b")).toBe(0);
   });
 
-  it("403s voice on a Free workspace with plan_limit, before the quota", async () => {
-    const fetchSpy = noProviderCalls();
-    signInAs("a");
-    await bootstrapUser("a");
-
-    const res = await transcribe(audioReq(SPEECH));
-    expect(res.status).toBe(403);
-    const { error } = await res.json();
-    expect(error.code).toBe("plan_limit");
-    expect(error.details).toMatchObject({ limit: "voice", plan: "free", upgradeTo: "pro" });
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(await quotaUsed("a")).toBe(0);
-  });
-
-  it("503s an editor when no model is configured — after the gates, not before", async () => {
+  it("503s an editor when no model is configured — after the gates, not before (on Free: no plan gate)", async () => {
     const fetchSpy = noProviderCalls();
     vi.stubEnv("AI_TRANSCRIBE_MODEL_CURRENT", "");
     signInAs("a");
+    // A Free workspace: voice entry is on every plan, so the request gets past
+    // every gate to the missing model — not a 403 plan_limit.
     await bootstrapUser("a");
-    await setWorkspacePlan(await workspaceIdOf("a"), "pro");
 
     const res = await transcribe(audioReq(SPEECH));
     expect(res.status).toBe(503);

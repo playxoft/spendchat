@@ -23,7 +23,6 @@ import { DEFAULT_CATEGORIES, DEFAULT_TAGS } from "@/lib/categories";
 import {
   aiActionsUsedThisMonth,
   assertProfileLevelAccess,
-  assertVoiceAllowed,
   countMembers,
   getAddLimits,
   getAiAllowance,
@@ -383,21 +382,6 @@ describe("per-profile access (assertProfileLevelAccess)", () => {
   });
 });
 
-describe("voice (assertVoiceAllowed)", () => {
-  it("is Pro only — Free and Plus are refused with Pro as the upgrade", async () => {
-    const W = await ownerOn("free");
-    await expect(assertVoiceAllowed(W)).rejects.toMatchObject(
-      planLimit({ limit: "voice", plan: "free", upgradeTo: "pro" }),
-    );
-    await setWorkspacePlan(W, "plus");
-    await expect(assertVoiceAllowed(W)).rejects.toMatchObject(
-      planLimit({ limit: "voice", plan: "plus", upgradeTo: "pro" }),
-    );
-    await setWorkspacePlan(W, "pro");
-    await expect(assertVoiceAllowed(W)).resolves.toBeUndefined();
-  });
-});
-
 // ── AI allowance ───────────────────────────────────────────────────────────
 
 describe("AI allowance", () => {
@@ -597,7 +581,7 @@ describe("C7: over a cap after a downgrade", () => {
     expect({ p, s }).toEqual({ p: 4, s: 3 });
   });
 
-  it("C7: over the member cap, everyone stays and nobody more can be added — and voice goes with Pro", async () => {
+  it("C7: over the member cap, everyone stays and nobody more can be added", async () => {
     const W = await ownerOn("pro");
     // Four people besides the owner, added while on Pro.
     for (const alias of ["g1", "g2", "g3", "g4"]) {
@@ -612,8 +596,6 @@ describe("C7: over a cap after a downgrade", () => {
     ).rejects.toMatchObject(planLimit({ limit: "members", plan: "free", max: 3, used: 5 }));
     // Everyone already there stays.
     expect(await countMembers(W)).toBe(5);
-    // Features follow the plan straight away — there's no grace period.
-    await expect(assertVoiceAllowed(W)).rejects.toMatchObject(planLimit({ limit: "voice", plan: "free" }));
   });
 });
 
@@ -638,7 +620,6 @@ describe("getAddLimits", () => {
       freeSlotHere: true,
       freeOwned: 1,
       profileLevelAccess: false,
-      voice: false,
       // Invoicing's free tier — the same on every personal plan.
       invoices: { used: 0, limit: 20, reached: false },
       invoiceClients: { used: 0, limit: 20, reached: false },
@@ -654,7 +635,6 @@ describe("getAddLimits", () => {
       canCreateFreeWorkspace: true,
       freeSlotHere: false,
       profileLevelAccess: true,
-      voice: false,
       categories: { used: 10, limit: PLAN_LIMITS.plus.categories, reached: false },
       tags: { used: 2, limit: PLAN_LIMITS.plus.tags, reached: false },
     });
@@ -730,11 +710,10 @@ describe("getAddLimits", () => {
     });
   });
 
-  it("Pro: voice is on", async () => {
+  it("Pro: per-profile access is on", async () => {
     const W = await ownerOn("pro");
     expect(await getAddLimits(W, uid("own"))).toMatchObject({
       plan: "pro",
-      voice: true,
       profileLevelAccess: true,
       canCreateFreeWorkspace: true,
       spaces: { used: 1, limit: PLAN_LIMITS.pro.spaces, reached: false },

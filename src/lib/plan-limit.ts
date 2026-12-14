@@ -32,7 +32,6 @@ export const PLAN_LIMIT_KEYS = [
   "budgets",
   "storage",
   "aiActions",
-  "voice",
   "profileLevelAccess",
   "freeWorkspaces",
   "advancedAnalytics",

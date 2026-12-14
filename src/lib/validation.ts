@@ -726,10 +726,12 @@ export const inputModeSchema = z.enum(INPUT_MODES);
 export type InputMode = (typeof INPUT_MODES)[number];
 
 /**
- * How much room the tracker's composer takes. `normal` is the full layout (the
- * control strip on one line, the category slider on its own). `compact` folds
- * everything onto a single line and drops the controls to icons — the labels and
- * the inline shortcut chips become hover tooltips carrying the same hints.
+ * How much room the tracker's composer takes. `compact` (the default since
+ * 0.55.0) folds everything onto a single line and drops the controls to icons —
+ * the labels and the inline shortcut chips become hover tooltips carrying the
+ * same hints. `normal` is the full layout (the control strip on one line, the
+ * category slider on its own). These are stored values: the names people see
+ * are in `composer-density-form.tsx` and needn't match them.
  *
  * Orthogonal to `inputMode`: that decides the *order* of the amount/title
  * fields, this decides how much chrome surrounds them.
@@ -745,7 +747,7 @@ export type ComposerDensity = (typeof COMPOSER_DENSITIES)[number];
  * preference ship without a migration or a backfill.
  */
 export const composerPrefsSchema = z.object({
-  density: composerDensitySchema.catch("normal"),
+  density: composerDensitySchema.catch("compact"),
 });
 export type ComposerPrefs = z.infer<typeof composerPrefsSchema>;
 
@@ -851,7 +853,7 @@ export const sidebarNavInputSchema = z.object({
 /** A fresh default bag each time — the sidebar lists are mutable, so never share one. */
 function uiPrefsDefault() {
   return {
-    composer: { density: "normal" as const },
+    composer: { density: "compact" as const },
     onboarding: {
       inviteNudgeDismissed: false,
       tourPending: false,
@@ -864,7 +866,7 @@ function uiPrefsDefault() {
 
 export const uiPrefsSchema = z
   .object({
-    composer: composerPrefsSchema.catch({ density: "normal" }),
+    composer: composerPrefsSchema.catch({ density: "compact" }),
     onboarding: onboardingPrefsSchema.catch({
       inviteNudgeDismissed: false,
       tourPending: false,
@@ -879,10 +881,12 @@ export type UiPrefs = z.infer<typeof uiPrefsSchema>;
 /**
  * What a brand-new account starts with, written once by its first bootstrap: the
  * one-field composer, compact, and the product tour still to see. Not the
- * defaults above, on purpose — an account
- * that never touched these reads those defaults, and changing them would move
- * every existing user's composer under them. The prefs are partial so whatever
- * they leave out keeps following `uiPrefsSchema`'s defaults.
+ * defaults above, on purpose — an account that never touched these reads those
+ * defaults, and changing them moves every existing user's composer under them.
+ * (Compact density did exactly that in 0.55.0, by the owner's decision: it's
+ * the default for everyone who never picked, so the density here only restates
+ * it.) The prefs are partial so whatever they leave out keeps following
+ * `uiPrefsSchema`'s defaults.
  */
 export const NEW_USER_INPUT_MODE: InputMode = "combined";
 export const NEW_USER_UI_PREFS = {

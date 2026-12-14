@@ -1,6 +1,5 @@
 "use client";
 
-import { Mic, MicOff } from "lucide-react";
 import {
   Card,
   CardAction,
@@ -10,7 +9,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { formatFileSize } from "@/lib/attachments";
-import { PLAN_NAMES, lowestPlanWith, type PersonalPlan } from "@/lib/plans";
+import { type PersonalPlan } from "@/lib/plans";
 import {
   formatPlanStorage,
   formatResetDate,
@@ -64,7 +63,6 @@ export type UsageData = {
   /** Optional so older callers fit; `unlimited` shows "Unlimited" (Pro). */
   budgets?: Meter & { unlimited: boolean };
   profilesPerSpace: number;
-  voice: boolean;
   /** Invoicing's allowances (the same on every plan); optional so older callers fit. */
   invoicing?: {
     perMonth: Meter & { resetsAt: string };
@@ -232,29 +230,6 @@ export function UsagePanel({ usage }: { usage: UsageData }) {
           </p>
         )}
 
-        <div className="flex items-center justify-between gap-3 border-t pt-4 text-sm">
-          <span className="flex items-center gap-2">
-            {usage.voice ? (
-              <Mic aria-hidden className="size-4 text-muted-foreground" />
-            ) : (
-              <MicOff aria-hidden className="size-4 text-muted-foreground" />
-            )}
-            Voice entry
-          </span>
-          {usage.voice ? (
-            <span className="text-muted-foreground">On</span>
-          ) : (
-            <button
-              type="button"
-              className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
-              onClick={() =>
-                showUpgrade({ limit: "voice", plan, upgradeTo: lowestPlanWith("voice") })
-              }
-            >
-              On {PLAN_NAMES[lowestPlanWith("voice")]} only
-            </button>
-          )}
-        </div>
       </CardContent>
     </Card>
   );

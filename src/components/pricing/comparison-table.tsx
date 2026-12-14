@@ -2,6 +2,7 @@
 
 import { Check, Minus } from "lucide-react";
 import { DEFAULT_CATEGORIES } from "@/lib/categories";
+import { VOICE_NOTE_MAX_CHARS } from "@/lib/ai-limits";
 import { cn } from "@/lib/utils";
 import {
   PERSONAL_PLANS,
@@ -121,7 +122,7 @@ function sections(currency: Currency, selfHost: boolean): { title: string; rows:
         },
         {
           label: "Longest AI note",
-          hint: "Characters in one note the AI turns into entries. One note can hold many entries.",
+          hint: `Characters in one typed note the AI turns into entries. One note can hold many entries. A note with a voice recording in it can run to ${count(VOICE_NOTE_MAX_CHARS)} on every plan.`,
           cell: (p) => `${count(PLAN_LIMITS[p].aiNoteChars)} characters`,
         },
         {
@@ -136,8 +137,8 @@ function sections(currency: Currency, selfHost: boolean): { title: string; rows:
         },
         {
           label: "Voice entry",
-          hint: `Hold M and talk, in several languages at once. Clips up to ${clipMinutes} minutes; one AI action per started minute.`,
-          cell: (p) => PLAN_LIMITS[p].voice,
+          hint: `Hold M and talk, in several languages at once. On every plan: clips up to ${clipMinutes} minutes, one AI action per started minute.`,
+          cell: () => true,
         },
       ],
     },

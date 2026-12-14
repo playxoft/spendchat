@@ -18,6 +18,10 @@ import type { ComposerDensity, InputMode } from "@/lib/validation";
  * the class names below are copied from the strip, so the two densities differ
  * here exactly as they differ there, and the field row follows the same
  * `inputMode` order. When the strip changes, change this with it.
+ *
+ * The two rows that hold the category chips are `contain: inline-size`: the
+ * chips' combined width must not become the preview's intrinsic width, or a
+ * narrow settings card grows to fit them instead of clipping the last ones.
  */
 
 /** One control in the strip, at the size the real one renders. */
@@ -81,6 +85,17 @@ function AmountField({ symbol }: { symbol: string }) {
   );
 }
 
+/** Seven chips on the slider row, at both densities. */
+const PREVIEW_CATEGORIES = [
+  "🍽️ Food",
+  "🛒 Groceries",
+  "🚕 Transport",
+  "🏠 Housing",
+  "💡 Bills",
+  "🛍️ Shopping",
+  "⚕️ Health",
+];
+
 /** Violet, the swatch `defaultTagColor("travel")` actually lands on. */
 const PREVIEW_TAG_COLOR = TAG_COLORS[12];
 
@@ -108,9 +123,9 @@ export function ComposerPreview({
   // The same two helpers the real `DatePicker` picks between.
   const dateLabel = dense ? formatDateShort(today, locale) : formatDateLabel(today, locale);
 
-  // Normal spells the two modes out and tints the AI half — that gradient is
+  // Expanded spells the two modes out and tints the AI half — that gradient is
   // the app's one "this calls a model" signal, and a preview that drops it
-  // shows a control the Normal composer doesn't have.
+  // shows a control the Expanded composer doesn't have.
   const modeToggle = (
     <span className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full border bg-background/60 p-0.5">
       <span
@@ -163,13 +178,7 @@ export function ComposerPreview({
     </Control>
   );
 
-  const categories = (
-    <>
-      <Chip>🍽️ Food &amp; Dining</Chip>
-      <Chip>🚕 Transport</Chip>
-      {!dense && <Chip>🛒 Groceries</Chip>}
-    </>
-  );
+  const categories = PREVIEW_CATEGORIES.map((c) => <Chip key={c}>{c}</Chip>);
 
   // Both end the field row in the real composer, and both are part of why the
   // title field is the width it is.
@@ -198,7 +207,7 @@ export function ComposerPreview({
           // with the category slider sharing it.
           <span className="flex items-center gap-1.5">
             {modeToggle}
-            <span className="flex h-8 min-w-0 flex-1 items-center gap-1 overflow-hidden rounded-full border bg-muted/40 px-1">
+            <span className="flex h-8 min-w-0 flex-1 items-center gap-1 overflow-hidden rounded-full border bg-muted/40 px-1 [contain:inline-size]">
               {typeToggle}
               {date}
               {tagButton}
@@ -206,19 +215,22 @@ export function ComposerPreview({
             </span>
           </span>
         ) : (
-          // Normal: labelled controls on one row, the category slider on its own.
+          // Expanded (stored `normal`): labelled controls on one row, the
+          // category slider on its own.
           <>
             <span className="flex items-center gap-1.5">
               {modeToggle}
               {typeToggle}
               <span className="ml-auto flex min-w-0 items-center gap-1.5">
                 {date}
-                  {tagButton}
+                {tagButton}
               </span>
             </span>
             {/* Desktop only, like the real slider — a phone shows the category
                 button in the strip instead. */}
-            <span className="hidden items-center gap-1 overflow-hidden md:flex">{categories}</span>
+            <span className="hidden items-center gap-1 overflow-hidden [contain:inline-size] md:flex">
+              {categories}
+            </span>
           </>
         )}
 

@@ -29,11 +29,11 @@ describe("setCollapsedSpaces", () => {
   it("saves the list without touching the other namespaces", async () => {
     signInAs("sb1");
     await bootstrapUser("sb1");
-    expect((await updateComposerDensity("compact")).ok).toBe(true);
+    expect((await updateComposerDensity("normal")).ok).toBe(true);
     expect((await setCollapsedSpaces([B, A])).ok).toBe(true);
     expect(await prefsOf("sb1")).toEqual({
       ...NEW_USER_UI_PREFS,
-      composer: { density: "compact" },
+      composer: { density: "normal" },
       sidebar: { collapsedSpaces: [B, A] },
     });
   });

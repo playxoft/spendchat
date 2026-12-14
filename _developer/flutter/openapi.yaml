@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SpendChat Mobile API
-  version: "6.16.0"
+  version: "6.17.0"
   description: |
     REST API for the SpendChat mobile (Flutter) client, versioned under `/api/v1`
     and served by the same Next.js app as the web UI.
@@ -85,8 +85,9 @@ info:
     rate_limited`, checked first — see Rate limits), the workspace's monthly **AI
     allowance** from its plan — 30 / 300 / 1,000 AI actions per UTC calendar
     month on Free / Plus / Pro — Free was 50 before 6.15.0 (`403 plan_limit`, `limit: "aiActions"` once
-    it's spent — see `GET /usage` → `ai`), voice entry for transcription
-    (Pro only — otherwise `403 plan_limit`, `limit: "voice"`),
+    it's spent — see `GET /usage` → `ai`) — voice entry is on every plan
+    since 6.17.0 (it was Pro only before, `403 plan_limit` `limit: "voice"`
+    elsewhere),
     `503 ai_unavailable` when the operator hasn't configured that feature's
     model, and `502 ai_failed` when the provider errors (a call that fails on
     our side gives its AI action back). A typed parse costs one AI action; a transcription costs one per
@@ -183,8 +184,8 @@ info:
     workspaces it owns. Each **workspace has a plan** — `free`, `plus` or
     `pro` (`WorkspaceSummary.plan`) — and every limit belongs to the
     workspace, shared by everyone in it: members, spaces, profiles per space,
-    categories, tags, storage, AI actions per month, voice entry and
-    per-profile access. `GET /usage` reports the current workspace's limits
+    categories, tags, storage, AI actions per month and per-profile access
+    (voice entry is on every plan since 6.17.0). `GET /usage` reports the current workspace's limits
     and how much of each is used.
 
     Profiles live in **spaces** (`Profile.spaceId`); the space is the unit of
@@ -2440,7 +2441,8 @@ paths:
         in use, in one call — for a plan/usage screen and for gating UI before
         the server has to refuse: AI actions this month, storage, members,
         spaces, categories and tags (each `{ used, limit }`), the per-space
-        profile cap, and the feature flags (`voice`, `profileLevelAccess`).
+        profile cap, and the feature flags (`voice` — always true since
+        6.17.0 — and `profileLevelAccess`).
         `readOnly: true` means the workspace is an extra free one (its owner
         has an older free workspace) — render it view-only. Readable by anyone
         who can open the workspace.
@@ -2833,8 +2835,9 @@ paths:
 
         Gates, in order: 429 (the per-person `ai` rate limit — see Rate
         limits), 422 (bad `source`), 400 (empty note, a note longer than
-        the plan allows — `GET /usage` → `ai.noteMaxChars`, since 6.15.0 —
-        or a bad timezone), 403 `forbidden` (viewer in this workspace),
+        the plan allows — `GET /usage` → `ai.noteMaxChars`, since 6.15.0; a
+        `source: "voice"` note may run to `ai.voiceNoteMaxChars` (3000) on
+        every plan, since 6.17.0 — or a bad timezone), 403 `forbidden` (viewer in this workspace),
         403 `plan_limit` with
         `limit: "aiActions"` once the workspace's monthly allowance is spent
         (`max` = the allowance, `used` = actions counted this month; it
@@ -2900,9 +2903,9 @@ paths:
         transcribed as spoken (never translated), guided by the user's
         `voiceLanguages` setting.
 
-        **Plan and cost (6.5.0).** Voice entry is a **Pro** feature
-        (`GET /usage` → `voice`); elsewhere this is `403 plan_limit` with
-        `limit: "voice"`. A clip costs **one AI action per started minute** of
+        **Plan and cost.** Voice entry is on **every plan** since 6.17.0 (from
+        6.5.0 to 6.16.0 it was Pro only, and other plans got `403 plan_limit`
+        with `limit: "voice"` — no longer sent). A clip costs **one AI action per started minute** of
         `durationMs` (clamped to 120000), so a 61-second clip costs two; a
         request without `durationMs` is charged as a full two-minute clip, so
         always send it. That charge also covers parsing the transcript — send
@@ -2913,8 +2916,7 @@ paths:
         the 4 MB cap — refused before the body is read), 400 (missing/empty/
         oversized/unsupported audio, a malformed or negative `durationMs`, or
         no speech heard), 403 `forbidden` (viewer in this workspace),
-        403 `plan_limit` `voice`, 403
-        `plan_limit` `aiActions` (monthly allowance spent), 503 (transcribe
+        403 `plan_limit` `aiActions` (monthly allowance spent), 503 (transcribe
         model not configured), 502 (provider failed — the actions are given
         back).
 
@@ -4584,7 +4586,8 @@ components:
         workspace (invites count; enforced by the web's invite flow).
         `spaces`, `profilesPerSpace`, `categories`, `tags`: counted caps.
         `storage`: bytes (on 413 `storage_quota_exceeded`). `aiActions`: the
-        monthly AI allowance. `voice`: voice entry isn't on this plan.
+        monthly AI allowance. (`voice` was sent up to 6.16.0, when voice entry
+        was Pro only; never since 6.17.0.)
         `profileLevelAccess`: per-profile overrides need Plus/Pro.
         `freeWorkspaces`: one free workspace per person — creating another, or
         writing into an extra one that is view-only. `budgets` (6.8.0): the
@@ -5310,7 +5313,8 @@ components:
               description: When the soonest-expiring top-up with actions left expires (since 6.11.0); null when there are none.
             resetsAt: { type: string, format: date-time, description: When the allowance refills — the first instant of next month (UTC). }
             noteMaxChars: { type: integer, description: "Longest note `POST /ai/parse` takes on this plan, in characters (Free 1000, Plus 2000, Pro 3000). Cap the note field here and show a counter against it. Since 6.15.0." }
-          required: [used, limit, remaining, topUpRemaining, topUpExpiresAt, resetsAt, noteMaxChars]
+            voiceNoteMaxChars: { type: integer, description: "Longest note with a dictated clip in it (`POST /ai/parse` with `source: \"voice\"`), in characters — 3000 on every plan, so a full two-minute transcript always fits. Switch the counter to this once a transcript is in the note. Since 6.17.0." }
+          required: [used, limit, remaining, topUpRemaining, topUpExpiresAt, resetsAt, noteMaxChars, voiceNoteMaxChars]
         storage:
           type: object
           description: >
@@ -5365,7 +5369,7 @@ components:
         profilesPerSpace:
           type: integer
           description: The per-space profile cap (compare with each `Space.profileCount`).
-        voice: { type: boolean, description: Whether voice entry (`POST /ai/transcribe`) is available. }
+        voice: { type: boolean, description: "Whether voice entry (`POST /ai/transcribe`) is available. Always true since 6.17.0 — it's on every plan; kept for older clients." }
         profileLevelAccess: { type: boolean, description: Whether per-profile overrides can be changed (Plus/Pro). }
         invoicing:
           type: object
@@ -6263,8 +6267,10 @@ components:
           description: >
             The free-text note to parse (trimmed server-side). Since 6.15.0 the
             cap is the workspace plan's — `GET /usage` → `ai.noteMaxChars`
-            (Free 1000, Plus 2000, Pro 3000); 3000 is the highest. It was 3000
-            on every plan from 6.5.0, and 2000 before that.
+            (Free 1000, Plus 2000, Pro 3000); 3000 is the highest. A note with
+            a dictated clip in it (`source: "voice"`) may be up to
+            `ai.voiceNoteMaxChars` (3000) on every plan, since 6.17.0. It was
+            3000 on every plan from 6.5.0, and 2000 before that.
         timezone:
           type: string
           description: IANA zone (e.g. Asia/Kolkata) anchoring "today" for relative dates. Send the device zone; omitted → UTC.

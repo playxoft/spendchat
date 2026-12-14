@@ -81,7 +81,7 @@ export function TransactionComposer({
   activeProfileId,
   allProfiles = false,
   inputMode = "amount_title",
-  density = "normal",
+  density = "compact",
   isMobileHint = false,
   voiceLanguages,
   aiAllowance,
@@ -1186,8 +1186,9 @@ export function TransactionComposer({
           // box inside that runs out of room mid-gesture keeps the rest of the
           // scroll instead of passing it to the feed. It only acts on boxes
           // that actually scroll, so stamping it on every descendant is free.
-          "mx-auto flex max-w-3xl flex-col gap-2 rounded-2xl border bg-background shadow-lg **:overscroll-contain md:bg-background/95 md:backdrop-blur-sm",
-          dense ? "p-2" : "p-2.5",
+          // `p-2` at both densities: Expanded's extra 2px a side was only
+          // making a tall card taller.
+          "mx-auto flex max-w-3xl flex-col gap-2 rounded-2xl border bg-background p-2 shadow-lg **:overscroll-contain md:bg-background/95 md:backdrop-blur-sm",
         )}
       >
         {/* Both modes share a single grid cell, so the card is sized to the taller
@@ -1288,8 +1289,8 @@ export function TransactionComposer({
                   {/* Compact gathers the whole strip into one grouped widget so the
                       controls read as a set, with the Manual/AI switch left outside
                       it — it changes what the composer *is*, the rest only fill in
-                      a field. Normal keeps the original two
-                      rows: controls, then the category slider under them. */}
+                      a field. Expanded keeps the original two
+                      rows: controls, then the category slider (hung with the fields). */}
                   {dense ? (
                     // `MODE_ROW_DENSE` — the AI pane's header uses the identical
                     // class, which is what keeps the toggle from moving between
@@ -1325,22 +1326,17 @@ export function TransactionComposer({
                       </div>
                     </div>
                   ) : (
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex items-center gap-2">
-                        <EntryModeToggle mode={mode} onChange={changeMode} pane="manual" />
-                        {typeToggle}
-                        {/* The paperclip used to live here; it's now a prefix inside
-                            the title field (see `attachButton`). */}
-                        <div className="ml-auto flex min-w-0 items-center gap-2">
-                          {datePicker}
-                          {profileSelect}
-                          {tagButton}
-                          {categoryTagButton}
-                        </div>
+                    <div className="flex items-center gap-2">
+                      <EntryModeToggle mode={mode} onChange={changeMode} pane="manual" />
+                      {typeToggle}
+                      {/* The paperclip used to live here; it's now a prefix inside
+                          the title field (see `attachButton`). */}
+                      <div className="ml-auto flex min-w-0 items-center gap-2">
+                        {datePicker}
+                        {profileSelect}
+                        {tagButton}
+                        {categoryTagButton}
                       </div>
-                      {/* Desktop: the full inline category slider on its own row. On
-                          mobile it's the tag icon in the cluster above instead. */}
-                      {categorySlider}
                     </div>
                   )}
 
@@ -1349,6 +1345,15 @@ export function TransactionComposer({
                       is what lets the fields sit a few pixels off the bottom
                       without the Manual/AI toggle ever moving. */}
                   <div className="mt-auto flex flex-col gap-1.5">
+                  {/* Expanded (stored `normal`): the full category slider, on its
+                      own row on desktop (a phone has the tag icon in the strip).
+                      It hangs with the fields rather than under the strip, so if
+                      the AI pane is ever the taller one, the difference lands
+                      above `mt-auto` — between the strip and the categories, not
+                      inside the entry. Staged files and the over-limit warning
+                      still sit between it and the field row, as they always
+                      have: right above the input they belong to. */}
+                  {!dense && categorySlider}
                   {/* The single field used to carry a line of parse feedback under it
                       ("Amount ₹0 — add a title"). The amount chip says the same thing
                       in the field itself, so the line was a row of prose restating what
