@@ -18,6 +18,14 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
 
 ## [Unreleased]
 
+## [0.55.2] — 2026-12-16
+
+### Changed
+- Added the BuiltByIndies badge with matching light and dark versions, aligned
+  opposite the maker links in the site footer. SpendChat now spans the bottom
+  of the footer as a large, centered wordmark with a soft gradient fade and
+  the tagline beneath it.
+
 ## [0.55.1] — 2026-12-14
 
 ### Changed

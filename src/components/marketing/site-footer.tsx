@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { AppEntryLink } from "@/components/app-entry-link";
 import { Heart } from "lucide-react";
 import { GithubIcon } from "@/components/icons/github";
-import { Logo } from "@/components/logo";
 import { useSignedInHint } from "@/components/marketing/primary-cta";
 import { trackEvent } from "@/lib/analytics";
 import { SIGNED_IN_LABEL, primaryCta } from "@/lib/landing-cta";
@@ -135,8 +134,8 @@ function FooterColumn({
 }
 
 /**
- * The marketing footer: the brand, then the site's directory — Product,
- * Features, Free tools, Company, Legal.
+ * The marketing footer: the badge and maker links, the site's directory —
+ * Product, Features, Free tools, Company, Legal — and a full-width wordmark.
  *
  * Every link is in the server-rendered HTML (crawlable, no interaction needed),
  * so the layout stays plain columns at every width rather than collapsing:
@@ -168,12 +167,38 @@ export function SiteFooter() {
   return (
     <footer className="border-t">
       <div className="mx-auto max-w-6xl px-4 py-12">
-        <div className="flex flex-col gap-4 border-b pb-8 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-3">
-            <Logo />
-            <p className="max-w-xs text-[15px] text-muted-foreground">{siteConfig.tagline}</p>
-          </div>
-          <div className="flex flex-col gap-2 text-[15px] text-muted-foreground sm:items-end">
+        <div className="flex flex-col items-center gap-5 border-b pb-8 sm:flex-row sm:justify-between">
+          <a
+            href="https://builtbyindies.com/products/spendchat?utm_source=badge&utm_medium=embed&utm_campaign=live"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() =>
+              trackEvent("outbound_click", { destination: "builtbyindies", location: "footer" })
+            }
+            className="inline-block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+          >
+            {/* Load the provider's live SVGs directly; CSS follows the site theme. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="https://builtbyindies.com/badge/142b7cbe-e8fc-4cf7-83a4-2370b7ccf0e1.svg?count=0"
+              alt="BuiltByIndies"
+              height={60}
+              loading="lazy"
+              decoding="async"
+              className="h-[60px] w-auto dark:hidden"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="https://builtbyindies.com/badge/142b7cbe-e8fc-4cf7-83a4-2370b7ccf0e1.svg?theme=dark&count=0"
+              alt="BuiltByIndies"
+              height={60}
+              loading="lazy"
+              decoding="async"
+              className="hidden h-[60px] w-auto dark:block"
+            />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+          <div className="flex flex-col items-center gap-2 text-[15px] text-muted-foreground sm:items-end">
             <a
               href={siteConfig.links.github}
               target="_blank"
@@ -253,6 +278,16 @@ export function SiteFooter() {
             modern web
           </p>
         </div>
+      </div>
+      <div className="mx-auto max-w-6xl px-4 pt-8 pb-12 text-center sm:pt-12 sm:pb-16">
+        <div className="[container-type:inline-size]">
+          <p className="bg-linear-to-b from-foreground via-foreground/80 to-foreground/20 bg-clip-text text-[20.5cqw] leading-none font-semibold tracking-[-0.06em] text-transparent">
+            {siteConfig.name}
+          </p>
+        </div>
+        <p className="mt-4 text-sm text-muted-foreground sm:mt-6 sm:text-base">
+          {siteConfig.tagline}
+        </p>
       </div>
     </footer>
   );
