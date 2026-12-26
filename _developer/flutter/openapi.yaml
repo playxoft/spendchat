@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SpendChat Mobile API
-  version: "6.17.0"
+  version: "6.18.0"
   description: |
     REST API for the SpendChat mobile (Flutter) client, versioned under `/api/v1`
     and served by the same Next.js app as the web UI.
@@ -4412,7 +4412,10 @@ components:
 
   responses:
     Unauthorized:
-      description: Missing or invalid bearer token.
+      description: >
+        Missing, invalid or expired bearer token, or (since 6.18.0) one from a
+        sign-in that a later password change or reset ended ("This session has
+        ended. Please sign in again."), even if the token hasn't expired.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { onIdTokenChanged } from "firebase/auth";
-import { getFirebaseAuth, isSuspendedResponse } from "@/lib/firebase";
+import { getFirebaseAuth, isSuspendedResponse, trackBridgeRequest } from "@/lib/firebase";
 import { SUSPENDED_PATH, isFirebaseUserDisabled } from "@/lib/auth-errors";
 import { notifyHandoffChange } from "@/lib/app-redirect";
 import { clearStoredAttribution, readStoredAttribution } from "@/lib/attribution";
@@ -26,7 +26,7 @@ export function AuthBridge() {
       try {
         if (user) {
           const idToken = await user.getIdToken();
-          const res = await fetch("/api/auth/session", {
+          const res = await trackBridgeRequest(fetch("/api/auth/session", {
             method: "POST",
             headers: { "content-type": "application/json" },
             // The refresh token lets the server re-mint ID tokens for a month,
@@ -43,7 +43,7 @@ export function AuthBridge() {
               // here and is created by the sign-in flow's own `syncSession`.
               askTermsIfNew: true,
             }),
-          });
+          }));
           // Sent once; forget it so the hourly refresh doesn't carry it again.
           // (A 428 keeps it for the sign-in flow's own request.)
           if (res.ok) clearStoredAttribution();

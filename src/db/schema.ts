@@ -173,6 +173,11 @@ export const users = pgTable(
     // why) — one of `BAN_GROUNDS` in `src/lib/account-notices.ts`. Shown on the
     // suspended page and in the emailed notice; `ban_reason` stays admin-only.
     banGround: varchar("ban_ground", { length: 40 }),
+    // Sign-ins older than this are over: `resolveUser` refuses a token whose
+    // `auth_time` is before it. It copies Firebase's own `validSince`, which
+    // moves on a password change or reset (`services/session-revocation.ts`),
+    // and only ever moves forward. Null = nothing has been revoked.
+    sessionsValidFrom: timestamp("sessions_valid_from", { withTimezone: true }),
     // Roughly when this person last used the app — stamped by the session
     // route and the REST API, at most once per `LAST_SEEN_EVERY` (throttled in
     // the UPDATE's own WHERE). For the admin's monitoring only.

@@ -9,6 +9,7 @@ import { hasVerifiedEmail, verifyFirebaseIdToken } from "@/lib/firebase-verify";
 import { resolveUser } from "@/lib/identity";
 import { noteLastSeen } from "@/lib/last-seen";
 import { setLogContext } from "@/lib/log-context";
+import { noteSessionCutoff } from "@/services/session-revocation";
 
 /**
  * Authentication for the mobile REST API (`/api/v1/*`).
@@ -72,6 +73,7 @@ async function authenticate(request: Request): Promise<SessionUser> {
   const user = await resolveUser(claims);
   setLogContext({ userId: user.id }); // stamp every subsequent log for this request
   noteLastSeen(user.id);
+  noteSessionCutoff(user.id, token, claims);
   return user;
 }
 

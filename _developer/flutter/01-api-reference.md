@@ -6,7 +6,7 @@ machine-readable spec is **[openapi.yaml](./openapi.yaml)** (OpenAPI 3.1) — yo
 can generate Dart models from it. **Where they differ, this doc reflects the
 actual server code.**
 
-**API spec version: 6.17.0.** Every API change bumps this version and is logged
+**API spec version: 6.18.0.** Every API change bumps this version and is logged
 in **[_changelog.md](./_changelog.md)** — check it to see what the Flutter app
 needs to update.
 
@@ -197,7 +197,11 @@ tokens.
   UID) claim. JWKS:
   `https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`.
 - **401** `unauthorized` — missing token ("Missing bearer token") or any
-  verification failure ("Invalid or expired token: …").
+  verification failure ("Invalid or expired token: …"). Since 6.18.0 also
+  "This session has ended. Please sign in again.": the account's password was
+  changed or reset after this sign-in (the token's `auth_time`), even if the
+  token hasn't expired. A forced refresh fails too, so sign out. The device
+  that changed the password must send its new token (`getIdToken(true)`).
 - **403** `forbidden` "Email not verified" — when the token carries an email
   without `email_verified: true` (fail-closed: a missing claim is rejected too;
   Google accounts are always verified). **Gate the app on `user.emailVerified`

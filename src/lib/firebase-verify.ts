@@ -24,6 +24,8 @@ export type FirebaseTokenClaims = JWTPayload & {
   email_verified?: boolean;
   name?: string | null;
   picture?: string | null;
+  /** When the person actually signed in (seconds) — a token refresh keeps it. */
+  auth_time?: number;
 };
 
 /**
@@ -123,6 +125,38 @@ export async function refreshFirebaseIdToken(
   const data = (await res.json()) as { id_token?: string; refresh_token?: string };
   if (!data.id_token) throw unauthorized("token service returned no id_token");
   return { idToken: data.id_token, refreshToken: data.refresh_token ?? refreshToken };
+}
+
+/** Per lookup, so a slow Google endpoint can't hold a sign-in open. */
+const LOOKUP_TIMEOUT_MS = 3_000;
+
+/**
+ * Firebase's `validSince` for the account a (verified) ID token belongs to:
+ * sign-ins before it have been revoked, by a password change or reset. Asked
+ * with the person's own token, so it needs no admin credentials.
+ *
+ * "revoked" when Google says this very token is from before that moment; null
+ * when it couldn't tell us (never throws). The ID token isn't logged.
+ */
+export async function lookupSessionsValidFrom(idToken: string): Promise<Date | "revoked" | null> {
+  try {
+    const { apiKey } = firebaseConfig();
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ idToken }),
+        signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+      },
+    );
+    if (!res.ok) return (await refreshErrorCode(res)) === "TOKEN_EXPIRED" ? "revoked" : null;
+    const body = (await res.json()) as { users?: { validSince?: unknown }[] };
+    const seconds = Number(body?.users?.[0]?.validSince);
+    return Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The Secure Token API's error code (`{ error: { message: "USER_DISABLED" } }`), or null. */
