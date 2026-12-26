@@ -26,6 +26,10 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
   up to an hour. After a "forgot password" reset, the others end as soon as you
   sign in with the new password. Thanks to the person who reported this.
 
+### Changed
+- The Privacy Policy and the privacy FAQ now explain that the directory badges
+  on the homepage and About load from the directories' own sites.
+
 ## [0.55.4] — 2026-12-21
 
 ### Fixed

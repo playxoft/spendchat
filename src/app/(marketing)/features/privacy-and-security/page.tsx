@@ -30,7 +30,7 @@ const faqs = [
   },
   {
     q: "Do you sell my data?",
-    a: "No. We don't sell personal data, we don't use it for advertising, and there are no ads in the app. The only third parties involved are the infrastructure it runs on — the database host, the authentication provider, file storage, and the AI model if you use AI entry — each doing one job for us, not building a profile of you.",
+    a: "No. We don't sell personal data, we don't use it for advertising, and there are no ads in the app. The companies that handle your data are the ones we need to run the service — such as the database host, the authentication provider, file storage, and the AI model if you use AI entry — each doing one job for us, not building a profile of you. Our homepage and About page also show badges from directories that list us. Those pictures load from their sites like any image on the web, and nothing from your account is ever sent to them.",
   },
   {
     q: "Can I delete my account and all my data?",
