@@ -1,3 +1,4 @@
+import { DirectoryBadges } from "@/components/marketing/directory-badges";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -703,6 +704,7 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+      <DirectoryBadges homepage />
     </>
   );
 }

@@ -18,6 +18,32 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
 
 ## [Unreleased]
 
+## [0.55.5] — 2026-12-26
+
+### Security
+- Changing your password now signs you out on every other browser and device
+  straight away. Before, a session that was already open could keep working for
+  up to an hour. After a "forgot password" reset, the others end as soon as you
+  sign in with the new password. Thanks to the person who reported this.
+
+### Changed
+- The Privacy Policy and the privacy FAQ now explain that the directory badges
+  on the homepage and About load from the directories' own sites.
+
+## [0.55.4] — 2026-12-21
+
+### Fixed
+- Include Awesome Indie and StartupBase in the homepage community section,
+  since their domain and queue-priority checks only read the homepage.
+
+## [0.55.3] — 2026-12-21
+
+### Added
+- A compact homepage community section and a full collection on About, with
+  official directory badges that follow your light or dark theme. Directory
+  links stay in the server-rendered page for verification without adding a
+  badge row to the shared footer.
+
 ## [0.55.2] — 2026-12-16
 
 ### Changed

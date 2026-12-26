@@ -30,7 +30,7 @@ const faqs = [
   },
   {
     q: "Do you sell my data?",
-    a: "No. We don't sell personal data, we don't use it for advertising, and there are no ads in the app. The only third parties involved are the infrastructure it runs on — the database host, the authentication provider, file storage, and the AI model if you use AI entry — each doing one job for us, not building a profile of you.",
+    a: "No. We don't sell personal data, we don't use it for advertising, and there are no ads in the app. The companies that handle your data are the ones we need to run the service — such as the database host, the authentication provider, file storage, and the AI model if you use AI entry — each doing one job for us, not building a profile of you. Our homepage and About page also show badges from directories that list us. Those pictures load from their sites like any image on the web, and nothing from your account is ever sent to them.",
   },
   {
     q: "Can I delete my account and all my data?",
@@ -313,8 +313,9 @@ export default function PrivacyAndSecurityPage() {
           third-party security audit and no compliance certification. There is no
           end-to-end encryption — your transactions are stored in a database we
           can technically read, the same as with essentially every hosted app,
-          and a page claiming otherwise would be lying. Sign-out doesn&apos;t
-          revoke sessions on other devices yet. What we can honestly claim is a
+          and a page claiming otherwise would be lying. Changing your
+          password signs out your other devices, but signing out on one device
+          doesn&apos;t sign out the rest yet. What we can honestly claim is a
           much smaller collection surface than the category standard, a codebase
           you can inspect, and no reason to want your data for anything but
           showing it back to you.

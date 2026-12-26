@@ -3,6 +3,7 @@ import { hasVerifiedEmail, verifyFirebaseIdToken } from "@/lib/firebase-verify";
 import { accountExistsFor, resolveUser, syncUserProfile } from "@/lib/identity";
 import { attributionInputSchema, type AttributionInput } from "@/lib/attribution";
 import { LEGAL_VERSION, isCurrentLegalVersion } from "@/lib/legal";
+import { recordSessionCutoff, retrySessionCutoff } from "@/services/session-revocation";
 import { acceptTerms } from "@/services/terms";
 import { ApiError, isAccountSuspended } from "@/lib/errors";
 import { ACCOUNT_SUSPENDED_CODE, ACCOUNT_SUSPENDED_MESSAGE } from "@/lib/auth-errors";
@@ -79,6 +80,11 @@ function suspendedResponse(request: NextRequest): NextResponse {
   );
 }
 
+/** A deliberate refusal, with its own status. */
+function refusedResponse(err: ApiError): Response {
+  return Response.json({ error: err.code, message: err.message }, { status: err.status });
+}
+
 /**
  * The session bridge between Firebase (client-side) and the server.
  *
@@ -102,6 +108,10 @@ function suspendedResponse(request: NextRequest): NextResponse {
  * A suspended account gets 403 `{ error, code: "account_suspended" }` and its
  * cookies cleared (`suspendedResponse`). A successful sync notes the person as
  * seen (`users.last_seen_at`, after the response — `lib/last-seen.ts`).
+ *
+ * A fresh sign-in also records from when the account's sessions count
+ * (`services/session-revocation.ts`), so a password change or reset ends every
+ * other session at once.
  *
  * Known limitation: sign-out clears cookies only — it does NOT revoke the
  * Firebase refresh token server-side (that needs admin credentials, which this
@@ -178,6 +188,9 @@ export async function POST(request: NextRequest) {
       userId = await syncUserProfile(claims);
     } catch (err) {
       if (isAccountSuspended(err)) return suspendedResponse(request);
+      // A sign-in ended by a password change. The cookies are left alone: they
+      // may already be a newer sign-in's, and old ones are refused anyway.
+      if (err instanceof ApiError) return refusedResponse(err);
       throw err;
     }
     if (!userId) {
@@ -195,7 +208,7 @@ export async function POST(request: NextRequest) {
         // A deliberate refusal (an unverified email claiming an existing
         // account) is the caller's answer, with its own status — not a 500.
         if (err instanceof ApiError) {
-          return Response.json({ error: err.code, message: err.message }, { status: err.status });
+          return refusedResponse(err);
         }
         // Anything else must not cost the person their session: create the
         // row without the attribution and say so in the logs.
@@ -217,6 +230,15 @@ export async function POST(request: NextRequest) {
           event: "auth.terms_record_failed",
         });
       }
+    }
+    // Last, right before this browser gets its new cookies: from here on, every
+    // sign-in older than the account's last password change is refused.
+    try {
+      const known = await recordSessionCutoff(userId, idToken, claims);
+      if (!known) retrySessionCutoff(userId, idToken, claims);
+    } catch (err) {
+      if (err instanceof ApiError) return refusedResponse(err);
+      throw err;
     }
     const res = NextResponse.json({ ok: true });
     res.cookies.set(SESSION_COOKIE, idToken, sessionCookieOptions());

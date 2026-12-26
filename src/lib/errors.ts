@@ -33,6 +33,15 @@ export function unauthorized(message = "Authentication required"): ApiError {
   return new ApiError(401, "unauthorized", message);
 }
 
+/**
+ * 401 — the sign-in behind this token was ended by a password change or reset
+ * (`users.sessions_valid_from`). Same `unauthorized` code as any other dead
+ * token: the client's answer is the same, sign in again.
+ */
+export function sessionEnded(): ApiError {
+  return unauthorized("This session has ended. Please sign in again.");
+}
+
 /** 403 — authenticated, but the caller's role doesn't permit this. */
 export function forbidden(message = "You don't have permission to do that"): ApiError {
   return new ApiError(403, "forbidden", message);

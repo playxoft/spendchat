@@ -1,3 +1,4 @@
+import { DirectoryBadges } from "@/components/marketing/directory-badges";
 import { createMetadata } from "@/lib/seo";
 import Link from "next/link";
 import {
@@ -159,6 +160,8 @@ export default function AboutPage() {
           </div>
         ))}
       </dl>
+
+      <DirectoryBadges />
 
       <p className="mt-12 text-center text-muted-foreground">
         {siteConfig.name} is built and maintained by{" "}

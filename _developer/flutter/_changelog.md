@@ -19,6 +19,23 @@ The **Flutter impact** line tells the app team what, if anything, to change.
 
 ---
 
+## 6.18.0 — 2026-12-26
+
+**A password change or reset ends every other session at once.**
+
+- A token from a sign-in before the account's last password change or reset now
+  gets `401 unauthorized` ("This session has ended. Please sign in again."),
+  even if it hasn't expired. Before, it kept working for up to an hour.
+- No new error code and no change to any payload.
+
+**Flutter impact:**
+- None if the app follows the token lifecycle in `01-api-reference.md`: on a
+  401, force-refresh once, then sign out. Firebase refuses that refresh.
+- After changing the password in the app, call `getIdToken(true)` before the
+  next request.
+
+---
+
 ## 6.17.0 — 2026-12-14
 
 **Voice entry is on every plan.**

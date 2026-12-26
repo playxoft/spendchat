@@ -421,6 +421,13 @@
       "when": 1796903254288,
       "tag": "0059_admin_read_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798275813048,
+      "tag": "0060_illegal_goblin_queen",
+      "breakpoints": true
     }
   ]
 }

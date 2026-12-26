@@ -1,6 +1,6 @@
 import { createMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
-import { ADULT_AGE, LEGAL_UPDATED, MIN_AGE } from "@/lib/legal";
+import { ADULT_AGE, MIN_AGE } from "@/lib/legal";
 import { TRASH_DAYS } from "@/lib/plans";
 import { TRIAL_DAYS } from "@/lib/pricing";
 import {
@@ -41,6 +41,8 @@ export const metadata = createMetadata({
  */
 const name = siteConfig.name;
 const op = siteConfig.author;
+/** This page's own date: a clarification here moved neither the other pages nor `LEGAL_VERSION`. */
+const PRIVACY_UPDATED = "December 26, 2026";
 
 const TOC = [
   { id: "summary", title: "The short version" },
@@ -120,7 +122,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated={LEGAL_UPDATED}
+      updated={PRIVACY_UPDATED}
       toc={TOC}
       inShort
       intro={
@@ -608,6 +610,14 @@ export default function PrivacyPage() {
               (api.frankfurter.dev) and, if that fails, jsDelivr (cdn.jsdelivr.net). Like any web
               request, those carry your IP address and browser details, but never the amounts or
               currencies you enter; they handle requests under their own policies.
+            </li>
+            <li>
+              <Term>Directory badges</Term>: our homepage and <In href="/about">About</In> page show
+              badges from sites that list {name}, such as Launchator and StartupBase. Your browser
+              loads each picture from that site, so, like any web request, it carries your IP
+              address and browser details. We never send these sites anything from your account,
+              and the badges don’t appear inside the signed-in app. They handle requests under
+              their own policies.
             </li>
           </LegalList>
         </LegalSubsection>

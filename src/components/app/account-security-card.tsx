@@ -14,11 +14,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
-import { getFirebaseAuth, googleProvider } from "@/lib/firebase";
+import { getFirebaseAuth, googleProvider, syncAfterPasswordChange } from "@/lib/firebase";
 import { firebaseAuthErrorMessage } from "@/lib/auth-errors";
 import { notifyPasswordChanged } from "@/actions/settings";
 
 const MIN_PASSWORD = 8;
+const MAYBE_SAVED =
+  "The connection dropped, so we can't tell if your new password was saved. Sign out and try signing in with it.";
 
 function errorCode(err: unknown): string {
   return err && typeof err === "object" && "code" in err
@@ -39,8 +41,8 @@ async function sendChangeNotice(): Promise<void> {
 /**
  * Sign-in method + password management. Client-only: which providers are linked
  * (Google, email/password) and every password operation live in the Firebase
- * Web SDK, not on our server. `AuthBridge` re-syncs the session cookie when the
- * token rotates after a password change, so nothing here touches cookies.
+ * Web SDK, not on our server. A password change ends every earlier session, so
+ * the forms here await `syncAfterPasswordChange` before calling the server again.
  */
 export function AccountSecurityCard({ email }: { email: string | null }) {
   // null = signed out / not yet restored; otherwise the linked provider ids.
@@ -161,9 +163,17 @@ function ChangePasswordForm({ email }: { email: string | null }) {
       try {
         await updatePassword(user, next);
       } catch (err) {
+        // Firebase saves the password, then reloads the account in a second
+        // request. If only that one failed, the change still went through.
+        if (errorCode(err) === "auth/network-request-failed") {
+          await syncAfterPasswordChange();
+          setError(MAYBE_SAVED);
+          return;
+        }
         setError(firebaseAuthErrorMessage(err, "Couldn't change your password."));
         return;
       }
+      await syncAfterPasswordChange();
       await sendChangeNotice();
       toast.success("Password changed");
       setCurrent("");
@@ -174,7 +184,9 @@ function ChangePasswordForm({ email }: { email: string | null }) {
 
   return (
     <form onSubmit={submit} className="max-w-sm space-y-4">
-      <p className="text-sm text-muted-foreground">Change the password you use to sign in.</p>
+      <p className="text-sm text-muted-foreground">
+        Change the password you use to sign in. This signs you out on every other device.
+      </p>
       <UsernameHint email={email} />
       <div className="space-y-1.5">
         <Label htmlFor="current-password">Current password</Label>
@@ -261,9 +273,17 @@ function CreatePasswordForm({
           }
         }
       } catch (err) {
+        // Firebase saves the password, then reloads the account in a second
+        // request. If only that one failed, the change still went through.
+        if (errorCode(err) === "auth/network-request-failed") {
+          await syncAfterPasswordChange();
+          setError(MAYBE_SAVED);
+          return;
+        }
         setError(firebaseAuthErrorMessage(err, "Couldn't set a password."));
         return;
       }
+      await syncAfterPasswordChange();
       await sendChangeNotice();
       toast.success("Password created — you can now sign in with your email and password.");
       setNext("");

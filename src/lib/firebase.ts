@@ -87,6 +87,37 @@ export async function syncSession(
   return "failed";
 }
 
+/** `AuthBridge`'s requests still in flight. */
+const bridgeRequests = new Set<Promise<unknown>>();
+
+/** Registers one of `AuthBridge`'s session requests, for `syncAfterPasswordChange`. */
+export function trackBridgeRequest<T>(request: Promise<T>): Promise<T> {
+  const settled = request.catch(() => {}).finally(() => bridgeRequests.delete(settled));
+  bridgeRequests.add(settled);
+  return request;
+}
+
+/**
+ * Give this browser its new session after a password change, which ends every
+ * session from before it — this browser's old cookies included. Await it before
+ * the next request to our server.
+ *
+ * Re-verifying the old password makes `AuthBridge` post a token that the change
+ * then ends. If that slower answer landed last, its cookies would sign this
+ * browser out, so wait for the bridge first and write ours after.
+ *
+ * Never throws: the password has already changed, and the bridge posts the new
+ * token too.
+ */
+export async function syncAfterPasswordChange(): Promise<void> {
+  try {
+    await Promise.all(bridgeRequests);
+    await syncSession();
+  } catch {
+    // The next token change or page load re-syncs.
+  }
+}
+
 /** Whether a `/api/auth/session` answer is the suspended account's 403. */
 export async function isSuspendedResponse(res: Response): Promise<boolean> {
   if (res.status !== 403) return false;
