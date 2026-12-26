@@ -19,6 +19,8 @@ import { firebaseAuthErrorMessage } from "@/lib/auth-errors";
 import { notifyPasswordChanged } from "@/actions/settings";
 
 const MIN_PASSWORD = 8;
+const MAYBE_SAVED =
+  "The connection dropped, so we can't tell if your new password was saved. Sign out and try signing in with it.";
 
 function errorCode(err: unknown): string {
   return err && typeof err === "object" && "code" in err
@@ -161,6 +163,13 @@ function ChangePasswordForm({ email }: { email: string | null }) {
       try {
         await updatePassword(user, next);
       } catch (err) {
+        // Firebase saves the password, then reloads the account in a second
+        // request. If only that one failed, the change still went through.
+        if (errorCode(err) === "auth/network-request-failed") {
+          await syncAfterPasswordChange();
+          setError(MAYBE_SAVED);
+          return;
+        }
         setError(firebaseAuthErrorMessage(err, "Couldn't change your password."));
         return;
       }
@@ -264,6 +273,13 @@ function CreatePasswordForm({
           }
         }
       } catch (err) {
+        // Firebase saves the password, then reloads the account in a second
+        // request. If only that one failed, the change still went through.
+        if (errorCode(err) === "auth/network-request-failed") {
+          await syncAfterPasswordChange();
+          setError(MAYBE_SAVED);
+          return;
+        }
         setError(firebaseAuthErrorMessage(err, "Couldn't set a password."));
         return;
       }

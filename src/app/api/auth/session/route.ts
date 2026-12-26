@@ -3,7 +3,7 @@ import { hasVerifiedEmail, verifyFirebaseIdToken } from "@/lib/firebase-verify";
 import { accountExistsFor, resolveUser, syncUserProfile } from "@/lib/identity";
 import { attributionInputSchema, type AttributionInput } from "@/lib/attribution";
 import { LEGAL_VERSION, isCurrentLegalVersion } from "@/lib/legal";
-import { recordSessionCutoff } from "@/services/session-revocation";
+import { recordSessionCutoff, retrySessionCutoff } from "@/services/session-revocation";
 import { acceptTerms } from "@/services/terms";
 import { ApiError, isAccountSuspended } from "@/lib/errors";
 import { ACCOUNT_SUSPENDED_CODE, ACCOUNT_SUSPENDED_MESSAGE } from "@/lib/auth-errors";
@@ -234,7 +234,8 @@ export async function POST(request: NextRequest) {
     // Last, right before this browser gets its new cookies: from here on, every
     // sign-in older than the account's last password change is refused.
     try {
-      await recordSessionCutoff(userId, idToken, claims);
+      const known = await recordSessionCutoff(userId, idToken, claims);
+      if (!known) retrySessionCutoff(userId, idToken, claims);
     } catch (err) {
       if (err instanceof ApiError) return refusedResponse(err);
       throw err;

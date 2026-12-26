@@ -3,7 +3,7 @@ import { and, eq, isNull, lte, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
 import { accountSuspended, conflict, sessionEnded } from "@/lib/errors";
-import type { FirebaseTokenClaims } from "@/lib/firebase-verify";
+import { signedInAt, type FirebaseTokenClaims } from "@/lib/firebase-verify";
 import { setLogContext } from "@/lib/log-context";
 import type { AttributionInput } from "@/lib/attribution";
 import type { SessionUser } from "@/lib/auth";
@@ -37,11 +37,6 @@ const sessionColumns = {
 
 type AccountRow = SessionUser & { bannedAt: Date | null; sessionsValidFrom: Date | null };
 
-/** When the token's sign-in happened. The epoch if the claim is missing, so a cutoff refuses it. */
-function signedInAt(claims: FirebaseTokenClaims): Date {
-  return new Date(typeof claims.auth_time === "number" ? claims.auth_time * 1000 : 0);
-}
-
 /**
  * The account a lookup reached, or a 403 `account_suspended` when a site admin
  * has banned it (`users.banned_at`). Every path out of `resolveUser` comes
@@ -74,17 +69,19 @@ function admit(row: AccountRow, claims: FirebaseTokenClaims): SessionUser {
  * A banned account is returned (so the caller refuses it) but **not**
  * relinked: the `CASE` keeps its `firebase_uid`, which is the Firebase account
  * the ban disabled. Relinking would move the ban's Firebase lock off the login
- * it was put on, and unbanning would then re-enable the wrong one.
+ * it was put on, and unbanning would then re-enable the wrong one. The same
+ * goes for a sign-in that a password change ended, which is refused too.
  */
 async function linkAccountByEmail(
   firebaseUid: string,
   email: string,
+  signedIn: Date,
 ): Promise<AccountRow | null> {
   const db = getDb();
   const [row] = await db
     .update(users)
     .set({
-      firebaseUid: sql`case when ${users.bannedAt} is null then ${firebaseUid} else ${users.firebaseUid} end`,
+      firebaseUid: sql`case when ${users.bannedAt} is null and (${users.sessionsValidFrom} is null or ${users.sessionsValidFrom} <= ${signedIn.toISOString()}::timestamptz) then ${firebaseUid} else ${users.firebaseUid} end`,
       updatedAt: new Date(),
     })
     .where(sql`lower(${users.email}) = ${email}`)
@@ -142,7 +139,7 @@ export async function resolveUser(
 
   // Same email, different provider: link rather than insert a duplicate.
   if (email && emailVerified) {
-    const linked = await linkAccountByEmail(firebaseUid, email);
+    const linked = await linkAccountByEmail(firebaseUid, email, signedInAt(claims));
     if (linked) return admit(linked, claims);
   }
 
@@ -161,7 +158,7 @@ export async function resolveUser(
     // concurrent first sign-in (retry the link), or the email is unverified
     // and already belongs to an account it must not claim.
     if (email && emailVerified) {
-      const linked = await linkAccountByEmail(firebaseUid, email);
+      const linked = await linkAccountByEmail(firebaseUid, email, signedInAt(claims));
       if (linked) return admit(linked, claims);
     }
     throw conflict("This email is already registered with a different sign-in method");

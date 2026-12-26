@@ -125,6 +125,59 @@ describe("a password change ends earlier sessions", () => {
   });
 });
 
+describe("when an answer is late, missing or already too late", () => {
+  const revoked = () => Response.json({ error: { message: "TOKEN_EXPIRED" } }, { status: 400 });
+
+  it("asks again after the response when a web sign-in got no answer", async () => {
+    google = validSince(now - 1000);
+    await post(token(now - 300));
+    let calls = 0;
+    google = () => (calls++ ? validSince(now - 6)() : new Response("no", { status: 500 }));
+    expect((await post(token(now - 6))).status).toBe(200);
+    await settleDeferred();
+    expect(await web(token(now - 300))).toBe("none");
+  });
+
+  it("asks again on the API's next call when the first got no answer", async () => {
+    google = () => new Response("no", { status: 500 });
+    await api(token(now - 8));
+    await settleDeferred();
+    expect(await cutoff()).toBeNull();
+    google = validSince(now - 8);
+    await api(token(now - 8));
+    await settleDeferred();
+    expect(await cutoff()).toEqual(new Date((now - 8) * 1000));
+  });
+
+  it("ends a revoked sign-in for good, on the API and the web", async () => {
+    google = revoked;
+    await api(token(now - 9)); // answered before Firebase was asked
+    await settleDeferred();
+    await expect(api(token(now - 9))).rejects.toMatchObject({ status: 401 });
+    expect(await web(token(now - 9))).toBe("none");
+  });
+
+  it("gives no cookies to a sign-in that another tab's password change ended meanwhile", async () => {
+    google = validSince(now - 1000);
+    await post(token(now - 300));
+    fetchSpy.mockImplementation(async () => {
+      await getTestDb().update(users).set({ sessionsValidFrom: new Date((now - 2) * 1000) });
+      return validSince(now - 1000)();
+    });
+    const res = await post(token(now - 10));
+    expect(res.status).toBe(401);
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("doesn't relink the account to an ended sign-in's Firebase login", async () => {
+    google = validSince(now - 5);
+    await post(token(now - 5));
+    const stale = JSON.stringify({ sub: "uid-old", email: "uid-1@x.com", email_verified: true, auth_time: now - 300 });
+    await expect(api(stale)).rejects.toMatchObject({ status: 401 });
+    expect(await cutoff()).toBeTruthy(); // still found by uid-1
+  });
+});
+
 describe("asking Firebase", () => {
   it("doesn't for an older sign-in (page loads, hourly refreshes)", async () => {
     expect((await post(token(now - 3600))).status).toBe(200);

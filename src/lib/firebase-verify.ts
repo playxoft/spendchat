@@ -39,6 +39,11 @@ export function hasVerifiedEmail(claims: FirebaseTokenClaims): boolean {
   return !claims.email || claims.email_verified === true;
 }
 
+/** When the token's sign-in happened. The epoch if the claim is missing, so any session cutoff refuses it. */
+export function signedInAt(claims: FirebaseTokenClaims): Date {
+  return new Date(typeof claims.auth_time === "number" ? claims.auth_time * 1000 : 0);
+}
+
 /** Google's Secure Token public keys, in JWKS form (not the x509 endpoint). */
 const JWKS_URL = new URL(
   "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
