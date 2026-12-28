@@ -356,6 +356,22 @@ Authentication, secrets via Doppler.
   `/docs/mcp` guide) must name every tool. Uploads: inline text/base64 (≤ 1 MB), an https
   `sourceUrl` (`lib/mcp/remote-file.ts`), or a one-time 15-minute upload link
   (`/api/mcp/upload/<scu_…>`, `mcp_upload_tickets`) for agents with a shell.
+- **AI features are 18+ (`lib/ai-age.ts`).** Google's Gemini terms (Vertex AI §20(d), the
+  Gemini API's "Age Requirements") bar use by under-18s; SpendChat stays open from 13
+  (`AGE_RULES`), so every charged AI call checks `users.age_group` in `chargeUnderLocks`
+  (web and API) and `askQuestion` checks it too (sample answers aren't charged): null →
+  403 `ai_age_required`, `minor` → `ai_age_restricted`. The app's `PlanProvider.reportFailure`
+  opens the age dialog on either code; the answer is set by `answerAiAge` / `POST /api/v1/me/age`
+  and in Settings → Account. A new AI feature must charge through `ai-quota.ts` or call
+  `assertAiAge` itself. Self-declared — not a substitute for the app-wide age decision.
+- **Student discount: once per person, ever (`services/students.ts`, `/student`).** Students 18+
+  (`STUDENT_MIN_AGE`), proved by a college email or a student ID photo checked by hand in the
+  support inbox. The admin's Student preset (`createDiscount` with `student`) refuses a code for an
+  address already in `student_verifications` (proof or account email, lowercased) and records it
+  with the code, in the same transaction as the audit row (which never holds the addresses). Rows
+  outlive the account (`user_id` set null) and are swept after `STUDENT_RECORD_YEARS` (5) by the
+  message-retention cron. ID photos are never stored in the app; deleting them from the inbox
+  within 30 days is an operational duty the Privacy Policy promises.
 - **Trash: every read excludes trashed rows.** `transactions`, `files`, `folders` and `profiles`
   carry `deleted_at` (`timestamptz(3)`): deleting a transaction, a profile, or (Plus/Pro) a file or
   folder moves it to the trash for `TRASH_DAYS` (30), and a daily cron purges it (`lib/trash-purge.ts`).

@@ -563,7 +563,7 @@ export function pricingFaqs({ selfHost = false }: { selfHost?: boolean } = {}): 
     },
     {
       q: "Is there a student discount?",
-      a: `Yes — ${studentOffer()} on Plus and Pro, for ${STUDENT_DISCOUNT_MONTHS} months whichever way you pay (12 monthly, 4 quarterly or 1 yearly bill). We check it by hand: email ${siteConfig.supportEmail} from your college email, or with a photo of your student ID.`,
+      a: `Yes — ${studentOffer()} on Plus and Pro, for ${STUDENT_DISCOUNT_MONTHS} months whichever way you pay (12 monthly, 4 quarterly or 1 yearly bill), for students 18 or older, once per person. We check it by hand: email ${siteConfig.supportEmail} from your college email, or with a photo of your student ID. Everything about it is on the student discount page, /student.`,
     },
     {
       q: "I already use SpendChat for free. What changes?",

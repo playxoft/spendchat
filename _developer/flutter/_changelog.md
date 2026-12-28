@@ -19,6 +19,29 @@ The **Flutter impact** line tells the app team what, if anything, to change.
 
 ---
 
+## 7.0.0 — 2026-12-29
+
+**AI features are for adults only.**
+
+- Google's terms for Gemini — the model behind `POST /ai/parse` and
+  `POST /ai/transcribe` — bar its use by people under 18. SpendChat stays open
+  from 13 (with a parent's OK under 18), so the AI endpoints now check the
+  person's own answer to "Are you 18 or older?".
+- New `POST /me/age` `{ adult: boolean }` → `{ ageGroup }` records it;
+  `GET /me` returns it as `user.ageGroup` (`"adult"`, `"minor"` or `null` =
+  not asked).
+- Both AI endpoints now return **403 `ai_age_required`** until it's answered,
+  and **403 `ai_age_restricted`** for an answer of "no" — after the `ai` rate
+  limit and the editor-role check, before the allowance is touched.
+
+**Flutter impact: breaking.** AI calls fail with `ai_age_required` until the
+app asks. On that code, show "Are you 18 or older?" (yes / no), send the answer
+to `POST /me/age`, and retry on yes; on `ai_age_restricted` (or
+`user.ageGroup == "minor"`) hide or disable AI entry and voice, and say why.
+Offer the same choice in the app's account settings.
+
+---
+
 ## 6.18.0 — 2026-12-26
 
 **A password change or reset ends every other session at once.**

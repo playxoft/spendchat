@@ -1,4 +1,5 @@
 import "server-only";
+import { assertAiAge } from "@/lib/ai-age";
 import { and, asc, desc, eq, gt, gte, isNull, lt, lte, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { aiTopups, aiUsageLog } from "@/db/schema";
@@ -157,6 +158,9 @@ async function chargeUnderLocks(
   workspaceId: string,
   decide: (tx: Tx, now: Date) => Promise<{ kind: AiKind; units: number }>,
 ): Promise<AiCharge> {
+  // Adults only, before anything is counted or a model is called: every
+  // charged AI call (parse, voice, SpendChat AI — web and API) comes through here.
+  await assertAiAge(userId);
   const ent = await getWorkspaceEntitlements(workspaceId);
   const now = new Date();
   const db = getDb();

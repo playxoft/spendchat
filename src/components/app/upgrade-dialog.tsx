@@ -25,6 +25,8 @@ import { formatAmount, isPaidPersonalPlan, quote, type Currency } from "@/lib/pr
 import { siteConfig } from "@/lib/site";
 import type { AddLimitsData } from "@/lib/add-limits";
 import { PlanBadge } from "./plan-badge";
+import { AiAgeDialog, type AiAgeAsk } from "./ai-age-dialog";
+import { isAiAgeCode } from "@/lib/ai-age-rules";
 
 /**
  * The workspace's plan, shared with deep client components (the composer's
@@ -89,6 +91,9 @@ export function PlanProvider({
 }: PlanState & { children: React.ReactNode }) {
   const [info, setInfo] = React.useState<PlanLimitInfo | null>(null);
   const [open, setOpen] = React.useState(false);
+  // An AI call stopped by the age rule (`lib/ai-age.ts`) asks "Are you 18 or
+  // older?" — or says why AI is off — instead of a toast.
+  const [ageAsk, setAgeAsk] = React.useState<AiAgeAsk | null>(null);
 
   const showUpgrade = React.useCallback((next: PlanLimitInfo) => {
     setInfo(next);
@@ -108,6 +113,7 @@ export function PlanProvider({
   const reportFailure = React.useCallback(
     (res: FailureLike, fallback?: string) => {
       if (res.ok) return;
+      if (isAiAgeCode(res.code)) return void setAgeAsk(res.code);
       if (!handlePlanLimit(res)) toast.error(res.error ?? fallback ?? "Something went wrong");
     },
     [handlePlanLimit],
@@ -145,6 +151,7 @@ export function PlanProvider({
         onOpenChange={setOpen}
         currency={state.currency}
       />
+      <AiAgeDialog ask={ageAsk} onClose={() => setAgeAsk(null)} />
     </PlanContext.Provider>
   );
 }

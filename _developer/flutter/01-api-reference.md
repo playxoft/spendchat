@@ -6,7 +6,7 @@ machine-readable spec is **[openapi.yaml](./openapi.yaml)** (OpenAPI 3.1) — yo
 can generate Dart models from it. **Where they differ, this doc reflects the
 actual server code.**
 
-**API spec version: 6.18.0.** Every API change bumps this version and is logged
+**API spec version: 7.0.0.** Every API change bumps this version and is logged
 in **[_changelog.md](./_changelog.md)** — check it to see what the Flutter app
 needs to update.
 
@@ -64,6 +64,8 @@ Every JSON response uses one of two shapes:
 | `rate_limited` | 429 | Over a **per-person rate limit** for the plan (since 6.6.0, any endpoint — see § Rate limits). `Retry-After` header = seconds to wait; `details` = `{ bucket, window, retryAfterSeconds }` |
 | `payload_too_large` | 413 | An uploaded attachment file exceeds 5 MB, or the whole request body is larger than the endpoint's limits could ever allow (rejected from `Content-Length`, before the body is read) |
 | `storage_quota_exceeded` | 413 | The upload would push the workspace past its plan's storage — 1 / 5 / 20 GB on Free / Plus / Pro (message says how much space remains — displayable as-is; since 6.5.0 `details` is a `PlanLimitDetails` with `limit: "storage"`; `used` includes the trash, and since 6.7.0 `details.trashBytes` says how much of it emptying the trash would free) |
+| `ai_age_required` | 403 | An AI endpoint (`/ai/parse`, `/ai/transcribe`) before the person has answered "Are you 18 or older?". Ask, send the answer to `POST /me/age`, then retry. Since 7.0.0. |
+| `ai_age_restricted` | 403 | An AI endpoint for someone who answered that they're under 18 — Google's Gemini terms bar under-18s. Show that AI features are off; nothing else changes. Since 7.0.0. |
 | `ai_failed` | 502 | The upstream AI model provider errored — retry is reasonable |
 | `ai_unavailable` | 503 | That AI feature's model isn't configured on the server (feature off) |
 | `storage_unavailable` | 503 | File storage (R2) isn't configured on the server (attachments off) |
@@ -857,7 +859,8 @@ once — that's what makes code-mixed speech ("groceries-க்கு 500 rupees
 ### `/me` payload
 ```jsonc
 {
-  "user": { "id": "uuid", "email": "a@b.com" | null, "name": "Ada" | null },
+  "user": { "id": "uuid", "email": "a@b.com" | null, "name": "Ada" | null,
+            "ageGroup": "adult" | "minor" | null },   // 7.0.0: "Are you 18 or older?" — null = not asked; AI needs "adult"
   "settings": { …Settings },
   "workspace": { …Workspace }
 }
@@ -946,6 +949,7 @@ the debug/about screen so a bug report names the exact deploy, and link
 | Method & path | Body | Success | Notes |
 |---|---|---|---|
 | `GET /me` | — | 200 `{ user, settings, workspace }` | Current user + settings + current workspace |
+| `POST /me/age` | `{ adult: boolean }` | 200 `data: { ageGroup: "adult" \| "minor" }` | The person's answer to "Are you 18 or older?" — the AI endpoints need `adult` (7.0.0). Ask when an AI call returns `ai_age_required`, then retry; changeable any time. Ignores `X-Workspace-Id`. 400 bad JSON; 422 missing/non-boolean `adult`. |
 
 ### Workspaces
 | Method & path | Body | Success | Notes |
@@ -1070,6 +1074,14 @@ characters (422 past that), and blank or `null` means none.
 | `DELETE /file-shares/{id}` | — | 200 `data: { id, deleted: true }` | Editor. Token stops working immediately. 422; 404 |
 
 ### AI (assisted entry — both endpoints cost money server-side, so they're extra-gated)
+**Adults only (7.0.0).** Google's terms for Gemini, the model behind both
+endpoints, bar its use by people under 18. Both endpoints first need the
+person's answer to "Are you 18 or older?" (`user.ageGroup` on `GET /me`, set
+with `POST /me/age`): not answered → **403 `ai_age_required`** (ask, then
+retry); answered no → **403 `ai_age_restricted`** (show that AI is off — hide
+or disable the AI entry points). This comes after the `ai` rate limit and the
+editor-role check, before the allowance is touched.
+
 Both require the **editor** role (403 for viewers — hide the UI) and share the
 per-person **`ai` rate limit** (429 `rate_limited` + `Retry-After`, checked
 first — §1 · Rate limits; it replaced the 30 calls/hour quota in 6.6.0). Since

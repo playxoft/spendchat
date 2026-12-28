@@ -184,6 +184,7 @@ describe("every server action is rate limited", () => {
         "listTrashPage",
         "loadRestoredTransactions",
         "revealMcpConnectionUrl",
+        "answerAiAge",
         // the person's own UI preferences (and their own one-off terms acceptance)
         "acceptTerms",
         "dismissInviteNudge",

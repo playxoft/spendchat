@@ -40,6 +40,7 @@ import {
   adminGrantPlanSchema,
 } from "@/lib/validation";
 import { reserveBillingCall } from "@/services/billing";
+import { findStudentRecord, recordStudent } from "@/services/students";
 import { lockWorkspaceBilling, settleWorkspacePlan, type Tx } from "@/services/workspace-plan";
 
 /**
@@ -473,18 +474,48 @@ export async function listDiscounts(admin: Admin): Promise<Discount[]> {
 export async function createDiscount(admin: Admin, input: unknown): Promise<Discount> {
   assertAdmin(admin);
   const form = parseOrThrow(adminCreateDiscountSchema, input);
+  const student = form.student ?? null;
+  if (student) {
+    // One per person, ever: refused before anything is made at the provider.
+    if (form.usageLimit !== 1) throw badRequest("A student's code is for one use — set uses allowed to 1.");
+    const earlier = await findStudentRecord([student.email, student.accountEmail ?? ""]);
+    if (earlier) {
+      throw conflict(
+        `${earlier.email} already got the student discount on ${earlier.createdAt.toISOString().slice(0, 10)} — it's once per person.`,
+      );
+    }
+  }
   const config = requireBillingConfig();
   await reserveBillingCall(admin.id, "createDiscount");
   const raw = await dodo.createDiscount(config, discountRequest(form, config.products, admin.id));
   const d = parseDiscount(raw, config.products);
-  await audit(getDb(), admin, "create_discount", {}, {
-    discountId: d?.id ?? null,
-    percent: form.percent,
-    cycles: form.cycles,
-    plans: form.plans,
-    periods: form.periods,
-    usageLimit: form.usageLimit,
-    lastDay: form.lastDay,
+  await getDb().transaction(async (tx) => {
+    const studentRecordId = student
+      ? await recordStudent(tx, {
+          email: student.email,
+          accountEmail: student.accountEmail,
+          proof: student.proof,
+          percent: form.percent,
+          discountId: d?.id ?? null,
+          verifiedBy: admin.id,
+        }).catch((err: unknown) => {
+          // Two admins recording the same student at once: the unique index
+          // keeps one. The second code exists at the provider — delete it there.
+          if (isUniqueViolation(err)) throw conflict("This student was just recorded by someone else. Delete the code you made.");
+          throw err;
+        })
+      : null;
+    // The addresses stay out of the log; the record's id traces it.
+    await audit(tx, admin, "create_discount", {}, {
+      discountId: d?.id ?? null,
+      percent: form.percent,
+      cycles: form.cycles,
+      plans: form.plans,
+      periods: form.periods,
+      usageLimit: form.usageLimit,
+      lastDay: form.lastDay,
+      ...(student ? { student: true, proof: student.proof, studentRecordId } : {}),
+    });
   });
   if (!d) throw conflict("The payment provider made the code but sent back something unreadable — reload to see it.");
   return d;

@@ -1352,6 +1352,24 @@ export const adminCreateDiscountSchema = z.object({
   usageLimit: z.number().int().min(1).max(PROMO_CODE_REDEMPTIONS_MAX).nullable(),
   lastDay: lastDaySchema,
   name: z.string().trim().max(DISCOUNT_NAME_MAX).optional().transform((v) => v || null),
+  /**
+   * A student's code (the Student preset): who it's for, recorded in
+   * `student_verifications` so the discount stays one per person.
+   */
+  student: z
+    .object({
+      email: z.string().trim().toLowerCase().max(254).email("Enter the email the student proved it from"),
+      accountEmail: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .max(254)
+        .optional()
+        .transform((v) => v || null)
+        .refine((v) => v === null || z.string().email().safeParse(v).success, "Enter a valid account email"),
+      proof: z.enum(["college_email", "student_id"]),
+    })
+    .optional(),
 });
 export type AdminCreateDiscountInput = z.input<typeof adminCreateDiscountSchema>;
 

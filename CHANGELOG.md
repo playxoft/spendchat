@@ -38,8 +38,24 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
   button, and pauses when you scroll away. If you declined cookies (or your
   browser sends Global Privacy Control), nothing from YouTube loads until you
   press play. The Privacy and Cookie policies now list it.
+- **A student discount page at /student.** Who qualifies (students 18 and
+  over at a college or university, any country), what it's worth in your own
+  currency for each plan and billing period, how to get a code (a prefilled
+  email with your college address or student ID), what happens to your proof,
+  and the rules in one paragraph. The home page and the pricing page link to
+  it, and it's in the footer.
+- Site admins record each student code's emails when they make it, and a
+  second code for the same person is refused — the student discount is once
+  per person, ever. Records are kept five years, also after the account is
+  deleted, and never hold the ID photo.
 
 ### Changed
+- **AI features are for people 18 and older.** Google's terms for Gemini,
+  which runs AI entry, voice entry and SpendChat AI, don't allow its use by
+  under-18s. The first time you use one, SpendChat asks whether you're 18 or
+  older; if you're not, AI stays off and everything else works the same.
+  Change your answer in Settings → Account. The Terms and Privacy Policy say
+  so, and the mobile API gets `POST /me/age` (API 7.0.0).
 - Site admins see each promo code in the admin list again (hidden until you
   click Show, with a copy button). Codes made before this release only kept
   their hint.

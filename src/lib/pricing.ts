@@ -307,3 +307,24 @@ export function quote(plan: PaidPersonalPlan, period: Period, currency: Currency
   const price = toMajor(minor, currency);
   return { priceMinor: minor, price, perMonth: divide(price, PERIOD_MONTHS[period], currency) };
 }
+
+/**
+ * A student's price for one billing period of `plan`, and what the discounted
+ * year saves, in major units — display only (the /student page): the payment
+ * provider applies the percentage itself at checkout, which may round a unit
+ * differently.
+ */
+export function studentQuote(
+  plan: PaidPersonalPlan,
+  period: Period,
+  currency: Currency,
+  now: Date = new Date(),
+): { full: number; student: number; savedOverYear: number } {
+  const fullMinor = priceMinor(plan, period, currency);
+  const studentMinor = Math.round(fullMinor * (1 - studentDiscount(now)));
+  return {
+    full: toMajor(fullMinor, currency),
+    student: toMajor(studentMinor, currency),
+    savedOverYear: toMajor((fullMinor - studentMinor) * studentDiscountCycles(period), currency),
+  };
+}

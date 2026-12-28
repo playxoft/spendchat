@@ -13,6 +13,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/compare", priority: 0.7, freq: "monthly" },
     { path: "/tools", priority: 0.8, freq: "monthly" },
     { path: "/pricing", priority: 0.7, freq: "monthly" },
+    { path: "/student", priority: 0.7, freq: "monthly" },
     { path: "/blog", priority: 0.7, freq: "weekly" },
     { path: "/docs", priority: 0.7, freq: "monthly" },
     { path: "/docs/mcp", priority: 0.7, freq: "monthly" },

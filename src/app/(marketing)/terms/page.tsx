@@ -142,6 +142,12 @@ export default function TermsPage() {
           doing so by the laws that apply to you, including economic sanctions laws.
         </p>
         <p>
+          <Term>2.3A AI features are for adults.</Term> AI entry, voice entry and SpendChat AI are
+          for people 18 and older, because our AI provider’s terms don’t allow its use by people
+          under 18. Before you first use one, we ask whether you’re 18 or older; answer truthfully.
+          If you’re under 18, they stay off, and everything else in the Service works the same.
+        </p>
+        <p>
           <Term>2.4 Using the Service for an organisation.</Term> If you use the Service on
           behalf of a company, firm or other organisation, you confirm that you are authorised to
           accept these Terms on its behalf, and “you” includes that organisation. An organisation

@@ -21,6 +21,8 @@ describe("GET /api/v1/me", () => {
       id: uid("user-1"),
       email: "user-1@example.com",
       name: "user-1",
+      // 7.0.0: the "Are you 18 or older?" answer — not asked yet for a new account.
+      ageGroup: null,
     });
     // User settings no longer carry currency/locale — only theme + input mode.
     // A new account starts on the one-field composer.

@@ -35,6 +35,7 @@ const product: FooterGroup = {
     { href: "/compare", label: "Compare" },
     { href: "/tools", label: "Free tools" },
     { href: "/pricing", label: "Pricing" },
+    { href: "/student", label: "Student discount" },
     { href: "/docs", label: "Docs" },
     { href: "/blog", label: "Blog" },
     { href: "/app", label: SIGNED_IN_LABEL },

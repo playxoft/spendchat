@@ -1,4 +1,5 @@
 import "server-only";
+import { assertAiAge } from "@/lib/ai-age";
 import { cache } from "react";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -357,6 +358,9 @@ export async function askQuestion(
   if (!(await canWriteInWorkspace(userId, workspace.id))) {
     throw forbidden(ASK_NEEDS_EDIT_MESSAGE);
   }
+  // Adults only — here as well as in the charge, because a sample answer
+  // (dev, tests, beta) is never charged.
+  await assertAiAge(userId);
   const mode = chatAnswerMode();
   if (mode === "unavailable") throw aiUnavailableForChat();
   if (mode === "sample") {

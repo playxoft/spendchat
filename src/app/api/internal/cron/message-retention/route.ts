@@ -4,6 +4,7 @@ import { withRequestContext } from "@/lib/request-context";
 import { purgeOldContactMessages } from "@/services/contact";
 import { purgeOldFeedback } from "@/services/feedback";
 import { purgeMcpRecords } from "@/services/mcp-runtime";
+import { purgeStudentRecords } from "@/services/students";
 
 /**
  * POST /api/internal/cron/message-retention — the daily sweep that deletes
@@ -42,8 +43,10 @@ export async function POST(request: Request): Promise<Response> {
     const contact = await attempt("contact message", () => purgeOldContactMessages());
     const feedback = await attempt("feedback", () => purgeOldFeedback());
     const mcp = await attempt("MCP", () => purgeMcpRecords());
-    const ok = contact !== null && feedback !== null && mcp !== null;
-    return Response.json({ ok, contact, feedback, mcp }, { status: ok ? 200 : 500 });
+    // Student discount records past STUDENT_RECORD_YEARS (lib/students.ts).
+    const students = await attempt("student", () => purgeStudentRecords());
+    const ok = contact !== null && feedback !== null && mcp !== null && students !== null;
+    return Response.json({ ok, contact, feedback, mcp, students }, { status: ok ? 200 : 500 });
   });
 }
 

@@ -4,6 +4,7 @@ import { billingAvailable } from "@/lib/billing-config";
 import { DodoError } from "@/lib/dodo";
 import { describeError } from "@/lib/logger";
 import * as admin from "@/services/admin";
+import { listStudentRecords } from "@/services/students";
 import { AdminPageHeader } from "@/components/admin/admin-ui";
 import { AdminDiscounts } from "@/components/app/admin/admin-discounts";
 
@@ -38,6 +39,7 @@ export default async function AdminDiscountsPage() {
 async function Discounts({ user }: { user: { id: string; email: string | null } }) {
   let discounts: Awaited<ReturnType<typeof admin.listDiscounts>> | null = null;
   let error: string | null = null;
+  const students = await listStudentRecords(user);
   try {
     discounts = await admin.listDiscounts(user);
   } catch (err) {
@@ -46,5 +48,5 @@ async function Discounts({ user }: { user: { id: string; email: string | null } 
         ? "the provider's API key can't manage discounts. Give the key in DODO_PAYMENTS_API_KEY the discounts:read and discounts:write permissions (Dodo → Developer → API Keys), or make a new key with them."
         : describeError(err);
   }
-  return <AdminDiscounts discounts={discounts} error={error} />;
+  return <AdminDiscounts discounts={discounts} error={error} students={students} />;
 }

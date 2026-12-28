@@ -25,6 +25,9 @@ export async function registerUser(alias: string): Promise<void> {
       firebaseUid: `fb-${uid(alias)}`,
       name: alias,
       email: `${alias}@example.com`,
+      // Test users have answered "Are you 18 or older?" with yes, so the AI
+      // features work (lib/ai-age.ts); tests of the age rule change it.
+      ageGroup: "adult",
     })
     .onConflictDoNothing();
 }

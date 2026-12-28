@@ -13,6 +13,9 @@ import { AccountSecurityCard } from "@/components/app/account-security-card";
 import { AccountSignOut } from "@/components/app/account-sign-out";
 import { DangerZone } from "@/components/app/danger-zone";
 import { NewsEmailsSetting } from "@/components/app/news-emails-setting";
+import { AiAgeSetting } from "@/components/app/ai-age-setting";
+import { getAgeGroup } from "@/lib/ai-age";
+import { AI_MIN_AGE } from "@/lib/ai-age-rules";
 import { WorkspaceCurrencyForm } from "@/components/app/workspace-currency-form";
 
 export const dynamic = "force-dynamic";
@@ -25,9 +28,10 @@ export const metadata: Metadata = {
 export default async function AccountSettingsPage() {
   const { user, workspace } = await getAppContext();
   const isAdmin = workspace.role === "admin";
-  const [profiles, account] = await Promise.all([
+  const [profiles, account, ageGroup] = await Promise.all([
     getProfiles(user.id, workspace.id),
     getAccountProfile(user.id),
+    getAgeGroup(user.id),
   ]);
 
   return (
@@ -72,6 +76,19 @@ export default async function AccountSettingsPage() {
         </CardHeader>
         <CardContent>
           <NewsEmailsSetting initialOn={account?.newsEmails === true} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Age &amp; AI features</CardTitle>
+          <CardDescription>
+            AI entry, voice entry and SpendChat AI are for people {AI_MIN_AGE} and older, as our AI
+            provider&apos;s terms require.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <AiAgeSetting initial={ageGroup} />
         </CardContent>
       </Card>
 

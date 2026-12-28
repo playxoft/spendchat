@@ -90,6 +90,17 @@ export const organizationKindEnum = pgEnum("organization_kind", ["personal", "bu
 export const workspacePlanEnum = pgEnum("workspace_plan", PERSONAL_PLANS);
 
 /**
+ * What a person said about their age, for the AI features: Google's terms for
+ * Gemini (Vertex AI §20(d), the Gemini API's "Age Requirements") bar its use
+ * by under-18s, so AI entry, voice and SpendChat AI are for adults only
+ * (`lib/ai-age.ts`). Self-declared, asked the first time someone uses AI.
+ */
+export const ageGroupEnum = pgEnum("age_group", ["adult", "minor"]);
+
+/** How a student proved they study: a college email, or a photo of a current student ID. */
+export const studentProofEnum = pgEnum("student_proof", ["college_email", "student_id"]);
+
+/**
  * How often a paid plan renews: every 1, 3 or 12 months — `Period` in
  * `lib/pricing.ts` (`tests/unit/billing-catalog.test.ts` keeps the two equal).
  */
@@ -182,6 +193,12 @@ export const users = pgTable(
     // route and the REST API, at most once per `LAST_SEEN_EVERY` (throttled in
     // the UPDATE's own WHERE). For the admin's monitoring only.
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    // Whether this person said they're 18 or older (`adult`) or not (`minor`),
+    // and when — asked the first time they use an AI feature, changeable in
+    // Settings → Account. Null = not asked yet: AI answers 403 `ai_age_required`
+    // until they answer; `minor` gets `ai_age_restricted` (`lib/ai-age.ts`).
+    ageGroup: ageGroupEnum("age_group"),
+    ageGroupAt: timestamp("age_group_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -2786,3 +2803,43 @@ export const mcpDailyUsage = pgTable(
 
 export type McpConnectionRow = typeof mcpConnections.$inferSelect;
 export type McpActivityRow = typeof mcpActivity.$inferSelect;
+
+/**
+ * Every student discount we've given, so it stays **one per person, ever**
+ * (the owner's rule, 2026-12-29) — even if they make a new account. A site
+ * admin records it when they make the student's code (`services/students.ts`,
+ * the Student preset on /admin/discounts); a new code for an email already
+ * here (as either address) is refused.
+ *
+ * Kept on purpose after account deletion (`user_id` goes null) and for
+ * `STUDENT_RECORD_YEARS` from when it was made, then swept by the daily
+ * message-retention cron. Holds the email addresses and how they proved it —
+ * **never** the ID photo or an ID number, which stay in the support inbox
+ * only until they're checked (the /student page and Privacy Policy promise
+ * deletion within 30 days).
+ */
+export const studentVerifications = pgTable(
+  "student_verifications",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    /** The address they proved it from — the college email, or the one their ID came from. Lowercased. */
+    email: varchar("email", { length: 254 }).notNull(),
+    /** Their SpendChat account's email, when it differs. Lowercased. */
+    accountEmail: varchar("account_email", { length: 254 }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    proof: studentProofEnum("proof").notNull(),
+    /** The discount the code gives, in whole percent (60 before 2027, 40 from). */
+    percent: integer("percent").notNull(),
+    /** The provider's discount id, so the code can be traced (never the code itself). */
+    discountId: varchar("discount_id", { length: 80 }),
+    verifiedBy: uuid("verified_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("student_verifications_email_uq").on(sql`lower(${t.email})`),
+    index("student_verifications_account_email_idx").on(sql`lower(${t.accountEmail})`),
+    index("student_verifications_created_at_idx").on(t.createdAt),
+  ],
+);
+
+export type StudentVerificationRow = typeof studentVerifications.$inferSelect;

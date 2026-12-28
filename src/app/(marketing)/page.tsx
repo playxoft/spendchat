@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
   CirclePlay,
+  GraduationCap,
   Download,
   Keyboard,
   Minus,
@@ -38,6 +39,8 @@ import { siteConfig } from "@/lib/site";
 import { marketingCta } from "@/lib/marketing";
 import { LANDING_HERO_ID } from "@/lib/landing-cta";
 import { PLAN_LIMITS } from "@/lib/plans";
+import { STUDENT_DISCOUNT_MONTHS, studentOffer } from "@/lib/pricing";
+import { STUDENT_MIN_AGE } from "@/lib/students";
 import { formatPlanStorage } from "@/lib/plan-limit";
 
 /** How many FAQs the homepage shows before sending people to `/faq`. */
@@ -668,6 +671,34 @@ export default function LandingPage() {
             </li>
           ))}
         </ol>
+      </section>
+
+      {/* Student discount — the offer in words that stay true whenever this
+          page was built (`studentOffer`), and the way to the details. */}
+      <section aria-labelledby="student-discount-heading" className="mx-auto max-w-6xl px-4 pb-4">
+        <div className="flex flex-col items-start gap-6 rounded-2xl border bg-card p-6 sm:p-8 md:flex-row md:items-center">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border bg-background">
+            <GraduationCap className="size-6 text-muted-foreground" aria-hidden />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 id="student-discount-heading" className="text-2xl font-semibold tracking-tight">
+              Students get {studentOffer()} for a year
+            </h2>
+            <p className="mt-2 leading-relaxed text-muted-foreground">
+              Plus or Pro at a student price for {STUDENT_DISCOUNT_MONTHS} months, monthly, quarterly or yearly. For
+              students {STUDENT_MIN_AGE}+ with a college email or student ID.
+            </p>
+          </div>
+          <Button asChild className={`shrink-0 ${marketingCta}`}>
+            <Link
+              href="/student"
+              data-track-event="nav_link_click"
+              data-track-params={JSON.stringify({ location: "home_student_band", label: "student_discount" })}
+            >
+              See the student discount <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        </div>
       </section>
 
       {/* FAQ teaser — the same entries the FAQPage markup above describes, in

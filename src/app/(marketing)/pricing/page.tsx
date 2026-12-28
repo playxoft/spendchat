@@ -14,6 +14,7 @@ import { PLAN_PITCH, PRICING_HERO, pricingFaqs } from "@/lib/plan-copy";
 import { PERSONAL_PLANS, PLAN_NAMES } from "@/lib/plans";
 import { checkoutCurrencies, checkoutCurrency, currencyChoiceAllowed } from "@/lib/checkout";
 import { TRIAL_DAYS, studentOffer } from "@/lib/pricing";
+import { STUDENT_MIN_AGE } from "@/lib/students";
 import { createMetadata, faqJsonLd } from "@/lib/seo";
 import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
@@ -67,7 +68,8 @@ const promisesFor = (now: Date) => [
   {
     icon: GraduationCap,
     title: "Student discount",
-    body: `${studentOffer(now)}, on Plus and Pro for a year. Email us with your student ID and we'll set it up by hand.`,
+    body: `${studentOffer(now)}, on Plus and Pro for a year, for students ${STUDENT_MIN_AGE}+. We check a college email or student ID by hand.`,
+    href: "/student",
   },
 ];
 
@@ -140,11 +142,16 @@ export default async function PricingPage() {
               What every plan promises
             </h2>
             <div className="grid gap-px overflow-hidden rounded-3xl border bg-border sm:grid-cols-2 lg:grid-cols-4">
-              {promisesFor(new Date()).map(({ icon: Icon, title, body }) => (
+              {promisesFor(new Date()).map(({ icon: Icon, title, body, href }) => (
                 <div key={title} className="bg-card p-6">
                   <Icon className="size-5 text-muted-foreground" />
                   <h3 className="mt-4 text-sm font-semibold">{title}</h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{body}</p>
+                  {href ? (
+                    <Link href={href} className="mt-3 inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">
+                      How to get it <ArrowRight className="size-3.5" aria-hidden />
+                    </Link>
+                  ) : null}
                 </div>
               ))}
             </div>
