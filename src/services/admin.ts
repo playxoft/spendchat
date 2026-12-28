@@ -30,6 +30,8 @@ import {
   promoCodeHash,
   promoCodeHint,
   promoCodeState,
+  sealPromoCode,
+  unsealPromoCode,
   type PromoCodeState,
 } from "@/lib/promo-codes";
 import {
@@ -344,6 +346,8 @@ export async function revokeGrant(admin: Admin, grantId: string): Promise<{ plan
 
 export type AdminPromoCode = {
   id: string;
+  /** The full code, for site admins to copy; null for codes made before 0.56.0 (hash only). */
+  code: string | null;
   hint: string;
   plan: PersonalPlan;
   durationDays: number | null;
@@ -360,8 +364,9 @@ const CODES_SHOWN = 200;
 
 /**
  * Make a promo code. `code` is the admin's own (4–32 letters or digits;
- * spaces and hyphens ignored) or, left empty, a random 16-character one. The
- * code itself is returned **once**, here — only its hash is stored.
+ * spaces and hyphens ignored) or, left empty, a random 16-character one.
+ * It's looked up by its keyed hash, and also kept sealed (encrypted with the
+ * same server secret) so the admin list can show it again.
  */
 export async function createPromoCode(admin: Admin, input: unknown): Promise<{ id: string; code: string }> {
   assertAdmin(admin);
@@ -369,7 +374,7 @@ export async function createPromoCode(admin: Admin, input: unknown): Promise<{ i
   const display = form.code ? form.code.toUpperCase() : generatePromoCode();
   const normalized = normalizePromoCode(display);
   if (!normalized) throw badRequest("Codes are 4–32 letters or digits (spaces and hyphens are ignored).");
-  const hash = await promoCodeHash(normalized);
+  const [hash, sealed] = await Promise.all([promoCodeHash(normalized), sealPromoCode(display)]);
   const db = getDb();
   try {
     return await db.transaction(async (tx) => {
@@ -378,6 +383,7 @@ export async function createPromoCode(admin: Admin, input: unknown): Promise<{ i
         .values({
           codeHash: hash,
           codeHint: promoCodeHint(normalized),
+          codeSealed: sealed,
           plan: form.plan,
           durationDays: form.durationDays,
           maxRedemptions: form.maxRedemptions,
@@ -406,8 +412,10 @@ export async function listPromoCodes(admin: Admin): Promise<AdminPromoCode[]> {
   assertAdmin(admin);
   const rows = await getDb().select().from(promoCodes).orderBy(desc(promoCodes.createdAt)).limit(CODES_SHOWN);
   const now = new Date();
-  return rows.map((r) => ({
+  const codes = await Promise.all(rows.map((r) => unsealPromoCode(r.codeSealed)));
+  return rows.map((r, i) => ({
     id: r.id,
+    code: codes[i] ?? null,
     hint: r.codeHint,
     plan: r.plan,
     durationDays: r.durationDays,

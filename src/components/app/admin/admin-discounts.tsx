@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CreditCard, Loader2 } from "lucide-react";
+import { CreditCard, GraduationCap, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { adminCreateDiscount, adminDeleteDiscount } from "@/actions/admin";
 import { describeSkus, type Discount } from "@/lib/discounts";
-import type { PaidPersonalPlan, Period } from "@/lib/pricing";
+import { pct as formatPct, studentDiscount, studentDiscountCycles, type PaidPersonalPlan, type Period } from "@/lib/pricing";
 import { shortDate } from "./admin-format";
 
 const PLANS: { id: PaidPersonalPlan; label: string }[] = [
@@ -134,6 +134,21 @@ function CreateDiscount() {
     return on ? [...new Set([...list, item])] : list.filter((x) => x !== item);
   }
 
+  /**
+   * The student discount for one billing period: today's rate (40% from
+   * 1 January 2027), one year of periods, Plus and Pro, one use. A provider
+   * code has a single period count, so each length gets its own code.
+   */
+  function studentPreset(period: Period) {
+    setPercent(String(Math.round(studentDiscount() * 100)));
+    setCycles(String(studentDiscountCycles(period)));
+    setEveryRenewal(false);
+    setPlans(["plus", "pro"]);
+    setPeriods([period]);
+    setUsageLimit("1");
+    setName("Student");
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
@@ -166,7 +181,21 @@ function CreateDiscount() {
           bills the card. A period is a month on monthly, three on quarterly, a year on yearly.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2.5">
+          <GraduationCap aria-hidden className="size-4 text-muted-foreground" />
+          <span className="text-sm">
+            Student · {formatPct(studentDiscount())} off for a year, one use
+          </span>
+          <span className="text-xs text-muted-foreground">Fill the form for:</span>
+          <div className="flex flex-wrap gap-1.5">
+            {PERIODS.map((p) => (
+              <Button key={p.id} type="button" size="sm" variant="outline" className="h-7" onClick={() => studentPreset(p.id)}>
+                {p.label} · {studentDiscountCycles(p.id)}×
+              </Button>
+            ))}
+          </div>
+        </div>
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor="disc-code">Code</Label>

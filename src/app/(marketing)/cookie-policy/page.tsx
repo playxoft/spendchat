@@ -294,6 +294,14 @@ export default function CookiePolicyPage() {
               — covers Microsoft Clarity.
             </li>
           </ul>
+          <p>
+            The product video on our home page is played by YouTube (Google) in its
+            privacy-enhanced mode (youtube-nocookie.com). It loads when you scroll to it,
+            muted; if you declined analytics cookies or your browser sends Global Privacy
+            Control, nothing from YouTube loads until you press play. Once it loads, Google
+            receives your IP address and browser details and may store data in your browser,
+            under the Google Privacy Policy above. No other page embeds it.
+          </p>
         </section>
 
         <section className="space-y-3">

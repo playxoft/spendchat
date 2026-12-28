@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   Check,
+  CirclePlay,
   Download,
   Keyboard,
   Minus,
@@ -26,6 +27,8 @@ import { ShortcutsPreview } from "@/components/marketing/demo/shortcuts-preview"
 import { ScenarioWall } from "@/components/marketing/scenario-wall";
 import { JsonLd } from "@/components/json-ld";
 import { AppHandoff } from "@/components/marketing/app-handoff";
+import { IntroVideo } from "@/components/marketing/intro-video";
+import { introVideoJsonLd } from "@/lib/intro-video";
 import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 import { faqs } from "@/lib/faq";
 import { featureLink, publishedFeatures } from "@/lib/features";
@@ -312,6 +315,25 @@ export default function LandingPage() {
             );
           })}
         </div>
+      </section>
+
+      {/* The product tour — right after the trust strip, for anyone who'd
+          rather watch than read on. */}
+      <section aria-labelledby="intro-video-heading" className="mx-auto max-w-6xl px-4 pt-20">
+        <JsonLd data={introVideoJsonLd()} />
+        <div className="mx-auto max-w-2xl text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+            <CirclePlay className="size-3.5" aria-hidden /> 2-minute tour
+          </span>
+          <h2 id="intro-video-heading" className="mt-5 text-3xl font-semibold tracking-tight">
+            See SpendChat in two minutes
+          </h2>
+          <p className="mt-3 leading-relaxed text-muted-foreground">
+            Type an expense like a message, ask about your money in plain words,
+            keep the receipt beside the entry — the whole idea, start to finish.
+          </p>
+        </div>
+        <IntroVideo className="mx-auto mt-10 max-w-4xl" />
       </section>
 
       {/* Four ways to add a transaction */}

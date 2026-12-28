@@ -217,6 +217,24 @@ export const INVOICE_ADDON_PRICE = { monthly: 19900, yearly: 99900 } as const;
  * searching, or a call to a paid AI model. Enforced per person at the two
  * request seams (`lib/rate-limit`) — see AGENTS.md § Rate limits.
  */
+/**
+ * MCP — AI apps (Claude, ChatGPT, Codex, Cursor…) reaching SpendChat through
+ * a connection URL (`lib/mcp/*`, Settings → AI connections). On every plan,
+ * the same tools; what differs is how many tool calls one person may make a
+ * day (UTC), on top of the per-minute/hour `RATE_LIMITS` every request already
+ * counts against. Judged by the person's best plan across their workspaces —
+ * one connection can reach several. The connected app does the thinking, so a
+ * call costs us a request and a few queries, never model tokens; the cap is
+ * what keeps an agent stuck in a loop from running all day.
+ */
+export const MCP_DAILY_CALLS: Record<PersonalPlan, number> = { free: 500, plus: 2000, pro: 5000 };
+
+/** Live (not revoked) connections one person may hold — the same on every plan. */
+export const MCP_CONNECTIONS_MAX = 10;
+
+/** How long a tool call stays in the connection's activity log. */
+export const MCP_ACTIVITY_RETENTION_DAYS = 365;
+
 export const RATE_BUCKETS = ["create", "read", "ai"] as const;
 export type RateBucket = (typeof RATE_BUCKETS)[number];
 

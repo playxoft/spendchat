@@ -339,15 +339,18 @@ describe("admin grants", () => {
 });
 
 describe("promo codes", () => {
-  it("are stored as a hash, shown once, and redeemed by a workspace admin for a plan with no card", async () => {
+  it("are looked up by hash, shown again to site admins, and redeemed by a workspace admin for a plan with no card", async () => {
     signInAs("boss");
     const made = await adminCreatePromoCode({ plan: "plus", durationDays: 90, maxRedemptions: 5, note: "launch" });
     expect(made.ok).toBe(true);
     const code = made.ok ? made.code : "";
     const [row] = await db().select().from(promoCodes);
     expect(row!.codeHash).toBe(await promoCodeHash(normalizePromoCode(code)!));
+    // Not in the clear anywhere in the row: the sealed copy is ciphertext.
     expect(JSON.stringify(row)).not.toContain(code.replace(/-/g, ""));
-    expect((await admin.listPromoCodes(BOSS))[0]).toMatchObject({ plan: "plus", redemptions: 0, state: "active", note: "launch" });
+    expect(row!.codeSealed).toMatch(/^v1\./);
+    // …but the admin list shows the code as it was made.
+    expect((await admin.listPromoCodes(BOSS))[0]).toMatchObject({ code, plan: "plus", redemptions: 0, state: "active", note: "launch" });
 
     const W = await ownWorkspace();
     const res = await redeemAction(W, { code: code.toLowerCase() });

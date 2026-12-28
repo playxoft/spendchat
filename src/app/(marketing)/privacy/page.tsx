@@ -116,6 +116,12 @@ const PROCESSORS: [string, string, string, string][] = [
     "Pages visited, interactions, device and browser details, approximate location from IP — never on the signed-in app, and what you type into the contact form is masked out of Clarity’s session recordings",
     "USA",
   ],
+  [
+    "Google LLC — YouTube",
+    "Plays the product video on our home page, in YouTube’s privacy-enhanced mode. It loads when you scroll to it — or, if you declined analytics cookies or your browser sends Global Privacy Control, only when you press play",
+    "Your IP address, device and browser details, and how you use the video player; YouTube may store data in your browser under Google’s privacy policy — never on the signed-in app",
+    "USA",
+  ],
 ];
 
 export default function PrivacyPage() {
@@ -481,6 +487,20 @@ export default function PrivacyPage() {
             <Term>Test environments.</Term> On our development and beta environments, SpendChat AI
             answers from a built-in sample, and no request is sent to an AI provider.
           </li>
+          <li>
+            <Term>AI apps you connect.</Term> You can also connect an AI app of your choice — such
+            as Claude, ChatGPT, Codex or Cursor — through a connection you make in Settings → AI
+            connections (the Model Context Protocol, or MCP). That app then reads and changes your
+            data as you direct it, with your access, within what the connection allows (all your
+            workspaces or one; read only, or read and write — never billing, members, sharing,
+            email or deleting anything for good). What it reads goes to that app and its provider
+            and is handled under their terms and privacy policy, not ours, so connect only apps you
+            trust. Each connection&rsquo;s URL is a secret: we store it encrypted so that only you
+            can copy it again, and you can regenerate or revoke it at any time; changing your
+            password stops every connection. We record each action a connection takes — which tool,
+            in which workspace, the ids it touched, whether it worked and when, but never amounts,
+            notes or file contents — and show that log only to you.
+          </li>
         </LegalList>
       </LegalSection>
 
@@ -718,6 +738,7 @@ export default function PrivacyPage() {
             ],
             ["SpendChat AI chats", "Until you delete the chat, leave or are removed from the workspace, or delete your account."],
             ["Voice recordings", "Not stored — discarded once transcribed."],
+            ["AI app connections (MCP)", "Until you revoke the connection or delete your account; a revoked connection stays listed for 30 days. Its activity log is kept for 12 months, then deleted."],
             ["AI usage counts", "About two months (they count your workspace’s monthly allowance), then deleted."],
             ["Server logs, email-sending and billing-request records", "Up to about 30 days."],
             ["Rate-limit counters", "A rolling window of up to one hour."],

@@ -15,6 +15,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/pricing", priority: 0.7, freq: "monthly" },
     { path: "/blog", priority: 0.7, freq: "weekly" },
     { path: "/docs", priority: 0.7, freq: "monthly" },
+    { path: "/docs/mcp", priority: 0.7, freq: "monthly" },
     { path: "/about", priority: 0.6, freq: "monthly" },
     { path: "/faq", priority: 0.7, freq: "monthly" },
     { path: "/contact", priority: 0.5, freq: "monthly" },

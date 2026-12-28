@@ -13,7 +13,7 @@ import { marketingCta } from "@/lib/marketing";
 import { PLAN_PITCH, PRICING_HERO, pricingFaqs } from "@/lib/plan-copy";
 import { PERSONAL_PLANS, PLAN_NAMES } from "@/lib/plans";
 import { checkoutCurrencies, checkoutCurrency, currencyChoiceAllowed } from "@/lib/checkout";
-import { STUDENT_DISCOUNT, TRIAL_DAYS, pct } from "@/lib/pricing";
+import { TRIAL_DAYS, studentOffer } from "@/lib/pricing";
 import { createMetadata, faqJsonLd } from "@/lib/seo";
 import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
@@ -47,7 +47,8 @@ async function detectCountry(): Promise<string | null> {
   return "US";
 }
 
-const promises = [
+/** Built per request: the student line changes on 1 January 2027. */
+const promisesFor = (now: Date) => [
   {
     icon: Timer,
     title: `${TRIAL_DAYS} days free on your first paid plan`,
@@ -65,16 +66,15 @@ const promises = [
   },
   {
     icon: GraduationCap,
-    title: `${pct(STUDENT_DISCOUNT)} off for students`,
-    body: "On Plus and Pro. Email us with your student ID and we'll set it up by hand.",
+    title: "Student discount",
+    body: `${studentOffer(now)}, on Plus and Pro for a year. Email us with your student ID and we'll set it up by hand.`,
   },
 ];
-
-const faqs = pricingFaqs({ selfHost: true });
 
 export default async function PricingPage() {
   const country = await detectCountry();
   const currency = checkoutCurrency(undefined, country);
+  const faqs = pricingFaqs({ selfHost: true });
 
   return (
     <div className="relative">
@@ -140,7 +140,7 @@ export default async function PricingPage() {
               What every plan promises
             </h2>
             <div className="grid gap-px overflow-hidden rounded-3xl border bg-border sm:grid-cols-2 lg:grid-cols-4">
-              {promises.map(({ icon: Icon, title, body }) => (
+              {promisesFor(new Date()).map(({ icon: Icon, title, body }) => (
                 <div key={title} className="bg-card p-6">
                   <Icon className="size-5 text-muted-foreground" />
                   <h3 className="mt-4 text-sm font-semibold">{title}</h3>

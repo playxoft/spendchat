@@ -19,11 +19,10 @@ import { budgetsLimitLabel, formatPlanStorage } from "@/lib/plan-limit";
 import { FEATURED_PLAN, count } from "@/lib/plan-copy";
 import {
   PERIOD_LABEL,
-  STUDENT_DISCOUNT,
+  studentOffer,
   TRIAL_DAYS,
   formatAmount,
   isPaidPersonalPlan,
-  pct,
   quote,
   topUpPrice,
   type Currency,
@@ -224,7 +223,7 @@ function sections(currency: Currency, selfHost: boolean): { title: string; rows:
         },
         {
           label: "Student discount",
-          hint: `${pct(STUDENT_DISCOUNT)} off, checked by hand with a student email or ID.`,
+          hint: `${studentOffer()} for a year, checked by hand with a student email or ID.`,
           cell: isPaidPlan,
         },
       ],

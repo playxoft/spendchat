@@ -560,6 +560,7 @@ describe("retention", () => {
         ok: true,
         contact: { deleted: 0, hashesCleared: 0 },
         feedback: { deleted: 0, screenshots: 0 },
+        mcp: { activity: 0, sessions: 0, uploadTickets: 0, dailyUsage: 0 },
       });
     } finally {
       revokeCronToken(token);

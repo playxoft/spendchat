@@ -439,6 +439,18 @@ export default function TermsPage() {
           answers for you to review. They do not make decisions about you that have legal or
           similarly significant effects.
         </p>
+        <p>
+          <Term>9.8 AI apps you connect.</Term> You may connect a third-party AI app (such as
+          Claude, ChatGPT, Codex or Cursor) through an MCP connection you make in Settings. That
+          app acts on your behalf, with your access and within the connection&rsquo;s limits, and
+          you are responsible for what it does — as if you had done it yourself — so connect only
+          apps you trust and check what they change. Keep each connection URL secret, as you would
+          a password; revoke or regenerate it if it may have been exposed. The app, its provider
+          and how they handle your data are governed by their own terms, not these (section 16).
+          Connections are subject to the daily allowance of actions and the rate limits that
+          protect the Service, and we may suspend a connection that is used abusively or that
+          threatens the stability of the Service.
+        </p>
       </LegalSection>
 
       <LegalSection

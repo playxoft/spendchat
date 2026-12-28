@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PAYMENT_GRACE_DAYS, PAYMENT_GRACE_EVERY_DAYS, TRIALS_PER_PERSON } from "@/lib/billing-rules";
 import { PLAN_NAMES, TOPUP } from "@/lib/plans";
-import { CURRENCIES, STUDENT_DISCOUNT, TRIAL_DAYS } from "@/lib/pricing";
+import { CURRENCIES, STUDENT_DISCOUNT_BEFORE_2027, STUDENT_DISCOUNT_FROM_2027, TRIAL_DAYS, pct } from "@/lib/pricing";
 import { createMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
 import { ADULT_AGE, LEGAL_UPDATED } from "@/lib/legal";
@@ -108,7 +108,7 @@ const sections: { id: string; h: string; p: React.ReactNode[] }[] = [
     id: "discounts",
     h: "Discounts",
     p: [
-      `Students get ${Math.round(STUDENT_DISCOUNT * 100)}% off ${paid} after we verify a college email: we send a code to enter at checkout. Each code is for one person and one use, works on plans only (not top-ups), and applies for up to 12 billing periods, including after a change of plan. Using another country's payment details to get a different price may lead to the plan being repriced or cancelled.`,
+      `Students get ${pct(STUDENT_DISCOUNT_FROM_2027)} off ${paid} after we verify a college email or student ID: we send a code to enter at checkout. (Codes issued before 1 January 2027 give ${pct(STUDENT_DISCOUNT_BEFORE_2027)} off and keep the terms they were issued with.) Each code is for one person and one use, works on plans only (not top-ups), and gives one year of discount whichever way you pay: 12 monthly bills, 4 quarterly bills or 1 yearly bill. After that the plan renews at its full price. Using another country's payment details to get a different price may lead to the plan being repriced or cancelled.`,
     ],
   },
   {

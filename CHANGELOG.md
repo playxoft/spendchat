@@ -18,6 +18,36 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
 
 ## [Unreleased]
 
+## [0.56.0] — 2026-12-28
+
+### Added
+- **Use SpendChat from your AI app.** Connect Claude, ChatGPT, Codex, Cursor or
+  any app that speaks MCP, and ask it to add and tidy transactions, attach
+  receipts, read receipt images, make spending reports, set budgets, organise
+  categories, tags, spaces and profiles, draft and finalise invoices, and
+  settle split bills. Make connections in Settings → AI connections: each one
+  is a private URL that reaches all your workspaces (switch per chat) or just
+  one, and can be read-only. Copy a URL again any time, regenerate it, or
+  revoke it; every action an app takes is listed in the connection's activity.
+  On every plan, with a daily allowance of 500 actions on Free, 2,000 on Plus
+  and 5,000 on Pro. Apps can never touch billing, members or sharing, send
+  email, or delete anything for good — deleting moves things to the trash. A
+  guide to setting it up is at /docs/mcp.
+- **A two-minute product tour on the home page.** The video plays muted when
+  you scroll to it, with captions, YouTube's controls and a "Turn sound on"
+  button, and pauses when you scroll away. If you declined cookies (or your
+  browser sends Global Privacy Control), nothing from YouTube loads until you
+  press play. The Privacy and Cookie policies now list it.
+
+### Changed
+- Site admins see each promo code in the admin list again (hidden until you
+  click Show, with a copy button). Codes made before this release only kept
+  their hint.
+- Admin is no longer in the Settings menu; it's in the profile menu only.
+- The student discount is 40% from 1 January 2027 (60% until then), for one
+  year whichever way you pay: 12 monthly, 4 quarterly or 1 yearly bill. The
+  admin discount form has a Student preset that fills this in.
+
 ## [0.55.5] — 2026-12-26
 
 ### Security

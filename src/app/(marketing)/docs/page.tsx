@@ -1,5 +1,6 @@
 import { createMetadata } from "@/lib/seo";
-import { ArrowRight, BookOpen } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, BookOpen, Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GithubIcon } from "@/components/icons/github";
 import { siteConfig } from "@/lib/site";
@@ -30,6 +31,18 @@ export default function DocsPage() {
           to exporting, shortcuts, and self-hosting the open-source app.
         </p>
       </div>
+
+      <Link
+        href="/docs/mcp"
+        className="mt-8 flex max-w-2xl items-center gap-3 rounded-2xl border bg-card px-4 py-3 transition-colors hover:bg-accent/50"
+      >
+        <Plug className="size-5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">Use {siteConfig.name} from Claude, ChatGPT or Codex</span>
+          <span className="block text-sm text-muted-foreground">Connect your AI app over MCP — on every plan.</span>
+        </span>
+        <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+      </Link>
 
       <div className="mt-12 gap-10 lg:grid lg:grid-cols-[220px_1fr]">
         {/* Table of contents */}

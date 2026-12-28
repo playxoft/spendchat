@@ -1,8 +1,10 @@
+import { seal, unseal } from "./secret-box";
+
 /**
  * Promo codes, as pure functions: what a code may look like, how a typed one
- * is read, the keyed hash it's stored and looked up by (and the server secret
- * that keys it), the hint an admin tells codes apart by, and whether one can
- * be redeemed now. The database side is `services/promo-codes.ts` (redeeming)
+ * is read, the keyed hash it's looked up by (and the server secret that keys
+ * it), the sealed copy the admin list shows it from, the hint for codes made
+ * before sealing, and whether one can be redeemed now. The database side is `services/promo-codes.ts` (redeeming)
  * and `services/admin.ts` (making them).
  *
  * A code is compared after `normalizePromoCode`: case, spaces and hyphens
@@ -92,6 +94,23 @@ function hmacKey(secret: string): Promise<CryptoKey> {
 export async function promoCodeHash(normalized: string, secret: string = promoCodeSecret()): Promise<string> {
   const sig = await crypto.subtle.sign("HMAC", await hmacKey(secret), new TextEncoder().encode(`promo-code:v1:${normalized}`));
   return Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The label promo codes are sealed under (`lib/secret-box.ts`). */
+const SEAL_PURPOSE = "promo-code";
+
+/**
+ * The code as made (`7K2M-…` or the admin's own), encrypted under the same
+ * server secret as the hash, so the admin list can show it again. A database
+ * copy alone opens neither.
+ */
+export function sealPromoCode(display: string, secret: string = promoCodeSecret()): Promise<string> {
+  return seal(display, SEAL_PURPOSE, secret);
+}
+
+/** The code back from `sealPromoCode`, or null (made before codes were sealed, or the key changed). */
+export function unsealPromoCode(sealed: string | null, secret: string = promoCodeSecret()): Promise<string | null> {
+  return unseal(sealed, SEAL_PURPOSE, secret);
 }
 
 /** Enough of a code to tell it apart in a list, never enough to use it. */
