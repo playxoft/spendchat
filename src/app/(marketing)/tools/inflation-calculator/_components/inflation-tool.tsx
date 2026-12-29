@@ -334,7 +334,7 @@ export function InflationTool() {
               />
             )}
             {earlier < EURO_CASH && euroNames.length > 0 && (
-              <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+              <p className="text-sm leading-relaxed text-muted-foreground sm:col-span-2">
                 Before {EURO_CASH}, enter amounts for {listNames(euroNames)} in euros, converted at the old
                 currency&apos;s fixed rate — the notes under the country table give each one.
               </p>
@@ -422,7 +422,7 @@ function FutureRateField({
           hint={`Central banks in many countries aim for about ${formatPercent(2, locale, 0)}.`}
         />
       ) : (
-        <p className="text-xs leading-relaxed text-muted-foreground">
+        <p className="text-sm leading-relaxed text-muted-foreground">
           Years after a country&apos;s latest published figure assume its prices keep rising at its own average rate
           over its last {AVERAGE_YEARS} years of data.
         </p>
@@ -441,7 +441,7 @@ function EstimateNotice({ estimates, own, later }: { estimates: Estimate[]; own:
   const since = ends.length === 1 ? `after ${ends[0]}` : "after each country's latest published year";
   const years = later - ends[0]!;
   return (
-    <div role="note" className="flex gap-2.5 rounded-xl border bg-muted/40 p-3 text-xs leading-relaxed">
+    <div role="note" className="flex gap-2.5 rounded-xl border bg-muted/40 p-3 text-sm leading-relaxed">
       <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-500" />
       <div className="min-w-0 text-muted-foreground">
         <p className="font-medium text-foreground">An estimate, not a forecast</p>
@@ -515,12 +515,12 @@ function CountryPicker({
               </span>
               <span className="min-w-0 leading-tight">
                 <span className="block text-sm">{c.name}</span>
-                <span className="block text-xs text-muted-foreground">{currencyTag(c.currency, locale)}</span>
+                <span className="block text-sm text-muted-foreground">{currencyTag(c.currency, locale)}</span>
               </span>
               {on && (
                 <span
                   aria-hidden
-                  className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-foreground text-[10px] font-semibold text-background tabular-nums"
+                  className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-background tabular-nums"
                 >
                   {place + 1}
                 </span>
@@ -529,7 +529,7 @@ function CountryPicker({
           );
         })}
       </div>
-      <p id={hintId} className="mt-1.5 text-xs text-muted-foreground">
+      <p id={hintId} className="mt-1.5 text-sm text-muted-foreground">
         {codes.length === 1
           ? "Pick more countries to compare them. One always stays picked."
           : "The numbers are the order of the results; the first is the headline figure."}
@@ -610,7 +610,7 @@ function LeadResult({
         label={
           <>
             {label}{" "}
-            <span className="ml-1 inline-flex rounded-full border px-1.5 text-[11px] font-medium text-foreground">
+            <span className="ml-1 inline-flex rounded-full border px-1.5 text-sm font-medium text-foreground">
               Estimate
             </span>
           </>
@@ -680,14 +680,14 @@ function Comparison({
                   {r.estimate && "≈ "}
                   {money(r.result.value, r.series.currency, locale)}
                 </span>
-                <span className="block text-xs text-muted-foreground">
+                <span className="block text-sm text-muted-foreground">
                   {signedPercent(r.result.cumulativePercent, locale)} ·{" "}
                   {formatPercent(r.result.averageAnnualPercent!, locale, 2)} a year
                   {r.estimate && " · estimate"}
                 </span>
               </span>
             ) : (
-              <span className="shrink-0 text-right text-xs text-muted-foreground">{r.note}</span>
+              <span className="shrink-0 text-right text-sm text-muted-foreground">{r.note}</span>
             )}
           </li>
         ))}
@@ -837,7 +837,7 @@ function PricePaths({
               " Dashed lines and figures in italics are estimates, from the rate above — not published data."}
           </p>
 
-          <ul aria-hidden className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+          <ul aria-hidden className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
             {series.map((s) => (
               <li key={s.code} className="flex items-center gap-1.5">
                 <span
@@ -860,7 +860,7 @@ function PricePaths({
           </div>
 
           {(codes.length > MAX_COLOURED || missing.length > 0) && (
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
               {codes.length > MAX_COLOURED &&
                 `Countries after the ${MAX_COLOURED}th are drawn in grey — hover the chart or open the table for their figures. `}
               {missing.length > 0 &&
@@ -887,7 +887,7 @@ function PricePaths({
                   {dataEnds.size > 0 && "; figures after a country's published data are estimates"}
                 </caption>
                 <thead>
-                  <tr className="text-xs text-muted-foreground">
+                  <tr className="text-sm text-muted-foreground">
                     <th scope="col" className="py-2 pr-3 text-left font-medium">
                       Year
                     </th>
@@ -926,7 +926,7 @@ function PricePaths({
         </>
       )}
 
-      <p className="mt-4 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
+      <p className="mt-4 border-t pt-4 text-sm leading-relaxed text-muted-foreground">
         Source:{" "}
         <a href={CPI_SOURCE.url} className="underline underline-offset-2 hover:text-foreground">
           World Bank, consumer price index (2010 = 100)
@@ -1062,7 +1062,7 @@ function AllCountries({
                 each of {CPI_COUNTRIES.length} countries, alphabetically
               </caption>
               <thead>
-                <tr className="text-xs text-muted-foreground">
+                <tr className="text-sm text-muted-foreground">
                   <th scope="col" className="py-2 pr-3 text-left font-medium">
                     Country
                   </th>
@@ -1090,7 +1090,7 @@ function AllCountries({
                           <span className="min-w-0">
                             <span className={cn(on && "font-medium")}>{r.series.name}</span>
                             {on && <span className="sr-only"> (in your comparison)</span>}
-                            <span className="text-xs text-muted-foreground">
+                            <span className="text-sm text-muted-foreground">
                               {" "}
                               · {currencyTag(r.series.currency, locale)}
                             </span>
@@ -1123,7 +1123,7 @@ function AllCountries({
       {notes.length > 0 && (
         <div className="mt-4 border-t pt-4">
           <h3 className="text-sm font-medium">Notes on the data</h3>
-          <ul className="mt-2 space-y-1 text-xs leading-relaxed text-muted-foreground">
+          <ul className="mt-2 space-y-1 text-sm leading-relaxed text-muted-foreground">
             {notes.map((c) => (
               <li key={c.country}>
                 <span className="font-medium text-foreground">{c.name}:</span> {c.note}

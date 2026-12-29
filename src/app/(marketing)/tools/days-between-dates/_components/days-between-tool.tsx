@@ -311,7 +311,7 @@ function CheckField({
         </label>
       </div>
       {hint && (
-        <p id={`${id}-hint`} className="-mt-1 pl-7 text-xs text-muted-foreground">
+        <p id={`${id}-hint`} className="-mt-1 pl-7 text-sm text-muted-foreground">
           {hint}
         </p>
       )}

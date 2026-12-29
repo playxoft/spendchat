@@ -58,7 +58,7 @@ export function TermsHighlights() {
             <p className="text-muted-foreground">{h.body}</p>
           </li>
         ))}
-        <li className="border-t pt-3 text-xs text-muted-foreground">
+        <li className="border-t pt-3 text-sm text-muted-foreground">
           This is the short version. The full documents below are the actual agreement.
           Effective {LEGAL_UPDATED}.
         </li>

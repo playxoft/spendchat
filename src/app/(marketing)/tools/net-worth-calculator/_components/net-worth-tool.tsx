@@ -187,7 +187,7 @@ export function NetWorthTool() {
         <span className={cn(change.amount > 0 && "text-emerald-600 dark:text-emerald-400")}>
           {signed(change.amount)}
           {change.percent !== null && (
-            <span className="text-xs text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               {" "}
               ({change.percent > 0 ? "+" : ""}
               {pct(change.percent)})
@@ -281,7 +281,7 @@ export function NetWorthTool() {
             </>
           )}
           {problems > 0 && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {problems === 1
                 ? "One amount isn't counted until it's fixed."
                 : `${problems} amounts aren't counted until they're fixed.`}
@@ -299,7 +299,7 @@ export function NetWorthTool() {
             >
               <History /> {todays ? "Update today's snapshot" : "Save a snapshot"}
             </Button>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               {todays ? "Saved today. " : ""}
               Snapshots stay in this browser — your amounts are never sent anywhere. Come back next
               month to see how your net worth has moved.
@@ -421,7 +421,7 @@ function GroupBlock({
                   </Button>
                 </div>
                 {error && (
-                  <p id={errorId} className="mt-1 text-xs text-destructive">
+                  <p id={errorId} className="mt-1 text-sm text-destructive">
                     {error}
                   </p>
                 )}
@@ -441,7 +441,7 @@ function GroupBlock({
           <Plus /> Add {group.addLabel}
         </Button>
       ) : (
-        <p className="mt-2 text-xs text-muted-foreground">That&apos;s the limit of {MAX_ROWS} in one group.</p>
+        <p className="mt-2 text-sm text-muted-foreground">That&apos;s the limit of {MAX_ROWS} in one group.</p>
       )}
     </div>
   );
@@ -470,7 +470,7 @@ function OwnOweBar({ split, locale }: { split: Split | null; locale: string }) {
 
   return (
     <div>
-      <p className="mb-1.5 text-xs text-muted-foreground">{caption}</p>
+      <p className="mb-1.5 text-sm text-muted-foreground">{caption}</p>
       <div
         className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-muted"
         role="img"
@@ -480,7 +480,7 @@ function OwnOweBar({ split, locale }: { split: Split | null; locale: string }) {
           p.value > 0 ? <div key={p.label} className={p.swatch} style={{ width: `${p.value}%` }} /> : null,
         )}
       </div>
-      <div className="mt-2 flex justify-between gap-3 text-xs text-muted-foreground tabular-nums" aria-hidden>
+      <div className="mt-2 flex justify-between gap-3 text-sm text-muted-foreground tabular-nums" aria-hidden>
         {parts.map((p) => (
           <span key={p.label} className="inline-flex items-center gap-1.5">
             <span className={cn("size-2 rounded-full", p.swatch)} />
@@ -520,7 +520,7 @@ function SnapshotHistory({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-medium">Your snapshots</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             Kept in this browser only. Up to {MAX_SNAPSHOTS} — the oldest drop off.
           </p>
         </div>
@@ -531,7 +531,7 @@ function SnapshotHistory({
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[24rem] text-sm tabular-nums">
           <thead>
-            <tr className="text-xs text-muted-foreground">
+            <tr className="text-sm text-muted-foreground">
               <th scope="col" className="py-2 pr-3 text-left font-medium">
                 Date
               </th>

@@ -191,7 +191,7 @@ export function DepositTool() {
         value: maturity ? (
           <>
             {formatDate(maturity, locale, "short")}
-            <span className="block text-xs text-muted-foreground">
+            <span className="block text-sm text-muted-foreground">
               {formatNumber(daysBetween(start!, maturity), locale)} days
             </span>
           </>
@@ -205,7 +205,7 @@ export function DepositTool() {
         {
           label: (
             <>
-              TDS <span className="text-xs">({pc(tdsPercent!)} of interest, estimate)</span>
+              TDS <span className="text-sm">({pc(tdsPercent!)} of interest, estimate)</span>
             </>
           ),
           value: `−${money(result.tds)}`,
@@ -334,13 +334,13 @@ export function DepositTool() {
               />
               <ResultRows rows={rows} />
               {result.shortTenure && (
-                <p className="text-xs leading-relaxed text-muted-foreground">
+                <p className="text-sm leading-relaxed text-muted-foreground">
                   Under {SHORT_TENURE_MONTHS} months, banks pay simple interest at maturity instead of compounding
                   it, so that&apos;s what&apos;s shown.
                 </p>
               )}
               {result.tds !== null && (
-                <p className="text-xs leading-relaxed text-muted-foreground">
+                <p className="text-sm leading-relaxed text-muted-foreground">
                   TDS is only deducted when one bank&apos;s interest to you passes ₹50,000 in a financial year
                   (₹1 lakh for senior citizens), and it counts towards your income tax.
                 </p>

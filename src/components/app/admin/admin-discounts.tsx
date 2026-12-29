@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { adminCreateDiscount, adminDeleteDiscount } from "@/actions/admin";
 import { describeSkus, type Discount } from "@/lib/discounts";
-import { pct as formatPct, studentDiscount, studentDiscountCycles, type PaidPersonalPlan, type Period } from "@/lib/pricing";
+import { STUDENT_DISCOUNT, pct as formatPct, studentDiscountCycles, type PaidPersonalPlan, type Period } from "@/lib/pricing";
 import { shortDate } from "./admin-format";
 import { STUDENT_PROOF_LABEL, STUDENT_RECORD_YEARS, type StudentProof } from "@/lib/students";
 import type { StudentRecord } from "@/services/students";
@@ -149,12 +149,12 @@ function CreateDiscount() {
   }
 
   /**
-   * The student discount for one billing period: today's rate (40% from
-   * 1 January 2027), one year of periods, Plus and Pro, one use. A provider
+   * The student discount for one billing period: 40% (`STUDENT_DISCOUNT`),
+   * one year of periods, Plus and Pro, one use. A provider
    * code has a single period count, so each length gets its own code.
    */
   function studentPreset(period: Period) {
-    setPercent(String(Math.round(studentDiscount() * 100)));
+    setPercent(String(Math.round(STUDENT_DISCOUNT * 100)));
     setCycles(String(studentDiscountCycles(period)));
     setEveryRenewal(false);
     setPlans(["plus", "pro"]);
@@ -208,7 +208,7 @@ function CreateDiscount() {
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2.5">
           <GraduationCap aria-hidden className="size-4 text-muted-foreground" />
           <span className="text-sm">
-            Student · {formatPct(studentDiscount())} off for a year, one use
+            Student · {formatPct(STUDENT_DISCOUNT)} off for a year, one use
           </span>
           <span className="text-xs text-muted-foreground">Fill the form for:</span>
           <div className="flex flex-wrap gap-1.5">

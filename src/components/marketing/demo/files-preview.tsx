@@ -98,14 +98,14 @@ export function FilesPreview() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{file.name}</span>
-                <span className="block truncate text-xs text-muted-foreground">
+                <span className="block truncate text-sm text-muted-foreground">
                   {file.description}
                 </span>
               </span>
-              <span className="ml-auto w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+              <span className="ml-auto w-16 shrink-0 text-right text-sm tabular-nums text-muted-foreground">
                 {formatFileSize(file.bytes)}
               </span>
-              <span className="hidden w-14 shrink-0 text-right text-xs text-muted-foreground sm:block">
+              <span className="hidden w-14 shrink-0 text-right text-sm text-muted-foreground sm:block">
                 {file.modified}
               </span>
             </li>
@@ -113,7 +113,7 @@ export function FilesPreview() {
         </ul>
       </div>
 
-      <div className="flex shrink-0 items-center justify-between gap-3 border-t bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t bg-muted/20 px-3 py-2 text-sm text-muted-foreground">
         <span>
           {files.length} file{files.length === 1 ? "" : "s"}
           {openFolder ? ` in ${openFolder}` : " — tap a folder to open it"}

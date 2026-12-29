@@ -93,7 +93,7 @@ export function PeopleEditor({
                     className={cn(input, you && "pr-14")}
                   />
                   {you && (
-                    <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">
+                    <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-full border px-2 py-0.5 text-sm text-muted-foreground">
                       You
                     </span>
                   )}
@@ -126,7 +126,7 @@ export function PeopleEditor({
                 </Button>
               </div>
               {problem && (
-                <p id={errorId} className="mt-1 text-xs text-destructive">
+                <p id={errorId} className="mt-1 text-sm text-destructive">
                   {problem}
                 </p>
               )}
@@ -134,7 +134,7 @@ export function PeopleEditor({
           );
         })}
       </ul>
-      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
         Emails are optional. With one, that person is invited when the group is created in SpendChat —
         you&apos;ll see who before anything is sent, unless you press Send invites.
       </p>
@@ -147,7 +147,7 @@ export function PeopleEditor({
         </Button>
       </div>
       {atCap && (
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-2 text-sm text-muted-foreground">
           A group holds up to {DRAFT_PEOPLE_MAX} people, you included.
         </p>
       )}

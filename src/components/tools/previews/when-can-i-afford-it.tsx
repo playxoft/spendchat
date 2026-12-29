@@ -22,11 +22,11 @@ export function Preview() {
         </div>
       </div>
       <div className="pb-1">
-        <p className="flex items-center gap-1 text-[10px] text-muted-foreground">
+        <p className="flex items-center gap-1 text-sm text-muted-foreground">
           <Laptop className="size-3" aria-hidden /> Laptop · ₹60,000
         </p>
         <p className="mt-0.5 text-lg font-semibold tabular-nums">9 months</p>
-        <p className="text-[10px] text-muted-foreground tabular-nums">₹5,000 a month · ₹15,000 saved</p>
+        <p className="text-sm text-muted-foreground tabular-nums">₹5,000 a month · ₹15,000 saved</p>
       </div>
     </div>
   );

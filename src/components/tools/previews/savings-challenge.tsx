@@ -12,7 +12,7 @@ const DONE = 12;
 
 export function Preview() {
   return (
-    <div className="w-48 rounded-md bg-white p-2.5 text-[8px] leading-tight text-neutral-800 shadow-sm ring-1 ring-black/10 transition-transform duration-300 motion-safe:group-hover:-translate-y-1">
+    <div className="w-48 rounded-md bg-white p-2.5 text-sm leading-tight text-neutral-800 shadow-sm ring-1 ring-black/10 transition-transform duration-300 motion-safe:group-hover:-translate-y-1">
       <div className="flex items-center justify-between">
         <span className="font-bold tracking-wider">52-WEEK CHALLENGE</span>
         <span className="font-semibold text-neutral-500 tabular-nums">€1,378</span>
@@ -34,7 +34,7 @@ export function Preview() {
       </div>
       <div className="mt-2 flex items-baseline justify-between">
         <span className="text-neutral-500">Saved so far</span>
-        <span className="relative text-[10px] font-semibold tabular-nums">
+        <span className="relative text-sm font-semibold tabular-nums">
           <span className="transition-opacity duration-300 group-hover:opacity-0">€78</span>
           <span className="absolute right-0 text-emerald-600 opacity-0 transition-opacity delay-700 duration-300 group-hover:opacity-100">
             €91

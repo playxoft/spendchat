@@ -58,7 +58,7 @@ export function GrowthSplitBar({
         {growth < 100 && <div className={SWATCH.contributed} style={{ width: `${100 - growth}%` }} />}
         {growth > 0 && <div className={SWATCH.interest} style={{ width: `${growth}%` }} />}
       </div>
-      <div className="mt-2 flex justify-between gap-3 text-xs text-muted-foreground tabular-nums" aria-hidden>
+      <div className="mt-2 flex justify-between gap-3 text-sm text-muted-foreground tabular-nums" aria-hidden>
         <span className="inline-flex items-center gap-1.5">
           <span className={cn("size-2 rounded-full", SWATCH.contributed)} />
           {labels.contributed} {pct(100 - growth)}
@@ -133,7 +133,7 @@ export function GrowthBreakdown({
         </div>
       ) : (
         <>
-          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <li className="inline-flex items-center gap-1.5">
               <span aria-hidden className={cn("size-2.5 rounded-sm", SWATCH.contributed)} />
               {labels.contributed}
@@ -164,7 +164,7 @@ export function GrowthBreakdown({
             <div className="mt-2 overflow-x-auto">
               <table className="w-full min-w-[28rem] text-sm tabular-nums">
                 <thead>
-                  <tr className="text-xs text-muted-foreground">
+                  <tr className="text-sm text-muted-foreground">
                     <th scope="col" className="py-2 pr-3 text-left font-medium">
                       Year
                     </th>

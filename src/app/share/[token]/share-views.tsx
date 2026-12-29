@@ -66,7 +66,7 @@ export function SharedFolderBrowser({
   const descriptionLine = (text: string | null) =>
     text ? (
       <span
-        className="line-clamp-2 text-xs break-words text-muted-foreground"
+        className="line-clamp-2 text-sm break-words text-muted-foreground"
         title={text}
       >
         {text}
@@ -230,7 +230,7 @@ export function SharedFolderBrowser({
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{file.name}</span>
                   {descriptionLine(file.description)}
-                  <span className="block truncate text-xs text-muted-foreground">
+                  <span className="block truncate text-sm text-muted-foreground">
                     {fileTypeLabel(file.contentType)} · {formatFileSize(file.sizeBytes)}
                   </span>
                 </span>
@@ -243,7 +243,7 @@ export function SharedFolderBrowser({
         <div className="scrollbar-slim overflow-x-auto rounded-xl border">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b text-left text-xs text-muted-foreground">
+              <tr className="border-b text-left text-sm text-muted-foreground">
                 <th className="px-3 py-2 font-medium">Name</th>
                 <th className="px-3 py-2 font-medium">Description</th>
                 <th className="px-3 py-2 text-right font-medium">Size</th>
@@ -371,7 +371,7 @@ function ShareChatFeed({
       {days.map((day) => (
         <div key={day.label} className="space-y-2">
           <div className="flex justify-center">
-            <span className="rounded-full border bg-background px-3 py-0.5 text-xs text-muted-foreground">
+            <span className="rounded-full border bg-background px-3 py-0.5 text-sm text-muted-foreground">
               {day.label}
             </span>
           </div>
@@ -391,13 +391,13 @@ function ShareChatFeed({
                 <span className="block truncate text-sm font-medium">{file.name}</span>
                 {file.description ? (
                   <span
-                    className="block truncate text-xs text-muted-foreground"
+                    className="block truncate text-sm text-muted-foreground"
                     title={file.description}
                   >
                     {file.description}
                   </span>
                 ) : null}
-                <span className="block truncate text-xs text-muted-foreground">
+                <span className="block truncate text-sm text-muted-foreground">
                   {fileTypeLabel(file.contentType)} · {formatFileSize(file.sizeBytes)} ·{" "}
                   {folderLabel(file)}
                 </span>

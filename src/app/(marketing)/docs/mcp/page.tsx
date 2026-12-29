@@ -51,7 +51,7 @@ export default function McpDocsPage() {
         ← Docs
       </Link>
       <div className="mt-6 max-w-2xl">
-        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
           <Plug className="size-3.5" /> MCP
         </span>
         <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">

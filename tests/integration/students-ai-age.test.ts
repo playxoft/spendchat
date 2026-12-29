@@ -17,7 +17,7 @@ import { adminAuditLog, studentVerifications, users } from "@/db/schema";
 import { askAi } from "@/actions/ai-chat";
 import { POST as answerAgeRoute } from "@/app/api/v1/me/age/route";
 import { GET as meRoute } from "@/app/api/v1/me/route";
-import StudentPage, { generateMetadata } from "@/app/(marketing)/student/page";
+import StudentPage, { metadata } from "@/app/(marketing)/student/page";
 import * as dodo from "@/lib/dodo";
 import { setAgeGroup } from "@/lib/ai-age";
 import { chargeAiChat, chargeAiParse } from "@/lib/ai-quota";
@@ -188,17 +188,20 @@ describe("the student discount record", () => {
 
 describe("the /student page", () => {
   it("is indexable at /student and explains the offer, the rules and the prices", async () => {
-    const meta = await generateMetadata();
-    expect(meta.alternates?.canonical).toBe("/student");
-    expect(String(meta.title)).toMatch(/Student Discount: \d+% Off/);
+    expect(metadata.alternates?.canonical).toBe("/student");
+    expect(String(metadata.title)).toBe("Student Discount: 40% Off Plus and Pro for a Year");
 
     const page = renderToStaticMarkup(await StudentPage());
     expect(page.match(/<h1/g)).toHaveLength(1);
-    expect(page).toContain("Student discount:");
+    expect(page).toContain("Student discount: 40% off SpendChat for a year");
+    // One flat rate: no dated 60% offer anywhere on the page.
+    expect(page).not.toContain("60%");
+    expect(page).not.toContain("2027");
     expect(page).toContain("FAQPage");
     expect(page).toContain("Who can get it");
     expect(page).toContain("How to get your code");
     expect(page).toContain("The rules in short");
+    expect(page).toMatch(/<ul[^>]*list-disc/);
     expect(page).toContain("18 or older");
     expect(page).toContain("mailto:support@spendchat.app?subject=Student%20discount");
     // Prices in the visitor's currency (USD without a country in tests).

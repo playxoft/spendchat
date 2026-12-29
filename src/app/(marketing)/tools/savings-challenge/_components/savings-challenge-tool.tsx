@@ -439,7 +439,7 @@ export function SavingsChallengeTool() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-base font-medium">Your tracker</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               {challenge?.unit === "envelope"
                 ? "Tick each envelope as you fill it."
                 : "Tick each week as you save it."}{" "}
@@ -528,14 +528,14 @@ export function SavingsChallengeTool() {
                       </span>
                       <span aria-hidden className="min-w-0 flex-1 leading-tight">
                         <span className="flex items-baseline justify-between gap-2">
-                          <span className="text-xs text-muted-foreground">Wk {st.id}</span>
+                          <span className="text-sm text-muted-foreground">Wk {st.id}</span>
                           <span className="text-sm font-medium tabular-nums [overflow-wrap:anywhere]">
                             {money(st.amount)}
                           </span>
                         </span>
                         <span
                           className={cn(
-                            "block text-xs tabular-nums",
+                            "block text-sm tabular-nums",
                             now ? "font-medium text-foreground" : "text-muted-foreground",
                           )}
                         >

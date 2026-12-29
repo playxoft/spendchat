@@ -190,7 +190,7 @@ export function SplitBillTool() {
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{e.title.trim() || "Expense"}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
+                        <span className="block truncate text-sm text-muted-foreground">
                           {label(e.paidBy)} paid · {splitSummary(e.split)}
                           {ledger.invalid.includes(e.id) && " · doesn't add up"}
                         </span>
@@ -227,7 +227,7 @@ export function SplitBillTool() {
               )}
             </div>
             {atExpenseCap && (
-              <p className="mt-2 text-xs text-muted-foreground">
+              <p className="mt-2 text-sm text-muted-foreground">
                 That&apos;s {DRAFT_EXPENSES_MAX} expenses — the most one group can bring along. Save it to keep going.
               </p>
             )}
@@ -266,7 +266,7 @@ export function SplitBillTool() {
                   </ol>
                 ) : (
                   <p className="mt-2">
-                    <span className="inline-flex rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                    <span className="inline-flex rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-sm font-medium text-emerald-700 dark:text-emerald-300">
                       {SETTLED_UP}
                     </span>
                   </p>
@@ -307,7 +307,7 @@ export function SplitBillTool() {
                     <li key={b.id} className="flex items-baseline justify-between gap-3 py-2.5">
                       <span className="min-w-0">
                         <span className="block truncate">{label(b.id)}</span>
-                        <span className="block text-xs text-muted-foreground tabular-nums">
+                        <span className="block text-sm text-muted-foreground tabular-nums">
                           Paid {fmt(b.paidMinor)} · share {fmt(b.shareMinor)}
                         </span>
                       </span>
@@ -349,7 +349,7 @@ export function SplitBillTool() {
               )}
             </div>
           </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             Saved in this browser as you go. Save the group to share it — it carries over when you sign up.
           </p>
         </ToolPanel>

@@ -269,7 +269,7 @@ function Card({
                   <span className="ml-2 text-sm font-normal text-muted-foreground">{answerNote}</span>
                 )}
               </p>
-              <p className="mt-1 font-mono text-xs break-words text-muted-foreground">
+              <p className="mt-1 font-mono text-sm break-words text-muted-foreground">
                 {working ?? EMPTY}
               </p>
             </>

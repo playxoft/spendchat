@@ -130,7 +130,7 @@ export function SignUpGate({
           </Button>
         </div>
 
-        <p className="text-center text-xs text-muted-foreground">
+        <p className="text-center text-sm text-muted-foreground">
           Free on every plan, for groups of up to {SPLIT_GROUP_MAX_PEOPLE}. Your group comes with you —
           nothing to type again.
         </p>

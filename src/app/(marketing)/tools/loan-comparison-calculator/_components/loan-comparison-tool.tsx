@@ -390,17 +390,17 @@ function OfferCard({
         </h2>
         <div className="flex items-center gap-1">
           {status?.kind === "cheapest" && (
-            <span className="rounded-full bg-emerald-600/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+            <span className="rounded-full bg-emerald-600/10 px-2.5 py-1 text-sm font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
               Cheapest
             </span>
           )}
           {status?.kind === "tie" && (
-            <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+            <span className="rounded-full bg-muted px-2.5 py-1 text-sm font-medium text-muted-foreground">
               Joint cheapest
             </span>
           )}
           {status?.kind === "more" && (
-            <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">
+            <span className="rounded-full bg-muted px-2.5 py-1 text-sm font-medium text-muted-foreground tabular-nums">
               {money(status.by)} more
             </span>
           )}
@@ -479,7 +479,7 @@ function OfferCard({
       <div className="mt-5 flex flex-1 flex-col border-t pt-4">
         {cost ? (
           <>
-            <p className="text-xs text-muted-foreground">Monthly payment (EMI)</p>
+            <p className="text-sm text-muted-foreground">Monthly payment (EMI)</p>
             <p className="mt-0.5 text-2xl font-semibold tracking-tight tabular-nums break-words">{money(cost.emi)}</p>
             <dl className="mt-3 divide-y text-sm">
               <Row label="Total interest" value={money(cost.totalInterest)} />
@@ -491,7 +491,7 @@ function OfferCard({
               />
             </dl>
             {cost.effectiveRate === null && (
-              <p className="mt-2 text-xs text-muted-foreground">
+              <p className="mt-2 text-sm text-muted-foreground">
                 The fees are as big as the loan, so there&apos;s no rate to show.
               </p>
             )}
@@ -552,7 +552,7 @@ function CostBars({
           </li>
         ))}
       </ul>
-      <div className="mt-3 flex gap-4 text-xs text-muted-foreground" aria-hidden>
+      <div className="mt-3 flex gap-4 text-sm text-muted-foreground" aria-hidden>
         <span className="inline-flex items-center gap-1.5">
           <span className={cn("size-2 rounded-full", SWATCH.interest)} /> Interest
         </span>

@@ -41,7 +41,7 @@ export function FeaturesMenu({
               if (items.length === 0) return null;
               return (
                 <div key={group.id}>
-                  <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="px-2 pb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
                     {group.label}
                   </p>
                   {items.map((feature) => (
@@ -66,7 +66,7 @@ export function FeaturesMenu({
                       />
                       <span className="flex min-w-0 flex-col gap-0.5">
                         <span className="text-sm font-medium">{feature.label}</span>
-                        <span className="text-xs leading-snug text-muted-foreground">
+                        <span className="text-sm leading-snug text-muted-foreground">
                           {feature.blurb}
                         </span>
                       </span>

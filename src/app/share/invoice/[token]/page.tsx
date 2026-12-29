@@ -27,12 +27,12 @@ export default async function SharedInvoicePage({ params }: { params: Promise<{ 
   const base = `/share/invoice/${token}`;
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-4xl flex-col gap-6 px-4 py-10">
+    <main data-website className="mx-auto flex min-h-svh w-full max-w-4xl flex-col gap-6 px-4 py-10">
       <header className="flex items-center justify-between">
         <Link href="/" className="text-lg font-semibold tracking-tight">
           SpendChat
         </Link>
-        <span className="text-xs text-muted-foreground">Shared with you</span>
+        <span className="text-sm text-muted-foreground">Shared with you</span>
       </header>
 
       {!shared ? (

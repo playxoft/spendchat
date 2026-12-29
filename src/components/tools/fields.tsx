@@ -47,11 +47,11 @@ export function Field({
       </label>
       {children}
       {error ? (
-        <p id={`${id}-msg`} className="text-xs text-destructive">
+        <p id={`${id}-msg`} className="text-sm text-destructive">
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-msg`} className="text-xs text-muted-foreground">
+        <p id={`${id}-msg`} className="text-sm text-muted-foreground">
           {hint}
         </p>
       ) : null}

@@ -169,9 +169,9 @@ export function DemoTrendCard({
   return (
     <section className="rounded-xl border bg-card p-4">
       <h4 className="text-sm font-medium">{title}</h4>
-      <p className="text-xs text-muted-foreground">{description}</p>
+      <p className="text-sm text-muted-foreground">{description}</p>
 
-      <div className="mt-3 flex h-4 items-center gap-x-3 text-xs text-muted-foreground">
+      <div className="mt-3 flex h-4 items-center gap-x-3 text-sm text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <span aria-hidden className="size-2.5 rounded-sm bg-emerald-500" /> Income
         </span>
@@ -205,7 +205,7 @@ export function DemoTrendCard({
           />
         )}
       </svg>
-      <div className="mt-1 flex text-[10px] text-muted-foreground" aria-hidden>
+      <div className="mt-1 flex text-sm text-muted-foreground" aria-hidden>
         {points.map((p, i) => (
           <span key={p.key} className="flex-1 text-center tabular-nums">
             {i % every === 0 ? tick(p.key, trend.bucket) : ""}
@@ -213,7 +213,7 @@ export function DemoTrendCard({
         ))}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+      <div className="mt-3 flex items-center justify-between gap-3 text-sm text-muted-foreground">
         {kept ? (
           <p className="min-w-0 truncate tabular-nums">
             Kept{" "}

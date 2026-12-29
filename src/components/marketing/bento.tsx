@@ -298,7 +298,7 @@ function Bubble({
   return (
     <div
       className={cn(
-        "max-w-[85%] rounded-xl border px-3 py-1.5 text-xs",
+        "max-w-[85%] rounded-xl border px-3 py-1.5 text-sm",
         align === "right"
           ? "self-end bg-foreground text-background"
           : "self-start bg-background text-foreground",
@@ -322,7 +322,7 @@ export function ChatMock() {
 export function DraftMock() {
   return (
     <div className="w-full max-w-sm space-y-2">
-      <div className="rounded-lg border bg-background px-3 py-2 text-xs text-muted-foreground">
+      <div className="rounded-lg border bg-background px-3 py-2 text-sm text-muted-foreground">
         &ldquo;lunch 320 and petrol 1100&rdquo;
       </div>
       <div className="space-y-1.5">
@@ -332,7 +332,7 @@ export function DraftMock() {
         ].map(([what, cat, amt]) => (
           <div
             key={what}
-            className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-xs"
+            className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-sm"
           >
             <span className="font-medium">{what}</span>
             <span className="truncate text-muted-foreground">{cat}</span>
@@ -359,7 +359,7 @@ export function VoiceMock() {
           />
         ))}
       </div>
-      <div className="rounded-lg border bg-background px-3 py-1.5 text-xs text-muted-foreground">
+      <div className="rounded-lg border bg-background px-3 py-1.5 text-sm text-muted-foreground">
         &ldquo;Pang-grocery, three fifty&rdquo;
       </div>
     </div>
@@ -378,7 +378,7 @@ export function BulkMock() {
         <div
           key={what}
           className={cn(
-            "flex items-center justify-between px-3 py-1.5 text-xs",
+            "flex items-center justify-between px-3 py-1.5 text-sm",
             i > 0 && "border-t",
           )}
         >
@@ -438,7 +438,7 @@ function Chips({ items, active }: { items: string[]; active?: number }) {
         <span
           key={c}
           className={cn(
-            "rounded-full border px-2.5 py-1 text-[11px]",
+            "rounded-full border px-2.5 py-1 text-sm",
             i === active
               ? "border-transparent bg-foreground text-background"
               : "bg-background text-muted-foreground",
@@ -464,7 +464,7 @@ export function FilterMock() {
           <div
             key={what}
             className={cn(
-              "flex items-center justify-between px-3 py-1.5 text-xs",
+              "flex items-center justify-between px-3 py-1.5 text-sm",
               i > 0 && "border-t",
             )}
           >
@@ -498,7 +498,7 @@ export function AnalyticsMock() {
           ["Housing", "42%"],
           ["Groceries", "18%"],
         ].map(([name, pct]) => (
-          <div key={name} className="flex items-center justify-between text-xs">
+          <div key={name} className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">{name}</span>
             <span className="tabular-nums">{pct}</span>
           </div>
@@ -518,7 +518,7 @@ export function FilesMock() {
       {["PDF", "JPG", "CSV", "PNG"].map((kind) => (
         <div
           key={kind}
-          className="flex aspect-[3/4] flex-col items-center justify-center rounded-md border bg-background text-[10px] text-muted-foreground"
+          className="flex aspect-[3/4] flex-col items-center justify-center rounded-md border bg-background text-sm text-muted-foreground"
         >
           <span className="mb-1 h-1.5 w-5 rounded-full bg-muted-foreground/25" />
           {kind}
@@ -539,7 +539,7 @@ export function ProfilesMock() {
         <div
           key={String(name)}
           className={cn(
-            "flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs",
+            "flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm",
             on ? "border-transparent bg-foreground text-background" : "bg-background",
           )}
         >
@@ -568,11 +568,11 @@ export function MembersMock() {
           key={initials}
           className="flex items-center gap-2.5 rounded-lg border bg-background px-2.5 py-1.5"
         >
-          <span className="flex size-6 items-center justify-center rounded-full border bg-muted text-[10px] font-medium">
+          <span className="flex size-6 items-center justify-center rounded-full border bg-muted text-sm font-medium">
             {initials}
           </span>
           <span className="h-1.5 flex-1 rounded-full bg-muted-foreground/20" />
-          <span className="rounded-full border px-2 py-0.5 text-[10px] text-muted-foreground">
+          <span className="rounded-full border px-2 py-0.5 text-sm text-muted-foreground">
             {role}
           </span>
         </div>
@@ -599,7 +599,7 @@ export function CategoriesMock() {
           <span
             key={label}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px]",
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm",
               i === 1
                 ? "border-transparent bg-foreground text-background"
                 : "bg-background text-muted-foreground",
@@ -620,7 +620,7 @@ export function CategoriesMock() {
           <div
             key={name}
             className={cn(
-              "flex items-center gap-2 px-3 py-1.5 text-xs",
+              "flex items-center gap-2 px-3 py-1.5 text-sm",
               i > 0 && "border-t",
             )}
           >
@@ -637,11 +637,11 @@ export function CategoriesMock() {
 export function ExportMock() {
   return (
     <div className="w-full max-w-xs space-y-2">
-      <div className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2 text-xs">
-        <span className="rounded border px-1.5 py-0.5 text-[10px] font-medium">CSV</span>
+      <div className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm">
+        <span className="rounded border px-1.5 py-0.5 text-sm font-medium">CSV</span>
         <span className="text-muted-foreground">transactions-2026.csv</span>
       </div>
-      <div className="overflow-hidden rounded-lg border bg-background font-mono text-[10px]">
+      <div className="overflow-hidden rounded-lg border bg-background font-mono text-sm">
         {/* The real header, from `src/lib/transactions-csv.ts`. A mock of an
             export is a claim about the file someone will hand their
             accountant, so a three-column invention is worse than no mock. */}
@@ -688,13 +688,13 @@ export function KeysMock() {
         {keys.map(([k]) => (
           <kbd
             key={k}
-            className="flex size-8 items-center justify-center rounded-md border bg-background text-xs font-medium shadow-sm"
+            className="flex size-8 items-center justify-center rounded-md border bg-background text-sm font-medium shadow-sm"
           >
             {k}
           </kbd>
         ))}
       </div>
-      <span className="text-center text-[11px] text-muted-foreground">
+      <span className="text-center text-sm text-muted-foreground">
         {keys.map(([, label]) => label).join(" · ")}
       </span>
     </div>
@@ -711,12 +711,12 @@ export function PrivacyMock() {
       ].map(([label, asked]) => (
         <div
           key={String(label)}
-          className="flex items-center justify-between rounded-lg border bg-background px-3 py-1.5 text-xs"
+          className="flex items-center justify-between rounded-lg border bg-background px-3 py-1.5 text-sm"
         >
           <span className={asked ? "" : "text-muted-foreground"}>{label}</span>
           <span
             className={cn(
-              "rounded-full border px-2 py-0.5 text-[10px]",
+              "rounded-full border px-2 py-0.5 text-sm",
               asked ? "" : "text-muted-foreground",
             )}
           >
@@ -740,12 +740,12 @@ export function BudgetsMock() {
     <div className="w-full max-w-xs space-y-2.5">
       {rows.map(([label, pct, status]) => (
         <div key={label} className="space-y-1">
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-sm">
             <span className="font-medium">{label}</span>
             {status !== "ok" && (
               <span
                 className={cn(
-                  "rounded-full px-1.5 py-px text-[10px] font-medium",
+                  "rounded-full px-1.5 py-px text-sm font-medium",
                   status === "over"
                     ? "bg-destructive/10 text-destructive"
                     : "bg-amber-500/15 text-amber-700 dark:text-amber-400",
@@ -781,9 +781,9 @@ export function SplitMock() {
       ].map(([initials, name, text, kind]) => (
         <div
           key={initials}
-          className="flex items-center gap-2.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs"
+          className="flex items-center gap-2.5 rounded-lg border bg-background px-2.5 py-1.5 text-sm"
         >
-          <span className="flex size-6 items-center justify-center rounded-full border bg-muted text-[10px] font-medium">
+          <span className="flex size-6 items-center justify-center rounded-full border bg-muted text-sm font-medium">
             {initials}
           </span>
           <span>{name}</span>
@@ -797,7 +797,7 @@ export function SplitMock() {
           </span>
         </div>
       ))}
-      <div className="flex items-center justify-between px-1 pt-0.5 text-[11px] text-muted-foreground">
+      <div className="flex items-center justify-between px-1 pt-0.5 text-sm text-muted-foreground">
         <span>2 payments settle it</span>
         <span className="rounded-full border px-2 py-0.5">Mark as paid</span>
       </div>
@@ -815,12 +815,12 @@ export function TrashMock() {
         ].map(([what, left, soon], i) => (
           <div
             key={String(what)}
-            className={cn("flex items-center justify-between gap-2 px-3 py-1.5 text-xs", i > 0 && "border-t")}
+            className={cn("flex items-center justify-between gap-2 px-3 py-1.5 text-sm", i > 0 && "border-t")}
           >
             <span>{what}</span>
             <span
               className={cn(
-                "rounded-full border px-2 py-0.5 text-[10px]",
+                "rounded-full border px-2 py-0.5 text-sm",
                 soon ? "border-amber-500/50 text-amber-700 dark:text-amber-400" : "text-muted-foreground",
               )}
             >
@@ -829,9 +829,9 @@ export function TrashMock() {
           </div>
         ))}
       </div>
-      <div className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-1.5 text-xs">
+      <div className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-1.5 text-sm">
         <span className="text-muted-foreground">Moved to trash</span>
-        <span className="rounded-md bg-foreground px-2 py-0.5 text-[10px] font-medium text-background">Undo</span>
+        <span className="rounded-md bg-foreground px-2 py-0.5 text-sm font-medium text-background">Undo</span>
       </div>
     </div>
   );

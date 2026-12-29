@@ -143,7 +143,7 @@ export function CategoriesDemo() {
                 kinds at once, so it read "16 categories" over a list of 10 —
                 the toggle beside it filters the list, and a count that ignores
                 the toggle is just a wrong number. */}
-            <p className="truncate text-xs text-muted-foreground">
+            <p className="truncate text-sm text-muted-foreground">
               {visible.length} {kind} categor{visible.length === 1 ? "y" : "ies"} ·
               shared with everyone in this workspace
             </p>
@@ -155,7 +155,7 @@ export function CategoriesDemo() {
       }
       footer={
         <div className="shrink-0 space-y-1.5 border-t bg-muted/20 px-4 py-3">
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             The composer, live — the same list, as the picker shows it
           </p>
           {/* The app's compact control group, holding the app's own
@@ -242,7 +242,7 @@ export function CategoriesDemo() {
           </Button>
         </form>
 
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-2 text-sm text-muted-foreground">
           {duplicate
             ? "A category with that name already exists."
             : "Names are capped at 20 characters — they have to fit a chip. Deleting a category in the app leaves its transactions uncategorised; nothing is removed."}

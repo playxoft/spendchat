@@ -332,7 +332,7 @@ export function AppHandoff() {
           <p className="min-w-0 truncate text-sm font-medium">
             {stalled ? "Still here?" : "You’re signed in"}
           </p>
-          <Button asChild size="sm" className="h-7 shrink-0 gap-1 px-2.5 text-xs">
+          <Button asChild size="sm" className="h-7 shrink-0 gap-1 px-2.5 text-sm">
             <a href="/app">
               {stalled ? "Try again" : "Go to app"}
               <ArrowRight className="size-3.5" />
@@ -340,10 +340,10 @@ export function AppHandoff() {
           </Button>
         </div>
         {stalled && (
-          <p className="mt-0.5 text-xs text-muted-foreground">Opening the app took too long.</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Opening the app took too long.</p>
         )}
 
-        <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+        <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
           <Checkbox
             checked={state.prefers}
             onCheckedChange={(checked) => setPrefersApp(checked === true)}
@@ -355,7 +355,7 @@ export function AppHandoff() {
             written down somewhere the visitor will actually see it — and this
             card is the one place they're guaranteed to be looking at it. */}
         {state.prefers && (
-          <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
+          <p className="mt-1.5 text-sm leading-snug text-muted-foreground">
             From your next visit this page opens the app. To see it again, untick
             above or open <span className="font-mono text-foreground">/?stay=1</span>.
           </p>

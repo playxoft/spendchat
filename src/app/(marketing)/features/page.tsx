@@ -339,7 +339,7 @@ export default function FeaturesPage() {
 
       {/* Header */}
       <div className="mx-auto max-w-2xl text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
           <Sparkles className="size-3.5" /> Features
         </span>
         <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
@@ -443,7 +443,7 @@ export default function FeaturesPage() {
           return (
             <section key={group.eyebrow}>
               <div className="flex flex-col gap-1 border-b pb-5">
-                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
                   {group.eyebrow}
                 </span>
                 <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">

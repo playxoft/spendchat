@@ -334,7 +334,7 @@ export function AiDemo() {
                 />
 
                 <div className="flex items-center justify-between gap-2">
-                  <p className="min-w-0 text-xs text-muted-foreground">
+                  <p className="min-w-0 text-sm text-muted-foreground">
                     Edit anything that looks off, then save.
                   </p>
                   <Button

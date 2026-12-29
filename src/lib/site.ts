@@ -44,6 +44,7 @@ export const siteConfig = {
     /** Where "request a comparison" and "correct this row" both land. */
     githubIssues: "https://github.com/playxoft/spendchat/issues",
     playxoft: "https://playxoft.com",
+    linkedin: "https://www.linkedin.com/showcase/spendchat",
   },
 } as const;
 

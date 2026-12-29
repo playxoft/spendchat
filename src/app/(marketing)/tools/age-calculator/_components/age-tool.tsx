@@ -88,7 +88,7 @@ export function AgeTool() {
             />
             <ResultRows rows={rows(result, dob, birthday, locale)} />
             {dob.endsWith("-02-29") && (
-              <p className="text-xs leading-relaxed text-muted-foreground">
+              <p className="text-sm leading-relaxed text-muted-foreground">
                 Born on 29 February: in years without one, the birthday here is 1
                 March — the day the age ticks over. Some legal systems use 28 February.
               </p>

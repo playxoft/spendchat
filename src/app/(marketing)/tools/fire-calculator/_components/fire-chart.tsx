@@ -43,14 +43,14 @@ export function FireChart({
           <XAxis
             dataKey="age"
             tickFormatter={(a: number) => formatNumber(a, locale, 1)}
-            tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 14 }}
             tickLine={false}
             axisLine={{ stroke: "var(--border)" }}
             minTickGap={12}
           />
           <YAxis
             tickFormatter={(v: number) => compact(v)}
-            tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 14 }}
             tickLine={false}
             axisLine={false}
             width={64}
@@ -62,7 +62,7 @@ export function FireChart({
               const row = payload?.[0]?.payload as FireChartRow | undefined;
               if (!active || !row) return null;
               return (
-                <div className="rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
+                <div className="rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
                   <p className="font-medium">Age {formatNumber(row.age, locale, 1)}</p>
                   <dl className="mt-1 grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 tabular-nums">
                     <dt className="text-muted-foreground">Paid in</dt>
@@ -104,7 +104,7 @@ export function FireChart({
                 value: t.label,
                 position: "insideTopLeft",
                 fill: "var(--muted-foreground)",
-                fontSize: 11,
+                fontSize: 14,
               }}
             />
           ))}

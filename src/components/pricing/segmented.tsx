@@ -93,7 +93,7 @@ export function Segmented<T extends string>({
             {o.label}
             {o.badge ? (
               <span
-                className="hidden rounded-full bg-emerald-500/12 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 sm:inline dark:text-emerald-400"
+                className="hidden rounded-full bg-emerald-500/12 px-1.5 py-0.5 text-sm font-semibold text-emerald-700 sm:inline dark:text-emerald-400"
               >
                 {o.badge}
               </span>

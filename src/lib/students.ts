@@ -18,6 +18,9 @@ export const STUDENT_RECORD_YEARS = 5;
 /** Proof photos and ID numbers are deleted from the support inbox within this many days of being checked. */
 export const STUDENT_PROOF_DELETE_DAYS = 30;
 
+/** We answer a student discount request within this many working days (the owner's promise, 2026-12-29). */
+export const STUDENT_REPLY_WORKING_DAYS = 3;
+
 export const STUDENT_PROOFS = ["college_email", "student_id"] as const;
 export type StudentProof = (typeof STUDENT_PROOFS)[number];
 

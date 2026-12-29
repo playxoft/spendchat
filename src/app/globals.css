@@ -140,6 +140,23 @@
   }
 }
 
+/*
+ * The website's type floor (the owner's rule, 2026-12-29): no text under 14px
+ * on a public page. The website's own code never uses the smaller sizes
+ * (`tests/unit/website-font-size.test.ts`); this catches what it borrows from
+ * the app: the app's components inside the product demos, and shared `ui`
+ * primitives (badges, shortcut chips, menus, tooltips), also when they portal
+ * to <body>, hence `body:has(...)`. Every public layout marks its root with
+ * `data-website`; the signed-in app keeps its own sizes.
+ */
+@layer utilities {
+  body:has([data-website])
+    :is(.text-xs, .text-\[9px\], .text-\[10px\], .text-\[11px\], .text-\[11\.5px\], .text-\[12px\]) {
+    font-size: var(--text-sm);
+    line-height: var(--tw-leading, var(--text-sm--line-height));
+  }
+}
+
 /* Subtle entrance for chat bubbles / list items. */
 @keyframes mt-rise {
   from {

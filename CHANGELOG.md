@@ -42,7 +42,7 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
   over at a college or university, any country), what it's worth in your own
   currency for each plan and billing period, how to get a code (a prefilled
   email with your college address or student ID), what happens to your proof,
-  and the rules in one paragraph. The home page and the pricing page link to
+  and the rules as a short list. The home page and the pricing page link to
   it, and it's in the footer.
 - Site admins record each student code's emails when they make it, and a
   second code for the same person is refused — the student discount is once
@@ -60,7 +60,18 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
   click Show, with a copy button). Codes made before this release only kept
   their hint.
 - Admin is no longer in the Settings menu; it's in the profile menu only.
-- The student discount is 40% from 1 January 2027 (60% until then), for one
+- **Easier to read: no text on the website is smaller than 14px.** Captions,
+  labels, badges, table notes, chart axes and the text inside the product demos
+  and tool pictures all moved up a size, and the top menu's links are brighter
+  in the dark theme and darker in the light one.
+- The student page shows our email address next to the email buttons (they do
+  nothing on a computer with no mail app set up), with a copy button, and says
+  we reply within 3 working days. Its price table always uses the currency
+  checkout will charge in.
+- The footer now links to SpendChat on LinkedIn, next to GitHub and Playxoft
+  under the wordmark. The BuiltByIndies badge moved from the footer to the
+  maker-community badges on the home and About pages.
+- The student discount is now 40% off Plus or Pro, on every page, for one
   year whichever way you pay: 12 monthly, 4 quarterly or 1 yearly bill. The
   admin discount form has a Student preset that fills this in.
 

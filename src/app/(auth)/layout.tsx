@@ -6,7 +6,7 @@ export default function AuthLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className="flex min-h-svh flex-col">
+    <div data-website className="flex min-h-svh flex-col">
       <header className="flex items-center justify-between p-4 sm:p-6">
         <Link href="/" aria-label="Back to home">
           <Logo />

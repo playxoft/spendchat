@@ -21,7 +21,7 @@ export function Preview() {
     <div
       className={cn(
         paper,
-        "w-48 p-2.5 text-[8px] leading-tight transition-transform duration-300 motion-safe:group-hover:-translate-y-1",
+        "w-48 p-2.5 text-sm leading-tight transition-transform duration-300 motion-safe:group-hover:-translate-y-1",
       )}
     >
       <div className="flex items-center justify-between">
@@ -56,7 +56,7 @@ export function Preview() {
           <span key={p.label} style={{ width: `${p.share}%` }} className={p.swatch} />
         ))}
       </div>
-      <div className="mt-1 flex justify-between text-[7px] text-neutral-500 tabular-nums">
+      <div className="mt-1 flex justify-between text-sm text-neutral-500 tabular-nums">
         {SPLIT.map((p) => (
           <span key={p.label} className="inline-flex items-center gap-0.5">
             <span className={cn("size-1.5 rounded-full", p.swatch)} />

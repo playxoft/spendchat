@@ -79,7 +79,7 @@ export function AppealForm({ token }: { token: string }) {
           placeholder="What happened, from your side. Anything that helps us check — dates, what you were doing."
           aria-describedby={`${id}-count${error ? ` ${id}-error` : ""}`}
         />
-        <p id={`${id}-count`} className="flex justify-between text-xs tabular-nums text-muted-foreground">
+        <p id={`${id}-count`} className="flex justify-between text-sm tabular-nums text-muted-foreground">
           <span>{length < APPEAL_MESSAGE_MIN ? `At least ${APPEAL_MESSAGE_MIN} characters` : ""}</span>
           <span>
             {message.length.toLocaleString("en-US")}/{APPEAL_MESSAGE_MAX.toLocaleString("en-US")}

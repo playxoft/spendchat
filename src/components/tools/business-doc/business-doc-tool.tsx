@@ -741,7 +741,7 @@ export function BusinessDocTool({ kind }: { kind: DocKind }) {
                   }}
                 />
               </div>
-              <p className="mt-1.5 text-xs text-muted-foreground">
+              <p className="mt-1.5 text-sm text-muted-foreground">
                 PNG, JPG, WebP or SVG up to 300 KB. It stays in your browser — nothing is uploaded.
               </p>
             </div>
@@ -831,7 +831,7 @@ export function BusinessDocTool({ kind }: { kind: DocKind }) {
                 Use {taxSuggestion.name} {taxSuggestion.rate}% ({taxSuggestion.country} standard rate)
               </Button>
             )}
-            <p className="text-xs leading-relaxed text-muted-foreground">
+            <p className="text-sm leading-relaxed text-muted-foreground">
               Tax is charged on the subtotal after the discount. Leave the rate empty if you
               aren&apos;t registered to charge tax.
             </p>

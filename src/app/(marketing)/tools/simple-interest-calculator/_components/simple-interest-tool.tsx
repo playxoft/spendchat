@@ -450,7 +450,7 @@ export function SimpleInterestTool() {
                   { value: "360", label: "360 (banker's)" },
                 ]}
               />
-              <p className="text-xs text-muted-foreground sm:col-span-2">
+              <p className="text-sm text-muted-foreground sm:col-span-2">
                 The day count only matters for a time in days. 365 is the usual rule; some loans use a 360-day
                 year, which charges a little more.
               </p>
@@ -492,7 +492,7 @@ export function SimpleInterestTool() {
               <li key={i} className="flex gap-3">
                 <span
                   aria-hidden
-                  className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium tabular-nums text-muted-foreground"
+                  className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-sm font-medium tabular-nums text-muted-foreground"
                 >
                   {i + 1}
                 </span>

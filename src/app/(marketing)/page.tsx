@@ -144,7 +144,7 @@ function ComparisonCell({ value }: { value: Cell }) {
       </>
     );
   }
-  return <span className="text-xs">{value}</span>;
+  return <span className="text-sm">{value}</span>;
 }
 
 export default function LandingPage() {
@@ -201,7 +201,7 @@ export default function LandingPage() {
               rel="noreferrer"
               data-track-event="outbound_click"
               data-track-params={JSON.stringify({ destination: "github", location: "hero_badge" })}
-              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               <Star className="size-3.5" /> Open source • Free • Private
             </a>
@@ -279,7 +279,7 @@ export default function LandingPage() {
               sidebar={false}
               className="h-[32rem] lg:h-[min(38rem,calc(100svh-13rem))]"
             />
-            <p className="mt-3 text-center text-xs text-muted-foreground">
+            <p className="mt-3 text-center text-sm text-muted-foreground">
               Live demo — type an amount, pick a category, and hit send.
             </p>
           </div>
@@ -325,7 +325,7 @@ export default function LandingPage() {
       <section aria-labelledby="intro-video-heading" className="mx-auto max-w-6xl px-4 pt-20">
         <JsonLd data={introVideoJsonLd()} />
         <div className="mx-auto max-w-2xl text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
             <CirclePlay className="size-3.5" aria-hidden /> 2-minute tour
           </span>
           <h2 id="intro-video-heading" className="mt-5 text-3xl font-semibold tracking-tight">
@@ -439,7 +439,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 py-20">
           <div className="grid items-center gap-10 lg:grid-cols-2">
             <div className="min-w-0">
-              <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
                 <Paperclip className="size-3.5" /> Receipts &amp; files
               </span>
               <h2 className="mt-5 text-3xl font-semibold tracking-tight">
@@ -489,7 +489,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 py-20">
           <div className="grid items-center gap-10 lg:grid-cols-2">
             <div className="min-w-0">
-              <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
                 <Keyboard className="size-3.5" /> Built for speed
               </span>
               <h2 className="mt-5 text-3xl font-semibold tracking-tight">
@@ -673,8 +673,7 @@ export default function LandingPage() {
         </ol>
       </section>
 
-      {/* Student discount — the offer in words that stay true whenever this
-          page was built (`studentOffer`), and the way to the details. */}
+      {/* Student discount — the offer, and the way to the details. */}
       <section aria-labelledby="student-discount-heading" className="mx-auto max-w-6xl px-4 pb-4">
         <div className="flex flex-col items-start gap-6 rounded-2xl border bg-card p-6 sm:p-8 md:flex-row md:items-center">
           <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border bg-background">

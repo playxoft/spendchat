@@ -263,7 +263,7 @@ function AccessSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled}>
-      <SelectTrigger className={cn("h-8 w-44 shrink-0 text-xs", className)} aria-label={ariaLabel}>
+      <SelectTrigger className={cn("h-8 w-44 shrink-0 text-sm", className)} aria-label={ariaLabel}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent align="end">
@@ -382,7 +382,7 @@ export function WorkspacesDemo() {
               <ChevronsUpDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
             </div>
 
-            <p className="px-1 pt-3 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <p className="px-1 pt-3 pb-1 text-sm font-medium tracking-wide text-muted-foreground uppercase">
               {first}&apos;s sidebar
             </p>
             {/* Spaces as the app draws them — foldable groups holding their
@@ -419,7 +419,7 @@ export function WorkspacesDemo() {
                             {DEMO_PROFILE_ICON[profile]}
                           </span>
                           <span className="min-w-0 flex-1 truncate">{profile}</span>
-                          <span className="shrink-0 text-xs text-muted-foreground">
+                          <span className="shrink-0 text-sm text-muted-foreground">
                             {role ? accessLabel(role) : "Hidden"}
                           </span>
                         </div>
@@ -438,7 +438,7 @@ export function WorkspacesDemo() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{WORKSPACE_NAME}</p>
-              <p className="truncate text-xs text-muted-foreground">{headerLine}</p>
+              <p className="truncate text-sm text-muted-foreground">{headerLine}</p>
             </div>
             <Badge variant="secondary" className="hidden shrink-0 sm:inline-flex">
               You&apos;re an admin
@@ -449,7 +449,7 @@ export function WorkspacesDemo() {
         footer={
           <div className="shrink-0 border-t bg-muted/20 px-4 py-3">
             <p className="text-sm font-medium">What {first} can see</p>
-            <p aria-live="polite" className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            <p aria-live="polite" className="mt-1 text-sm leading-relaxed text-muted-foreground">
               {accessSentence(selected)}
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -457,7 +457,7 @@ export function WorkspacesDemo() {
                 <span
                   key={profile}
                   className={cn(
-                    "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs",
+                    "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-sm",
                     role ? "bg-background" : "border-dashed text-muted-foreground/60",
                   )}
                 >
@@ -477,7 +477,7 @@ export function WorkspacesDemo() {
           className="h-full space-y-4 overflow-y-auto px-4 py-3"
         >
           <div>
-            <p className="px-2 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <p className="px-2 pb-1 text-sm font-medium tracking-wide text-muted-foreground uppercase">
               People
             </p>
             <ul className="space-y-0.5">
@@ -505,11 +505,11 @@ export function WorkspacesDemo() {
                           {person.name}
                           {person.owner && <span className="text-muted-foreground"> (you)</span>}
                         </span>
-                        <span className="block truncate text-xs text-muted-foreground">
+                        <span className="block truncate text-sm text-muted-foreground">
                           {person.email}
                         </span>
                       </span>
-                      <span className="max-w-[45%] shrink-0 text-right text-xs text-muted-foreground">
+                      <span className="max-w-[45%] shrink-0 text-right text-sm text-muted-foreground">
                         {rowSummary(person)}
                       </span>
                     </button>
@@ -522,14 +522,14 @@ export function WorkspacesDemo() {
           <div className="rounded-lg border p-3">
             <p className="text-sm font-medium">{first}&apos;s access</p>
             {isAdmin ? (
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 {selected.owner ? "Owners are always admins, and admins" : "Admins"} see every
                 space and every profile — no space can be hidden from them, so there is nothing to
                 set here.
               </p>
             ) : (
               <>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                   The space decides what {first} can do with everything in it. A profile row set
                   to anything but Default wins over the space — to hide one profile, or to open
                   one.{" "}
@@ -596,7 +596,7 @@ export function WorkspacesDemo() {
                     );
                   })}
                 </ul>
-                <p className="mt-3 text-xs text-muted-foreground">
+                <p className="mt-3 text-sm text-muted-foreground">
                   Taking someone out of a space also clears their profile settings in it.
                 </p>
               </>
@@ -606,7 +606,7 @@ export function WorkspacesDemo() {
           <form onSubmit={handleInvite} className="space-y-2.5 rounded-lg border bg-muted/30 p-3">
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-40 flex-1 space-y-1.5">
-                <Label htmlFor="demo-invite-email" className="text-xs">
+                <Label htmlFor="demo-invite-email" className="text-sm">
                   Invite by email
                 </Label>
                 <Input
@@ -632,10 +632,10 @@ export function WorkspacesDemo() {
               </Button>
             </div>
             {inviteRole === "admin" ? (
-              <p className="text-xs text-muted-foreground">Admins see every space.</p>
+              <p className="text-sm text-muted-foreground">Admins see every space.</p>
             ) : (
               <fieldset>
-                <legend className="text-xs text-muted-foreground">Spaces they can see</legend>
+                <legend className="text-sm text-muted-foreground">Spaces they can see</legend>
                 <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
                   {DEMO_SPACES.map((space) => {
                     const id = `demo-invite-space-${space.id}`;
@@ -663,7 +663,7 @@ export function WorkspacesDemo() {
               </fieldset>
             )}
             {full && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 {PLAN_NAMES[DEMO_PLAN]} includes {peopleCap} people, pending invites included.
                 Cancel an invite to add someone else.
               </p>
@@ -672,7 +672,7 @@ export function WorkspacesDemo() {
 
           {invites.length > 0 && (
             <div>
-              <p className="px-2 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              <p className="px-2 pb-1 text-sm font-medium tracking-wide text-muted-foreground uppercase">
                 Pending invites
               </p>
               <ul className="divide-y">
@@ -680,7 +680,7 @@ export function WorkspacesDemo() {
                   <li key={invite.email} className="flex items-center gap-2 px-2 py-2">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm">{invite.email}</p>
-                      <p className="text-xs text-muted-foreground">{inviteSummary(invite)}</p>
+                      <p className="text-sm text-muted-foreground">{inviteSummary(invite)}</p>
                     </div>
                     <Button
                       type="button"

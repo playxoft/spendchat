@@ -159,7 +159,7 @@ export function ElectricityTool() {
           <div className="space-y-3">
             <div>
               <h2 className="text-base font-medium">Appliances</h2>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Watts and hours start at typical figures — change them to match yours.
               </p>
             </div>
@@ -211,11 +211,11 @@ export function ElectricityTool() {
                     />
                   </div>
                   {row.id === CUSTOM_APPLIANCE && !row.watts.trim() ? (
-                    <p className="mt-2 text-xs text-muted-foreground">
+                    <p className="mt-2 text-sm text-muted-foreground">
                       Type the watts from the label on the appliance or its plug.
                     </p>
                   ) : preset?.note ? (
-                    <p className="mt-2 text-xs text-muted-foreground">{preset.note}</p>
+                    <p className="mt-2 text-sm text-muted-foreground">{preset.note}</p>
                   ) : null}
                 </fieldset>
               );
@@ -226,7 +226,7 @@ export function ElectricityTool() {
                 <Plus /> Add appliance
               </Button>
             ) : (
-              <p className="text-center text-xs text-muted-foreground">
+              <p className="text-center text-sm text-muted-foreground">
                 That&apos;s the limit of {MAX_ROWS} appliances.
               </p>
             )}
@@ -276,7 +276,7 @@ export function ElectricityTool() {
       {totals && ranked.length > 0 && (
         <ToolPanel as="section">
           <h2 className="text-base font-medium">Cost by appliance</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             Highest monthly cost first. A month is an average month — a year ÷ 12.
           </p>
           <ol className="mt-3 divide-y">
@@ -291,7 +291,7 @@ export function ElectricityTool() {
                         <span className="text-muted-foreground"> × {formatNumber(use.quantity, locale)}</span>
                       )}
                       {isBiggest && ranked.length > 1 && (
-                        <span className="ml-2 inline-block rounded-full border px-2 py-0.5 align-middle text-xs font-medium">
+                        <span className="ml-2 inline-block rounded-full border px-2 py-0.5 align-middle text-sm font-medium">
                           Biggest
                         </span>
                       )}
@@ -310,7 +310,7 @@ export function ElectricityTool() {
                       style={{ width: `${Math.max(pct, cost.kwhPerMonth > 0 ? 1 : 0)}%` }}
                     />
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground tabular-nums">
+                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground tabular-nums">
                     {formatNumber(use.watts, locale)} W × {formatNumber(use.hoursPerDay, locale)} h a day
                     {" · "}
                     {fine(cost.perHour)} an hour · {fine(cost.perDay)} a day · {money(cost.perYear)} a year

@@ -32,7 +32,7 @@ export function DemoReplay({
         variant="outline"
         size="sm"
         onClick={onClick}
-        className="h-8 gap-1.5 rounded-full text-xs text-muted-foreground"
+        className="h-8 gap-1.5 rounded-full text-sm text-muted-foreground"
       >
         <RotateCcw className="size-3.5" />
         {label}

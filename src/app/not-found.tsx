@@ -11,7 +11,7 @@ import { NotFoundHero } from "@/components/not-found-hero";
  */
 export default function NotFound() {
   return (
-    <div className="bg-background">
+    <div data-website className="bg-background">
       {/* Hero — fills exactly one screen; the footer below is scrolled to. */}
       <NotFoundHero
         nav={

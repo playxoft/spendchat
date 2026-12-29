@@ -52,7 +52,7 @@ export default function ComparePage() {
       <Breadcrumbs trail={trail} />
 
       <div className="mx-auto max-w-2xl text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
           <Scale className="size-3.5" /> Compare
         </span>
         <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">

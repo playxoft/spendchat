@@ -26,7 +26,7 @@ function Avatar({ initial }: { initial: string }) {
   return (
     <span
       className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-full text-[7px] font-bold",
+        "flex size-4 shrink-0 items-center justify-center rounded-full text-sm font-bold",
         PEOPLE[initial],
       )}
     >
@@ -41,14 +41,14 @@ export function Preview() {
       <div className={cn(paper, "p-2.5")}>
         <div className="flex items-center justify-between border-b border-neutral-200 pb-1.5">
           <div className="min-w-0">
-            <p className="text-[9px] font-semibold leading-tight">Dinner · 3 ways</p>
-            <p className="text-[7px] text-neutral-500">Asha paid</p>
+            <p className="text-sm font-semibold leading-tight">Dinner · 3 ways</p>
+            <p className="text-sm text-neutral-500">Asha paid</p>
           </div>
           <p className="text-sm leading-none font-semibold tabular-nums">₹3,600</p>
         </div>
         <ul className="mt-1.5 space-y-1">
           {PAYMENTS.map((p, i) => (
-            <li key={p.from} className="flex items-center gap-1 text-[9px]">
+            <li key={p.from} className="flex items-center gap-1 text-sm">
               <Avatar initial={p.from} />
               <ArrowRight className="size-2.5 text-neutral-400" aria-hidden />
               <Avatar initial={p.to} />
@@ -63,7 +63,7 @@ export function Preview() {
           ))}
         </ul>
       </div>
-      <span className="pointer-events-none absolute -right-2 -bottom-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-medium text-emerald-700 opacity-0 ring-1 ring-emerald-500/30 group-hover:animate-tool-drop">
+      <span className="pointer-events-none absolute -right-2 -bottom-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-sm font-medium text-emerald-700 opacity-0 ring-1 ring-emerald-500/30 group-hover:animate-tool-drop">
         <FaCheck className="size-2" aria-hidden /> Settled Up
       </span>
     </div>

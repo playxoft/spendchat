@@ -14,22 +14,21 @@ import {
   Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EmailFallback } from "@/components/marketing/email-fallback";
 import { FaqSection } from "@/components/marketing/faq-section";
 import { JsonLd } from "@/components/json-ld";
 import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 import { checkoutCurrency } from "@/lib/checkout";
-import { detectCountry } from "@/lib/geo.server";
 import { marketingCta } from "@/lib/marketing";
+import { pricingCountry } from "@/lib/pricing-country";
 import { PLAN_NAMES, SPLIT_GROUP_MAX_PEOPLE } from "@/lib/plans";
 import {
   PAID_PERSONAL_PLANS,
   PERIODS,
-  STUDENT_DISCOUNT_BEFORE_2027,
-  STUDENT_DISCOUNT_FROM_2027,
+  STUDENT_DISCOUNT,
   STUDENT_DISCOUNT_MONTHS,
   formatAmount,
   pct,
-  studentDiscount,
   studentDiscountCycles,
   studentOffer,
   studentQuote,
@@ -42,21 +41,20 @@ import {
   STUDENT_MIN_AGE,
   STUDENT_PROOF_DELETE_DAYS,
   STUDENT_RECORD_YEARS,
+  STUDENT_REPLY_WORKING_DAYS,
   studentRequestMailto,
 } from "@/lib/students";
 
-// Per request: the price table is in the visitor's currency, and the rate
-// changes on 1 January 2027 (60% → 40%).
+// Per request: the price table is in the visitor's currency.
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata() {
-  const rate = pct(studentDiscount());
-  return createMetadata({
-    title: `Student Discount: ${rate} Off Plus and Pro for a Year`,
-    description: `Students ${STUDENT_MIN_AGE}+ get ${rate} off SpendChat Plus or Pro for 12 months, billed monthly, quarterly or yearly. Verify with a college email or student ID. Here's how.`,
-    path: "/student",
-  });
-}
+const RATE = pct(STUDENT_DISCOUNT);
+
+export const metadata = createMetadata({
+  title: `Student Discount: ${RATE} Off Plus and Pro for a Year`,
+  description: `Students ${STUDENT_MIN_AGE}+ get ${RATE} off SpendChat Plus or Pro for 12 months, billed monthly, quarterly or yearly. Verify with a college email or student ID. Here's how.`,
+  path: "/student",
+});
 
 const PERIOD_NAME: Record<Period, string> = {
   monthly: "Monthly",
@@ -70,12 +68,11 @@ const BILLS: Record<Period, string> = {
   yearly: "1 yearly bill",
 };
 
-function studentFaqs(now: Date): Faq[] {
-  const rate = pct(studentDiscount(now));
+function studentFaqs(): Faq[] {
   return [
     {
       q: "How much is the SpendChat student discount?",
-      a: `${studentOffer(now)} on Plus or Pro, for ${STUDENT_DISCOUNT_MONTHS} months whichever way you pay: ${BILLS.monthly}, ${BILLS.quarterly} or ${BILLS.yearly}. The Free plan is free for everyone, forever.`,
+      a: `${studentOffer()} on Plus or Pro, for ${STUDENT_DISCOUNT_MONTHS} months whichever way you pay: ${BILLS.monthly}, ${BILLS.quarterly} or ${BILLS.yearly}. The Free plan is free for everyone, forever.`,
     },
     {
       q: "Who can get it?",
@@ -83,7 +80,11 @@ function studentFaqs(now: Date): Faq[] {
     },
     {
       q: "How do I get my code?",
-      a: `Create a free SpendChat account, then email ${siteConfig.supportEmail} from your college email — or attach a photo of your current student ID. A person on our team checks it and replies with a one-time code you enter at checkout.`,
+      a: `Create a free SpendChat account, then email ${siteConfig.supportEmail} from your college email — or attach a photo of your current student ID. A person on our team checks it and replies within ${STUDENT_REPLY_WORKING_DAYS} working days with a one-time code you enter at checkout.`,
+    },
+    {
+      q: "How long does it take to get my code?",
+      a: `We reply within ${STUDENT_REPLY_WORKING_DAYS} working days of your email. If you haven't heard from us by then, check your spam folder, then write to ${siteConfig.supportEmail} again.`,
     },
     {
       q: "Do I need a .edu email?",
@@ -102,7 +103,7 @@ function studentFaqs(now: Date): Faq[] {
       a: `We only check that you're a current student. We delete the photo, and any ID number on it, within ${STUDENT_PROOF_DELETE_DAYS} days of checking it. You can cover the ID number before you send it.`,
     },
     {
-      q: `Is it ${rate} off Plus and Pro both?`,
+      q: `Is it ${RATE} off Plus and Pro both?`,
       a: `Yes. The code works on Plus or Pro, on whichever billing period you choose when you make it. It's for plans only, not AI top-ups, and one code works once.`,
     },
     {
@@ -146,11 +147,8 @@ const USES = [
 ];
 
 export default async function StudentPage() {
-  const now = new Date();
-  const rate = studentDiscount(now);
-  const beforeChange = rate !== STUDENT_DISCOUNT_FROM_2027;
-  const currency: Currency = checkoutCurrency(undefined, await detectCountry());
-  const faqs = studentFaqs(now);
+  const currency: Currency = checkoutCurrency(undefined, await pricingCountry());
+  const faqs = studentFaqs();
   const mailto = studentRequestMailto(siteConfig.supportEmail);
 
   return (
@@ -159,14 +157,14 @@ export default async function StudentPage() {
 
       {/* Hero */}
       <section className="mx-auto max-w-4xl px-4 pt-14 pb-16 text-center sm:pt-20">
-        <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-sm text-muted-foreground">
           <GraduationCap className="size-3.5" aria-hidden /> For students {STUDENT_MIN_AGE}+
         </span>
         <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-6xl">
-          Student discount: {pct(rate)} off SpendChat for a year
+          Student discount: {RATE} off SpendChat for a year
         </h1>
         <p className="mx-auto mt-5 max-w-2xl text-pretty text-lg text-muted-foreground">
-          The expense tracker you use like a chat, at a student price. {studentOffer(now)} on Plus or Pro for{" "}
+          The expense tracker you use like a chat, at a student price. {studentOffer()} on Plus or Pro for{" "}
           {STUDENT_DISCOUNT_MONTHS} months, whichever way you pay, after a quick check that you&apos;re studying.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
@@ -188,8 +186,10 @@ export default async function StudentPage() {
             className={marketingCta}
           />
         </div>
-        <p className="mt-4 text-xs text-muted-foreground">
-          No card needed to start: the Free plan is free forever.
+        <EmailFallback email={siteConfig.supportEmail} location="student_hero" className="mt-5 justify-center" />
+        <p className="mt-2 text-sm text-muted-foreground">
+          We reply within {STUDENT_REPLY_WORKING_DAYS} working days. No card needed to start: the Free plan is free
+          forever.
         </p>
       </section>
 
@@ -203,10 +203,8 @@ export default async function StudentPage() {
             {[
               {
                 icon: BadgeCheck,
-                title: `${pct(rate)} off Plus or Pro`,
-                body: beforeChange
-                  ? `Codes issued until 31 December 2026 give ${pct(STUDENT_DISCOUNT_BEFORE_2027)} off; from 1 January 2027 it's ${pct(STUDENT_DISCOUNT_FROM_2027)}. Either way you keep the rate your code was issued with.`
-                  : "More AI actions, storage and people to share with, at a student price.",
+                title: `${RATE} off Plus or Pro`,
+                body: "More AI actions, storage and people to share with, at a student price.",
               },
               {
                 icon: CalendarRange,
@@ -236,13 +234,13 @@ export default async function StudentPage() {
             Student prices
           </h2>
           <p className="mt-3 text-muted-foreground">
-            What you pay each billing period with a {pct(rate)} student code, and what the discounted year saves you.
+            What you pay each billing period with a {RATE} student code, and what the discounted year saves you.
           </p>
         </div>
         <div className="mt-10 overflow-x-auto rounded-2xl border">
           <table className="w-full text-sm">
             <caption className="sr-only">Student prices for Plus and Pro in {currency}</caption>
-            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+            <thead className="bg-muted/40 text-left text-sm text-muted-foreground">
               <tr>
                 <th scope="col" className="px-4 py-3 font-medium">Plan</th>
                 <th scope="col" className="px-4 py-3 font-medium">Billing</th>
@@ -254,17 +252,17 @@ export default async function StudentPage() {
             <tbody>
               {PAID_PERSONAL_PLANS.flatMap((plan) =>
                 PERIODS.map((period, i) => {
-                  const q = studentQuote(plan, period, currency, now);
+                  const q = studentQuote(plan, period, currency);
                   return (
                     <tr key={`${plan}-${period}`} className="border-t">
                       {i === 0 ? (
-                        <th scope="rowgroup" rowSpan={PERIODS.length} className="px-4 py-3 text-left align-top font-medium">
+                        <th scope="rowgroup" rowSpan={PERIODS.length} className="px-4 py-3 text-left align-top text-lg font-semibold">
                           {PLAN_NAMES[plan]}
                         </th>
                       ) : null}
                       <td className="px-4 py-3 text-muted-foreground">
                         {PERIOD_NAME[period]}
-                        <span className="block text-xs">
+                        <span className="block text-sm">
                           {studentDiscountCycles(period)} {studentDiscountCycles(period) === 1 ? "bill" : "bills"} discounted
                         </span>
                       </td>
@@ -282,7 +280,7 @@ export default async function StudentPage() {
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-center text-xs text-muted-foreground">
+        <p className="mt-3 text-center text-sm text-muted-foreground">
           Prices in {currency}, before any tax. Checkout shows the exact amount.{" "}
           <Link href="/pricing" className="underline underline-offset-4 hover:text-foreground">
             Compare what each plan includes
@@ -296,7 +294,7 @@ export default async function StudentPage() {
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-20 lg:grid-cols-2">
           <div>
             <h2 className="text-3xl font-semibold tracking-tight">Who can get it</h2>
-            <ul className="mt-6 space-y-3 text-sm leading-relaxed text-muted-foreground">
+            <ul className="mt-6 space-y-3 text-base leading-relaxed text-muted-foreground">
               {[
                 `You're ${STUDENT_MIN_AGE} or older.`,
                 "You're studying at a college, university or equivalent: full-time, part-time or online, undergraduate or postgraduate.",
@@ -305,7 +303,7 @@ export default async function StudentPage() {
                 "You haven't had the SpendChat student discount before. It's once per person.",
               ].map((line) => (
                 <li key={line} className="flex gap-2.5">
-                  <BadgeCheck className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                  <BadgeCheck className="mt-1 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
                   {line}
                 </li>
               ))}
@@ -327,7 +325,7 @@ export default async function StudentPage() {
                 },
                 {
                   title: "We check it by hand",
-                  body: "A person on our team checks you're a current student and replies with a one-time code.",
+                  body: `A person on our team checks you're a current student and replies with a one-time code within ${STUDENT_REPLY_WORKING_DAYS} working days.`,
                 },
                 {
                   title: "Enter the code at checkout",
@@ -354,6 +352,7 @@ export default async function StudentPage() {
                 <Mail aria-hidden /> Write the email for me
               </a>
             </Button>
+            <EmailFallback email={siteConfig.supportEmail} location="student_steps" className="mt-3" />
           </div>
         </div>
       </section>
@@ -387,28 +386,39 @@ export default async function StudentPage() {
           <h2 id="rules" className="text-xl font-semibold tracking-tight">
             The rules in short
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            The student discount is for people {STUDENT_MIN_AGE} or older who are studying at a college, university or
-            equivalent. It&apos;s {studentOffer(now)} on Plus or Pro (codes issued before 1 January 2027 give{" "}
-            {pct(STUDENT_DISCOUNT_BEFORE_2027)} and keep the terms they were issued with), for {STUDENT_DISCOUNT_MONTHS}{" "}
-            months whichever way you pay: {BILLS.monthly}, {BILLS.quarterly} or {BILLS.yearly}. Each code is for one
-            person and one use, works on plans only (not AI top-ups), and can be given once per person, ever, across
-            every account. After the discounted year the plan renews at its full price unless you cancel or move to
-            Free first. We may cancel a code, or reprice a plan, if it was got with false details or used by someone
-            it wasn&apos;t issued to. Everything else follows our{" "}
-            <Link href="/billing-policy" className="text-foreground underline underline-offset-4">
-              Billing &amp; refunds policy
-            </Link>
-            ,{" "}
-            <Link href="/terms" className="text-foreground underline underline-offset-4">
-              Terms of Service
-            </Link>{" "}
-            and{" "}
-            <Link href="/privacy" className="text-foreground underline underline-offset-4">
-              Privacy Policy
-            </Link>
-            .
-          </p>
+          <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground marker:text-muted-foreground/60">
+            <li>
+              For people {STUDENT_MIN_AGE} or older who are studying at a college, university or equivalent.
+            </li>
+            <li>
+              {RATE} off Plus or Pro for {STUDENT_DISCOUNT_MONTHS} months, whichever way you pay: {BILLS.monthly},{" "}
+              {BILLS.quarterly} or {BILLS.yearly}.
+            </li>
+            <li>Each code is for one person and one use, and works on plans only (not AI top-ups).</li>
+            <li>It can be given once per person, ever, across every account.</li>
+            <li>
+              After the discounted year the plan renews at its full price, unless you cancel or move to Free first.
+            </li>
+            <li>
+              We may cancel a code, or reprice a plan, if it was got with false details or used by someone it
+              wasn&apos;t issued to.
+            </li>
+            <li>
+              Everything else follows our{" "}
+              <Link href="/billing-policy" className="text-foreground underline underline-offset-4">
+                Billing &amp; refunds policy
+              </Link>
+              ,{" "}
+              <Link href="/terms" className="text-foreground underline underline-offset-4">
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" className="text-foreground underline underline-offset-4">
+                Privacy Policy
+              </Link>
+              .
+            </li>
+          </ul>
         </div>
       </section>
 
@@ -433,7 +443,7 @@ export default async function StudentPage() {
               </div>
             ))}
           </div>
-          <p className="mt-6 text-center text-xs text-muted-foreground">
+          <p className="mt-6 text-center text-sm text-muted-foreground">
             AI entry, voice entry and SpendChat AI are for people {STUDENT_MIN_AGE} and older.
           </p>
         </div>

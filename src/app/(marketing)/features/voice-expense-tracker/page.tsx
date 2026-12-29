@@ -131,7 +131,7 @@ export default function VoiceExpenseTrackerPage() {
             >
               <span>{language.nativeName}</span>
               {language.nativeName !== language.englishName && (
-                <span className="text-xs text-muted-foreground">
+                <span className="text-sm text-muted-foreground">
                   {language.englishName}
                 </span>
               )}

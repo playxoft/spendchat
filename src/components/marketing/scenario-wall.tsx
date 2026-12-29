@@ -96,7 +96,7 @@ function ScenarioCard({ scenario }: { scenario: Scenario }) {
           <span className="block text-pretty font-medium leading-tight">
             {scenario.label}
           </span>
-          <span className="block text-xs text-muted-foreground">{scenario.place}</span>
+          <span className="block text-sm text-muted-foreground">{scenario.place}</span>
         </span>
       </figcaption>
       <p className="mt-4 text-pretty text-sm leading-relaxed text-muted-foreground">
@@ -218,7 +218,7 @@ export function ScenarioSpotlight({ items }: { items: Scenario[] }) {
                 <span className="block text-pretty font-medium leading-tight">
                   {scenario.label}
                 </span>
-                <span className="block text-xs text-muted-foreground">
+                <span className="block text-sm text-muted-foreground">
                   {scenario.place}
                 </span>
               </span>

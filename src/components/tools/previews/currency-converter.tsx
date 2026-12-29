@@ -27,7 +27,7 @@ export function Preview() {
       <div className="flex items-center justify-between border-b border-neutral-200 pb-1.5">
         <p className="text-sm leading-none font-semibold tabular-nums">
           $100
-          <span className="ml-1 text-[8px] font-bold tracking-wider text-neutral-500">USD</span>
+          <span className="ml-1 text-sm font-bold tracking-wider text-neutral-500">USD</span>
         </p>
         <ArrowRightLeft
           aria-hidden
@@ -39,9 +39,9 @@ export function Preview() {
           <li
             key={r.code}
             style={{ animationDelay: `${i * 90}ms` }}
-            className="flex origin-top items-center justify-between text-[9px] group-hover:animate-tool-flip"
+            className="flex origin-top items-center justify-between text-sm group-hover:animate-tool-flip"
           >
-            <span className={cn("rounded-sm px-1 py-px text-[7px] font-bold tracking-wider", r.chip)}>
+            <span className={cn("rounded-sm px-1 py-px text-sm font-bold tracking-wider", r.chip)}>
               {r.code}
             </span>
             <span className="font-mono font-semibold tabular-nums">{r.amount}</span>

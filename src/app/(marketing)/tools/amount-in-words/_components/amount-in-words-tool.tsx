@@ -122,7 +122,7 @@ export function AmountInWordsTool() {
               </div>
             </dl>
             {parts.rounded && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Rounded to {parts.decimals === 0 ? "a whole number" : `${parts.decimals} decimal places`}, as{" "}
                 {currency} is written.
               </p>

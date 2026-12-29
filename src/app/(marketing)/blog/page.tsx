@@ -60,7 +60,7 @@ export default function BlogPage() {
     <div className="mx-auto max-w-6xl px-4 pb-24 pt-10 sm:pt-16">
       <JsonLd data={blogJsonLd} />
       {/* Header */}
-      <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
         <Newspaper className="size-3.5" /> Blog
       </span>
       <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
@@ -109,7 +109,7 @@ export default function BlogPage() {
               />
             )}
             <div className="flex flex-1 flex-col p-6">
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <div className="flex items-center gap-3 text-sm text-muted-foreground">
               <span className="rounded-full bg-muted px-2.5 py-0.5 font-medium">
                 {post.tag}
               </span>

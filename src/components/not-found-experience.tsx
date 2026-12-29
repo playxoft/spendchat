@@ -227,7 +227,7 @@ function Receipt({ path }: { path: string }) {
       </svg>
 
       <div className="space-y-1 px-3.5 py-3">
-        <p className="text-center text-[9px] font-semibold tracking-[0.25em] text-foreground">
+        <p className="text-center text-sm font-semibold tracking-[0.25em] text-foreground">
           SPENDCHAT
         </p>
 
@@ -242,7 +242,7 @@ function Receipt({ path }: { path: string }) {
         <div className="flex items-center justify-between">
           <span className="text-muted-foreground">STATUS</span>
           <span
-            className="animate-stamp inline-block rounded border-2 border-destructive px-1.5 py-0.5 text-[9px] font-bold tracking-widest text-destructive"
+            className="animate-stamp inline-block rounded border-2 border-destructive px-1.5 py-0.5 text-sm font-bold tracking-widest text-destructive"
             style={{ animationDelay: "0.7s" }}
           >
             NOT FOUND

@@ -96,7 +96,7 @@ export function ToolsDirectory({
         ) : (
           <kbd
             aria-hidden
-            className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded-md border px-1.5 py-0.5 font-mono text-xs text-muted-foreground sm:block"
+            className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded-md border px-1.5 py-0.5 font-mono text-sm text-muted-foreground sm:block"
           >
             /
           </kbd>

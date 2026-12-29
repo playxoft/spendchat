@@ -17,6 +17,16 @@ type DirectoryBadge = {
 // without running JavaScript.
 const badges: DirectoryBadge[] = [
   {
+    id: "builtbyindies",
+    href: "https://builtbyindies.com/products/spendchat?utm_source=badge&utm_medium=embed&utm_campaign=live",
+    alt: "Featured on BuiltByIndies",
+    light: "https://builtbyindies.com/badge/142b7cbe-e8fc-4cf7-83a4-2370b7ccf0e1.svg?count=0",
+    dark: "https://builtbyindies.com/badge/142b7cbe-e8fc-4cf7-83a4-2370b7ccf0e1.svg?theme=dark&count=0",
+    width: 201,
+    height: 60,
+    homepage: true,
+  },
+  {
     id: "launchator",
     href: "https://launchator.com",
     alt: "Featured on Launchator",
@@ -169,7 +179,7 @@ export function DirectoryBadges({ homepage = false }: { homepage?: boolean }) {
                 href={badge.companion.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[10px] text-muted-foreground underline-offset-4 hover:underline"
+                className="text-sm text-muted-foreground underline-offset-4 hover:underline"
               >
                 {badge.companion.label}
                 <span className="sr-only"> (opens in a new tab)</span>
@@ -179,7 +189,7 @@ export function DirectoryBadges({ homepage = false }: { homepage?: boolean }) {
         ))}
       </ul>
       {homepage && (
-        <p className="mt-5 text-center text-xs text-muted-foreground">
+        <p className="mt-5 text-center text-sm text-muted-foreground">
           <Link href="/about#community" className="underline underline-offset-4 hover:text-foreground">
             Explore all our community links
           </Link>

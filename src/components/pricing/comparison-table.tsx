@@ -294,7 +294,7 @@ export function ComparisonTable({
                   <span className="block text-sm font-semibold">
                     {PLAN_NAMES[id]}
                     {currentPlan === id ? (
-                      <span className="ml-1.5 text-xs font-normal text-muted-foreground">(yours)</span>
+                      <span className="ml-1.5 text-sm font-normal text-muted-foreground">(yours)</span>
                     ) : null}
                   </span>
                   <PriceCell id={id} />
@@ -308,7 +308,7 @@ export function ComparisonTable({
                 <th
                   colSpan={PERSONAL_PLANS.length + 1}
                   scope="colgroup"
-                  className="border-t bg-muted/40 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:px-6"
+                  className="border-t bg-muted/40 px-4 py-2.5 text-sm font-semibold uppercase tracking-wider text-muted-foreground sm:px-6"
                 >
                   {/* The cell spans the whole row, so it scrolls sideways with
                       the plans; the title itself stays put, like the feature
@@ -323,7 +323,7 @@ export function ComparisonTable({
                     className="sticky left-0 z-10 border-t bg-card px-4 py-3.5 text-sm font-normal group-hover:bg-muted sm:px-6"
                   >
                     <span className="block">{r.label}</span>
-                    {r.hint ? <span className="mt-0.5 block text-xs text-muted-foreground">{r.hint}</span> : null}
+                    {r.hint ? <span className="mt-0.5 block text-sm text-muted-foreground">{r.hint}</span> : null}
                   </th>
                   {PERSONAL_PLANS.map((id, i) => (
                     <td
@@ -370,9 +370,9 @@ function Price({ big, unit, small }: { big: string; unit?: string; small: string
     <>
       <span className="mt-2 block text-xl font-semibold tracking-tight tabular-nums">
         {big}
-        {unit ? <span className="text-xs font-normal text-muted-foreground">{unit}</span> : null}
+        {unit ? <span className="text-sm font-normal text-muted-foreground">{unit}</span> : null}
       </span>
-      <span className="mt-0.5 block text-xs font-normal text-muted-foreground tabular-nums">{small}</span>
+      <span className="mt-0.5 block text-sm font-normal text-muted-foreground tabular-nums">{small}</span>
     </>
   );
 }

@@ -100,7 +100,7 @@ export function InviteCard(props: Props) {
           >
             I already have an account
           </AppEntryLink>
-          <p className="text-center text-xs text-muted-foreground">
+          <p className="text-center text-sm text-muted-foreground">
             The invite is for <span className="font-medium text-foreground">{invitedEmail}</span>.
             Sign in or sign up with that address to accept it.
           </p>
@@ -112,7 +112,7 @@ export function InviteCard(props: Props) {
           <Button className="h-10 w-full" onClick={accept} disabled={pending}>
             {pending ? "Joining…" : "Join workspace"}
           </Button>
-          <p className="text-center text-xs text-muted-foreground">
+          <p className="text-center text-sm text-muted-foreground">
             Signed in as {currentEmail}. You can leave the workspace any time from
             Settings → Workspace.
           </p>

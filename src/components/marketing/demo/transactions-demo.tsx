@@ -369,7 +369,7 @@ export function TransactionsDemo() {
                   <TableCell>
                     <span className="block truncate">{row.title}</span>
                     {row.description && (
-                      <span className="block truncate text-xs text-muted-foreground">
+                      <span className="block truncate text-sm text-muted-foreground">
                         {row.description}
                       </span>
                     )}

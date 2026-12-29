@@ -1,18 +1,11 @@
 import { describe, expect, it } from "vitest";
-import {
-  STUDENT_DISCOUNT_CHANGES_AT,
-  studentDiscount,
-  studentDiscountCycles,
-  studentOffer,
-} from "@/lib/pricing";
+import { STUDENT_DISCOUNT, studentDiscountCycles, studentOffer, studentQuote } from "@/lib/pricing";
 
-/** The owner's decision (2026-12-26): 40% from 1 January 2027, midnight UTC, and one year of it on any period. */
+/** The owner's decision (2026-12-29): one flat 40%, announced everywhere, for one year on any period. */
 describe("student discount", () => {
-  it("moves from 60% to 40% at midnight UTC on 1 January 2027", () => {
-    expect(STUDENT_DISCOUNT_CHANGES_AT.toISOString()).toBe("2027-01-01T00:00:00.000Z");
-    expect(studentDiscount(new Date("2026-12-31T23:59:59.999Z"))).toBe(0.6);
-    expect(studentDiscount(new Date("2027-01-01T00:00:00.000Z"))).toBe(0.4);
-    expect(studentDiscount(new Date("2028-06-01T00:00:00Z"))).toBe(0.4);
+  it("is 40% off, with no end date", () => {
+    expect(STUDENT_DISCOUNT).toBe(0.4);
+    expect(studentOffer()).toBe("40% off");
   });
 
   it("lasts one year whatever the period", () => {
@@ -21,8 +14,9 @@ describe("student discount", () => {
     expect(studentDiscountCycles("yearly")).toBe(1);
   });
 
-  it("reads truthfully on either side of the change", () => {
-    expect(studentOffer(new Date("2026-12-26T00:00:00Z"))).toBe("60% off until 31 December 2026, then 40%");
-    expect(studentOffer(new Date("2027-01-02T00:00:00Z"))).toBe("40% off");
+  it("prices a period at 60% of the full price and adds up the year's saving", () => {
+    const q = studentQuote("plus", "monthly", "USD");
+    expect(q.student).toBeCloseTo(q.full * 0.6, 2);
+    expect(q.savedOverYear).toBeCloseTo((q.full - q.student) * 12, 2);
   });
 });

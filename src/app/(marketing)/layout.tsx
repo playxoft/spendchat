@@ -7,7 +7,7 @@ export default function MarketingLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className="flex min-h-svh flex-col">
+    <div data-website className="flex min-h-svh flex-col">
       {/* Analytics + consent are scoped to marketing pages only — the
           authenticated app never loads GA/Clarity. */}
       <AnalyticsProvider />

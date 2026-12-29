@@ -507,6 +507,11 @@ Authentication, secrets via Doppler.
   data, stored with `units = 0`, never charged; anywhere else (an unset `APP_ENV`
   on a deployed Worker included) a plain "Couldn't answer right now" on that
   question. Never a "not set up" banner.
+- **The website's smallest text is 14px (`text-sm`)** — the owner's rule, 2026-12-29: never
+  `text-xs`, `text-[≤12px]` or a chart `fontSize` ≤ 12 on a public page
+  (`tests/unit/website-font-size.test.ts` scans the website's folders). App components and `ui`
+  primitives shown on the website are raised by one rule in `globals.css`, keyed on the
+  `data-website` attribute every public layout puts on its root; the signed-in app keeps its sizes.
 - Keep the design minimal and neutral (no gradients); income uses a single emerald accent.
   **One exception:** AI affordances (the composer's Manual/AI toggle, AI mode's
   primary actions and SpendChat AI's send button) use a blue→violet gradient, so "this calls a model" is visually

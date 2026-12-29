@@ -94,7 +94,7 @@ export function SplitInviteCard(props: Props) {
           >
             I already have an account
           </AppEntryLink>
-          <p className="text-center text-xs text-muted-foreground">
+          <p className="text-center text-sm text-muted-foreground">
             The invite is for <span className="font-medium text-foreground">{invitedEmail}</span>.
             Sign in or sign up with that address to join.
           </p>
@@ -106,7 +106,7 @@ export function SplitInviteCard(props: Props) {
           <Button className="h-10 w-full" onClick={join} disabled={pending}>
             {pending ? "Joining…" : "Join group"}
           </Button>
-          <p className="text-center text-xs text-muted-foreground">
+          <p className="text-center text-sm text-muted-foreground">
             Signed in as {currentEmail}. Split groups sit outside your workspaces — find them under
             Split bills.
           </p>

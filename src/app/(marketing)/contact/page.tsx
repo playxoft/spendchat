@@ -93,7 +93,7 @@ export default function ContactPage() {
       />
 
       <header className="max-w-2xl">
-        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
           <MessageSquare aria-hidden className="size-3.5" /> Contact
         </span>
         <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">Get in touch</h1>
@@ -145,7 +145,7 @@ export default function ContactPage() {
                     <l.icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium">{l.label}</span>
-                      <span className="block text-xs text-muted-foreground">{l.body}</span>
+                      <span className="block text-sm text-muted-foreground">{l.body}</span>
                     </span>
                     <ArrowUpRight
                       aria-hidden

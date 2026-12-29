@@ -175,7 +175,7 @@ export default function CookiePolicyPage() {
               <TableBody>
                 {cookieTable.map((c) => (
                   <TableRow key={c.name}>
-                    <TableCell className="whitespace-nowrap font-mono text-xs text-foreground">
+                    <TableCell className="whitespace-nowrap font-mono text-sm text-foreground">
                       {c.name}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{c.provider}</TableCell>

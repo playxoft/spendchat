@@ -33,7 +33,7 @@ export function Preview() {
         <div style={{ bottom: `${LINE}%` }} className="absolute inset-x-0 border-t border-dashed border-foreground/60" />
         <span
           style={{ bottom: `${LINE}%` }}
-          className="absolute left-0 mb-0.5 text-[8px] font-medium text-muted-foreground tabular-nums"
+          className="absolute left-0 mb-0.5 text-sm font-medium text-muted-foreground tabular-nums"
         >
           FIRE number $1,000,000
         </span>
@@ -42,9 +42,9 @@ export function Preview() {
           className="absolute right-0 mb-0.5 size-3.5 text-foreground group-hover:animate-tool-drop"
         />
       </div>
-      <div className="mt-2 flex items-baseline justify-between text-[9px] text-muted-foreground">
+      <div className="mt-2 flex items-baseline justify-between text-sm text-muted-foreground">
         <span className="tabular-nums">Age 30 · $100,000</span>
-        <span className="rounded-full bg-foreground px-2 py-0.5 text-[10px] font-semibold text-background tabular-nums">
+        <span className="rounded-full bg-foreground px-2 py-0.5 text-sm font-semibold text-background tabular-nums">
           FIRE at 46
         </span>
       </div>

@@ -231,7 +231,7 @@ export function FreelanceRateTool() {
                   label: (
                     <>
                       Billable hours per year{" "}
-                      <span className="text-xs">({weeksText(result.workingWeeks)} of work)</span>
+                      <span className="text-sm">({weeksText(result.workingWeeks)} of work)</span>
                     </>
                   ),
                   value: formatNumber(result.billableHours, locale, 1),
@@ -281,7 +281,7 @@ function RateSplitTable({
         <table className="w-full text-sm tabular-nums">
           <caption className="sr-only">Each hour&apos;s rate and the year&apos;s revenue, split into where it goes</caption>
           <thead>
-            <tr className="text-xs text-muted-foreground">
+            <tr className="text-sm text-muted-foreground">
               <th scope="col" className="py-1.5 pr-3 text-left font-medium">
                 <span className="sr-only">Part</span>
               </th>
@@ -300,7 +300,7 @@ function RateSplitTable({
                   <span className="inline-flex items-center gap-2">
                     <span aria-hidden className={cn("size-2.5 shrink-0 rounded-sm", p.swatch)} />
                     {p.label}
-                    <span className="text-xs text-muted-foreground">{pct(shares[p.key])}</span>
+                    <span className="text-sm text-muted-foreground">{pct(shares[p.key])}</span>
                   </span>
                 </th>
                 <td className="px-2 py-2 text-right">{rate(result.split[p.key] / result.billableHours)}</td>

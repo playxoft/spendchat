@@ -28,9 +28,9 @@ import { INVOICE_ADDON_PRICE, type PersonalPlan } from "./plans";
  *   `discount` stays here because the global prices are derived from it.
  * - Plus and Pro bill every 1, 3 or 12 months; the invoice add-on monthly or
  *   yearly; an AI top-up is a one-time purchase.
- * - Every paid plan starts with a 21-day trial; students get a discount on
- *   Plus and Pro — 60% until 2026-12-31, 40% from 2027-01-01 (decided
- *   2026-12-26), always for one year of billing (`studentDiscountCycles`).
+ * - Every paid plan starts with a 21-day trial; students get 40% off Plus and
+ *   Pro (one flat rate, announced everywhere — the owner's decision
+ *   2026-12-29), always for one year of billing (`studentDiscountCycles`).
  */
 
 export type Period = "monthly" | "quarterly" | "yearly";
@@ -54,15 +54,8 @@ export const TRIAL_DAYS = 21;
 // college email or student ID), so these numbers drive the copy and the admin
 // form's preset; a code already issued keeps the terms it was made with.
 
-/** When the student discount moved from 60% to 40%: midnight UTC, 1 January 2027. */
-export const STUDENT_DISCOUNT_CHANGES_AT = new Date(Date.UTC(2027, 0, 1));
-export const STUDENT_DISCOUNT_BEFORE_2027 = 0.6;
-export const STUDENT_DISCOUNT_FROM_2027 = 0.4;
-
-/** The student discount on `now` (a fraction: 0.4 = 40% off). */
-export function studentDiscount(now: Date = new Date()): number {
-  return now.getTime() < STUDENT_DISCOUNT_CHANGES_AT.getTime() ? STUDENT_DISCOUNT_BEFORE_2027 : STUDENT_DISCOUNT_FROM_2027;
-}
+/** The student discount: a fraction, 0.4 = 40% off. One rate, with no end date. */
+export const STUDENT_DISCOUNT = 0.4;
 
 /** How long a student discount lasts, whatever the billing period. */
 export const STUDENT_DISCOUNT_MONTHS = 12;
@@ -72,16 +65,9 @@ export function studentDiscountCycles(period: Period): number {
   return STUDENT_DISCOUNT_MONTHS / PERIOD_MONTHS[period];
 }
 
-/**
- * The offer in words, for copy that may be read on either side of the change:
- * "60% off until 31 December 2026, then 40%" before it, "40% off" after. A page
- * built once (and read later) still says nothing untrue.
- */
-export function studentOffer(now: Date = new Date()): string {
-  const current = studentDiscount(now);
-  return current === STUDENT_DISCOUNT_FROM_2027
-    ? `${pct(current)} off`
-    : `${pct(current)} off until 31 December 2026, then ${pct(STUDENT_DISCOUNT_FROM_2027)}`;
+/** The offer in words: "40% off". */
+export function studentOffer(): string {
+  return `${pct(STUDENT_DISCOUNT)} off`;
 }
 
 // ── Currencies ─────────────────────────────────────────────────────────────
@@ -318,10 +304,9 @@ export function studentQuote(
   plan: PaidPersonalPlan,
   period: Period,
   currency: Currency,
-  now: Date = new Date(),
 ): { full: number; student: number; savedOverYear: number } {
   const fullMinor = priceMinor(plan, period, currency);
-  const studentMinor = Math.round(fullMinor * (1 - studentDiscount(now)));
+  const studentMinor = Math.round(fullMinor * (1 - STUDENT_DISCOUNT));
   return {
     full: toMajor(fullMinor, currency),
     student: toMajor(studentMinor, currency),

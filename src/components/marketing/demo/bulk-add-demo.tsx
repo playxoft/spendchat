@@ -172,7 +172,7 @@ export function BulkAddDemo() {
         <div className="flex shrink-0 flex-col gap-2 border-t bg-muted/20 px-4 py-3">
           <div className="flex items-center gap-2">
             <p className="text-sm font-medium">Bulk add</p>
-            <p className="min-w-0 truncate text-xs text-muted-foreground">
+            <p className="min-w-0 truncate text-sm text-muted-foreground">
               amount{delimiter} note{delimiter} category{delimiter} type{delimiter} date
             </p>
           </div>
@@ -187,7 +187,7 @@ export function BulkAddDemo() {
             spellCheck={false}
             aria-label="Paste transactions"
             placeholder="Paste rows here — one transaction per line"
-            className="resize-none font-mono text-xs"
+            className="resize-none font-mono text-sm"
           />
 
           {/* The preview. Errors are listed with their line number, the way the
@@ -244,7 +244,7 @@ export function BulkAddDemo() {
                           )}
                         </span>
                       ) : (
-                        <span className="shrink-0 text-xs text-destructive">
+                        <span className="shrink-0 text-sm text-destructive">
                           Too small to import
                         </span>
                       )}
@@ -269,7 +269,7 @@ export function BulkAddDemo() {
           <div className="flex items-center justify-between gap-2">
             {/* Counted off `ready` — the array the button commits — so the
                 number and the outcome agree by construction. */}
-            <p className="min-w-0 text-xs text-muted-foreground">
+            <p className="min-w-0 text-sm text-muted-foreground">
               {ready.length} ready
               {result.errors.length > 0 &&
                 ` · ${result.errors.length} ${result.errors.length === 1 ? "line needs" : "lines need"} fixing`}

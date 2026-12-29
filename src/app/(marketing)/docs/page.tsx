@@ -20,7 +20,7 @@ export default function DocsPage() {
     <div className="mx-auto max-w-6xl px-4 pb-24 pt-10 sm:pt-16">
       {/* Header */}
       <div className="max-w-2xl">
-        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
           <BookOpen className="size-3.5" /> Documentation
         </span>
         <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
@@ -48,7 +48,7 @@ export default function DocsPage() {
         {/* Table of contents */}
         <aside className="hidden lg:block">
           <nav className="sticky top-24 space-y-1 border-l pl-4 text-sm">
-            <p className="mb-3 -ml-4 pl-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="mb-3 -ml-4 pl-4 text-sm font-medium uppercase tracking-wider text-muted-foreground">
               On this page
             </p>
             {docsSections.map((s) => (
@@ -93,7 +93,7 @@ export default function DocsPage() {
                     <ol key={i} className="space-y-3">
                       {b.items.map((it, idx) => (
                         <li key={it} className="flex gap-3 text-muted-foreground">
-                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background">
+                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-background">
                             {idx + 1}
                           </span>
                           <span className="leading-relaxed">{it}</span>

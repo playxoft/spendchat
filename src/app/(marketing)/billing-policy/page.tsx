@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PAYMENT_GRACE_DAYS, PAYMENT_GRACE_EVERY_DAYS, TRIALS_PER_PERSON } from "@/lib/billing-rules";
 import { PLAN_NAMES, TOPUP } from "@/lib/plans";
-import { CURRENCIES, STUDENT_DISCOUNT_BEFORE_2027, STUDENT_DISCOUNT_FROM_2027, TRIAL_DAYS, pct } from "@/lib/pricing";
+import { CURRENCIES, STUDENT_DISCOUNT, TRIAL_DAYS, pct } from "@/lib/pricing";
 import { createMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
 import { ADULT_AGE, LEGAL_UPDATED } from "@/lib/legal";
@@ -108,7 +108,7 @@ const sections: { id: string; h: string; p: React.ReactNode[] }[] = [
     id: "discounts",
     h: "Discounts",
     p: [
-      `Students get ${pct(STUDENT_DISCOUNT_FROM_2027)} off ${paid} after we verify a college email or student ID: we send a code to enter at checkout. (Codes issued before 1 January 2027 give ${pct(STUDENT_DISCOUNT_BEFORE_2027)} off and keep the terms they were issued with.) It's for students aged 18 or over, and once per person, ever: we keep the email addresses a student verified with for 5 years, across every account. Each code is for one person and one use, works on plans only (not top-ups), and gives one year of discount whichever way you pay: 12 monthly bills, 4 quarterly bills or 1 yearly bill. After that the plan renews at its full price. A code got with false details, or used by someone it wasn't issued to, may be cancelled and the plan repriced. The student discount page (/student) explains how to apply. Using another country's payment details to get a different price may lead to the plan being repriced or cancelled.`,
+      `Students get ${pct(STUDENT_DISCOUNT)} off ${paid} after we verify a college email or student ID: we send a code to enter at checkout. It's for students aged 18 or over, and once per person, ever: we keep the email addresses a student verified with for 5 years, across every account. Each code is for one person and one use, works on plans only (not top-ups), and gives one year of discount whichever way you pay: 12 monthly bills, 4 quarterly bills or 1 yearly bill. After that the plan renews at its full price. A code got with false details, or used by someone it wasn't issued to, may be cancelled and the plan repriced. The student discount page (/student) explains how to apply. Using another country's payment details to get a different price may lead to the plan being repriced or cancelled.`,
     ],
   },
   {

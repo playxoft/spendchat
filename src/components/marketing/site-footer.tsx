@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AppEntryLink } from "@/components/app-entry-link";
 import { Heart } from "lucide-react";
 import { GithubIcon } from "@/components/icons/github";
+import { LinkedinIcon } from "@/components/icons/linkedin";
 import { useSignedInHint } from "@/components/marketing/primary-cta";
 import { trackEvent } from "@/lib/analytics";
 import { SIGNED_IN_LABEL, primaryCta } from "@/lib/landing-cta";
@@ -135,8 +136,10 @@ function FooterColumn({
 }
 
 /**
- * The marketing footer: the badge and maker links, the site's directory —
- * Product, Features, Free tools, Company, Legal — and a full-width wordmark.
+ * The marketing footer: the site's directory — Product, Features, Free tools,
+ * Company, Legal — then a full-width wordmark with the maker, GitHub and
+ * LinkedIn links under it. (The BuiltByIndies badge sits with the other
+ * directory badges on the home and About pages, `DirectoryBadges`.)
  *
  * Every link is in the server-rendered HTML (crawlable, no interaction needed),
  * so the layout stays plain columns at every width rather than collapsing:
@@ -168,69 +171,9 @@ export function SiteFooter() {
   return (
     <footer className="border-t">
       <div className="mx-auto max-w-6xl px-4 py-12">
-        <div className="flex flex-col items-center gap-5 border-b pb-8 sm:flex-row sm:justify-between">
-          <a
-            href="https://builtbyindies.com/products/spendchat?utm_source=badge&utm_medium=embed&utm_campaign=live"
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() =>
-              trackEvent("outbound_click", { destination: "builtbyindies", location: "footer" })
-            }
-            className="inline-block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-          >
-            {/* Load the provider's live SVGs directly; CSS follows the site theme. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="https://builtbyindies.com/badge/142b7cbe-e8fc-4cf7-83a4-2370b7ccf0e1.svg?count=0"
-              alt="BuiltByIndies"
-              height={60}
-              loading="lazy"
-              decoding="async"
-              className="h-[60px] w-auto dark:hidden"
-            />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="https://builtbyindies.com/badge/142b7cbe-e8fc-4cf7-83a4-2370b7ccf0e1.svg?theme=dark&count=0"
-              alt="BuiltByIndies"
-              height={60}
-              loading="lazy"
-              decoding="async"
-              className="hidden h-[60px] w-auto dark:block"
-            />
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
-          <div className="flex flex-col items-center gap-2 text-[15px] text-muted-foreground sm:items-end">
-            <a
-              href={siteConfig.links.github}
-              target="_blank"
-              rel="noreferrer"
-              onClick={() =>
-                trackEvent("outbound_click", { destination: "github", location: "footer" })
-              }
-              className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
-            >
-              <GithubIcon className="size-4" /> Open source on GitHub
-            </a>
-            <p>
-              A product by{" "}
-              <a
-                href={siteConfig.links.playxoft}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() =>
-                  trackEvent("outbound_click", { destination: "playxoft", location: "footer" })
-                }
-                className="font-medium text-foreground underline-offset-4 hover:underline"
-              >
-                {siteConfig.author}
-              </a>
-            </p>
-          </div>
-        </div>
-
         <nav
           aria-label="Footer"
-          className="mt-10 grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2.6fr)_minmax(0,1fr)]"
+          className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2.6fr)_minmax(0,1fr)]"
         >
           <FooterColumn group={product} />
           {features.links.length > 0 && <FooterColumn group={features} />}
@@ -289,6 +232,48 @@ export function SiteFooter() {
         <p className="mt-4 text-sm text-muted-foreground sm:mt-6 sm:text-base">
           {siteConfig.tagline}
         </p>
+        <ul className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-[15px] text-muted-foreground">
+          <li>
+            A product by{" "}
+            <a
+              href={siteConfig.links.playxoft}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() =>
+                trackEvent("outbound_click", { destination: "playxoft", location: "footer" })
+              }
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+            >
+              {siteConfig.author}
+            </a>
+          </li>
+          <li>
+            <a
+              href={siteConfig.links.github}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() =>
+                trackEvent("outbound_click", { destination: "github", location: "footer" })
+              }
+              className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+            >
+              <GithubIcon className="size-4" /> Open source on GitHub
+            </a>
+          </li>
+          <li>
+            <a
+              href={siteConfig.links.linkedin}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() =>
+                trackEvent("outbound_click", { destination: "linkedin", location: "footer" })
+              }
+              className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+            >
+              <LinkedinIcon className="size-4" /> Follow on LinkedIn
+            </a>
+          </li>
+        </ul>
       </div>
     </footer>
   );
