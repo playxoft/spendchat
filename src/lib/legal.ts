@@ -11,10 +11,10 @@
  * (`LEGAL_UPDATED`). A wording fix moves neither; moving it for one makes every
  * signed-in person click through the dialog again for nothing.
  */
-export const LEGAL_VERSION = "2026-12-10";
+export const LEGAL_VERSION = "2026-12-30";
 
 /** The date the current version took effect, as the pages print it. */
-export const LEGAL_UPDATED = "December 10, 2026";
+export const LEGAL_UPDATED = "December 30, 2026";
 
 /**
  * Who may hold an account — the one place the ages live, so the policy pages

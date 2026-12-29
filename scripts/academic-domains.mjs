@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+/**
+ * Builds `src/lib/academic-domains/data.ts` — the college and university email
+ * domains the student discount recognises on its own — from two open,
+ * MIT-licensed lists:
+ *
+ *   - JetBrains/swot (https://github.com/JetBrains/swot): the list JetBrains
+ *     itself uses to give students free licences. One file per domain under
+ *     `lib/domains/<tld>/…/<name>.txt`, plus `tlds.txt` (endings where every
+ *     domain is academic, like `ac.za`), `stoplist.txt` (domains under those
+ *     endings that aren't) and `abused.txt` (domains JetBrains stopped trusting
+ *     after they were abused).
+ *   - Hipo/university-domains-list (https://github.com/Hipo/university-domains-list):
+ *     about 10,000 universities with their domains.
+ *
+ * Usage:
+ *   pnpm students:domains                          # clones both lists (git, shallow) into a temp folder
+ *   node scripts/academic-domains.mjs <swot> <hipo> # or use folders you already have
+ *
+ * The lists are only read — names of files and JSON fields — never executed.
+ * Endings for schools below college level (US `k12.*`, `sch.*`, Japan's
+ * `ed.jp`, …) are left out: the discount is for college and university students.
+ */
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, sep } from "node:path";
+
+const OUT = join(import.meta.dirname, "..", "src", "lib", "academic-domains", "data.ts");
+
+const DOMAIN_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+/** Endings for schools below college level, by their first label (`k12.ny.us`, `sch.ae`, `hs.kr`). */
+const SCHOOL_LEVEL_FIRST_LABELS = new Set(["k12", "sch", "school", "hs", "ms", "sc", "es", "g12"]);
+/** Whole endings for schools below college level. */
+const SCHOOL_LEVEL_ENDINGS = new Set(["ed.jp", "ort.org.il"]);
+
+function clean(raw) {
+  const d = String(raw).trim().toLowerCase().replace(/^\.+/, "").replace(/\.+$/, "");
+  const bare = d.startsWith("www.") ? d.slice(4) : d;
+  return DOMAIN_RE.test(bare) ? bare : null;
+}
+
+function lines(file) {
+  return readFileSync(file, "utf8")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/#.*$/, ""))
+    .map(clean)
+    .filter(Boolean);
+}
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name);
+    return statSync(full).isDirectory() ? walk(full) : [full];
+  });
+}
+
+function gitHead(dir) {
+  try {
+    return execFileSync("git", ["-C", dir, "log", "-1", "--format=%h %cs"], { encoding: "utf8" }).trim();
+  } catch {
+    return "unknown";
+  }
+}
+
+function clone(url, dir) {
+  execFileSync("git", ["clone", "--quiet", "--depth", "1", url, dir], { stdio: "inherit" });
+}
+
+let [swotDir, hipoDir] = process.argv.slice(2);
+let temp = null;
+if (!swotDir || !hipoDir) {
+  temp = mkdtempSync(join(tmpdir(), "academic-domains-"));
+  swotDir = join(temp, "swot");
+  hipoDir = join(temp, "hipo");
+  clone("https://github.com/JetBrains/swot.git", swotDir);
+  clone("https://github.com/Hipo/university-domains-list.git", hipoDir);
+}
+
+try {
+  const root = join(swotDir, "lib", "domains");
+  const domains = new Set();
+  for (const file of walk(root)) {
+    const rel = relative(root, file);
+    if (!rel.endsWith(".txt") || !rel.includes(sep)) continue; // tlds/stoplist/abused sit at the top
+    const labels = rel.slice(0, -4).split(sep).reverse();
+    const d = clean(labels.join("."));
+    if (d) domains.add(d);
+  }
+
+  const endings = lines(join(root, "tlds.txt")).filter(
+    (e) => !SCHOOL_LEVEL_ENDINGS.has(e) && !SCHOOL_LEVEL_FIRST_LABELS.has(e.split(".")[0]),
+  );
+  const stoplist = new Set(lines(join(root, "stoplist.txt")));
+  const abused = new Set(lines(join(root, "abused.txt")));
+
+  const covered = (d) => {
+    const labels = d.split(".");
+    for (let i = 0; i < labels.length; i++) {
+      const s = labels.slice(i).join(".");
+      if (domains.has(s) || endings.includes(s)) return true;
+    }
+    return false;
+  };
+  const universities = JSON.parse(readFileSync(join(hipoDir, "world_universities_and_domains.json"), "utf8"));
+  let fromHipo = 0;
+  for (const u of universities) {
+    for (const raw of Array.isArray(u?.domains) ? u.domains : []) {
+      const d = clean(raw);
+      if (d && !covered(d)) {
+        domains.add(d);
+        fromHipo++;
+      }
+    }
+  }
+  // A domain both lists call academic but swot stopped trusting stays out.
+  for (const d of [...domains]) if (stoplist.has(d)) domains.delete(d);
+
+  const swotLicense = readFileSync(join(swotDir, "LICENSE.txt"), "utf8").trim();
+  const hipoLicense = readFileSync(join(hipoDir, "LICENSE.txt"), "utf8").trim();
+  const comment = (text) => text.split(/\r?\n/).map((l) => ` * ${l}`.trimEnd()).join("\n");
+  const blob = (set) => JSON.stringify([...set].sort().join("\n"));
+
+  const out = `// GENERATED by scripts/academic-domains.mjs — do not edit by hand. Refresh with \`pnpm students:domains\`.
+/**
+ * College and university email domains, from two open lists:
+ *   JetBrains/swot ${gitHead(swotDir)} — https://github.com/JetBrains/swot
+ *   Hipo/university-domains-list ${gitHead(hipoDir)} — https://github.com/Hipo/university-domains-list
+ * Read by \`./index.ts\`; each list is one string of newline-separated domains,
+ * split into a Set on first use.
+ *
+ * JetBrains/swot's licence:
+${comment(swotLicense)}
+ *
+ * Hipo/university-domains-list's licence:
+${comment(hipoLicense)}
+ */
+
+export const ACADEMIC_SOURCES = ${JSON.stringify({ swot: gitHead(swotDir), hipo: gitHead(hipoDir) })} as const;
+
+/** Domains whose addresses (and subdomains' addresses) belong to a college or university. ${domains.size} entries, ${fromHipo} from Hipo. */
+export const ACADEMIC_DOMAINS: string = ${blob(domains)};
+
+/** Endings where every domain is academic (\`ac.za\`), school-level ones left out. */
+export const ACADEMIC_ENDINGS: string = ${blob(endings)};
+
+/** Domains under those endings that aren't academic (swot's stoplist). */
+export const NOT_ACADEMIC: string = ${blob(stoplist)};
+
+/** Domains JetBrains stopped trusting after they were abused (swot's abused.txt). */
+export const UNTRUSTED_DOMAINS: string = ${blob(abused)};
+`;
+  writeFileSync(OUT, out);
+  console.log(
+    `Wrote ${relative(process.cwd(), OUT)}: ${domains.size} domains (${fromHipo} from Hipo), ${endings.length} endings, ` +
+      `${stoplist.size} stoplisted, ${abused.size} untrusted.`,
+  );
+} finally {
+  if (temp) rmSync(temp, { recursive: true, force: true });
+}

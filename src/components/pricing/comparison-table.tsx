@@ -223,7 +223,7 @@ function sections(currency: Currency, selfHost: boolean): { title: string; rows:
         },
         {
           label: "Student discount",
-          hint: `${studentOffer()} for a year, checked by hand with a student email or ID.`,
+          hint: `${studentOffer()} for a year. A recognised college email gets its code at once; a student ID is checked by a person.`,
           cell: isPaidPlan,
         },
       ],

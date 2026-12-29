@@ -1219,3 +1219,144 @@ export function accountNoticeEmail(input: AccountNoticeEmailInput): RenderedEmai
     footer: `This is a service notice about the ${siteConfig.name} account for ${input.recipientEmail}, not a newsletter. Reply to it to reach a person on our team.`,
   });
 }
+
+/* ------------------------------------------------------------------------- */
+/* Student discount                                                           */
+/* ------------------------------------------------------------------------- */
+
+/** A one-time code, big and easy to copy by hand. */
+function codeBox(code: string): Block {
+  return {
+    html:
+      `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px;">` +
+      `<tr><td style="border:1px solid ${COLOR_BORDER};border-radius:8px;background:${COLOR_SURFACE};padding:14px 22px;">` +
+      `<span style="font-family:${MONO};font-size:22px;font-weight:600;letter-spacing:2px;color:${COLOR_TEXT};">${escapeHtml(code)}</span>` +
+      `</td></tr></table>`,
+    text: `\n    ${code}\n`,
+  };
+}
+
+function hello(name: string | null): Block {
+  const greeting = `Hi ${greetingName(name)},`;
+  return richParagraph(escapeHtml(greeting), greeting);
+}
+
+export type StudentConfirmEmailInput = {
+  /** The SpendChat account asking, masked (`maskEmail`) — so a student can tell it's theirs. */
+  accountHint: string;
+  /** Absolute `/student/confirm/<token>` link. */
+  confirmUrl: string;
+  hours: number;
+  /** True when a person checks a photo after confirming; false for a recognised college email. */
+  needsReview: boolean;
+  reviewWorkingDays: number;
+  recipientEmail: string;
+};
+
+/**
+ * "Confirm your email" for a student discount application — sent to the
+ * address they gave, so the link proves they read it. Nothing happens until
+ * it's clicked; the page it opens asks for one more click (a mail scanner
+ * following links can't confirm on someone's behalf). It carries nothing the
+ * applicant typed (the address isn't confirmed yet — it could be anyone's),
+ * only our words and which account is asking, masked.
+ */
+export function studentConfirmEmail(input: StudentConfirmEmailInput): RenderedEmail {
+  const subject = `Confirm your email for the ${siteConfig.name} student discount`;
+  const asked = `Someone asked for the ${siteConfig.name} student discount with this address, for the ${siteConfig.name} account ${input.accountHint}. If that's you, confirm it:`;
+  return render({
+    subject,
+    preheader: "One click and your application is on its way.",
+    title: "Confirm your student email",
+    blocks: [
+      hello(null),
+      richParagraph(escapeHtml(asked), asked),
+      button("Confirm my email", input.confirmUrl),
+      paragraph(
+        input.needsReview
+          ? `After you confirm, a person on our team checks your student ID within ${input.reviewWorkingDays} working days and emails you.`
+          : "As soon as you confirm, your code is ready: we show it on the page and email it to your SpendChat address.",
+      ),
+      paragraph(
+        `The link works for ${input.hours} hours, once. It never asks for a password or payment details. Not your account, or didn't ask for this? Ignore this email and nothing happens.`,
+        { muted: true },
+      ),
+    ],
+    footer: `Sent to ${input.recipientEmail} because someone asked for the ${siteConfig.name} student discount with it. This is not a newsletter, and we won't email this address again unless it's confirmed.`,
+  });
+}
+
+export type StudentCodeEmailInput = {
+  name: string | null;
+  code: string;
+  /** "billed monthly" and the like. */
+  billed: string;
+  /** "40% off". */
+  offer: string;
+  months: number;
+  /** The last day it can be used, as the reader should see it ("29 March 2027"). */
+  validUntil: string;
+  recipientEmail: string;
+};
+
+/** The student's code, to the email on their SpendChat account. */
+export function studentCodeEmail(input: StudentCodeEmailInput): RenderedEmail {
+  const subject = `Your ${siteConfig.name} student code`;
+  return render({
+    subject,
+    preheader: `${input.offer} Plus or Pro for ${input.months} months.`,
+    title: "You're verified",
+    blocks: [
+      hello(input.name),
+      paragraph(
+        `Here's your one-time code: ${input.offer} Plus or Pro, ${input.billed}, for ${input.months} months.`,
+      ),
+      codeBox(input.code),
+      button("Choose a plan", siteUrl("/app/upgrade")),
+      paragraph(
+        `Pick Plus or Pro, choose ${input.billed} at checkout, and enter the code there. It works once, until ${input.validUntil}. After the ${input.months} months the plan renews at its normal price unless you cancel.`,
+      ),
+      paragraph(`You can see this code again in ${siteConfig.name} under Student discount.`, { muted: true }),
+    ],
+    footer: `Sent to ${input.recipientEmail}, the email on your ${siteConfig.name} account, because your student discount was approved. Reply to reach a person on our team.`,
+  });
+}
+
+export type StudentRejectedEmailInput = {
+  name: string | null;
+  /** Our sentence for the reason (`STUDENT_REJECT_REASONS`). */
+  reason: string;
+  /** The admin's note, as typed — escaped here. */
+  note: string | null;
+  /** Whether they sent a photo, which is now deleted. */
+  hadPhoto: boolean;
+  /** Absolute link to apply again, or null when they can't (already had it). */
+  applyUrl: string | null;
+  recipientEmail: string;
+};
+
+/** "We couldn't approve it": why, the admin's note, and how to try again. */
+export function studentRejectedEmail(input: StudentRejectedEmailInput): RenderedEmail {
+  const subject = `About your ${siteConfig.name} student discount`;
+  const blocks: Block[] = [
+    hello(input.name),
+    paragraph("We couldn't approve your student discount this time."),
+    richParagraph(escapeHtml(input.reason), input.reason),
+  ];
+  if (input.note) {
+    const text = `A note from our team: ${input.note}`;
+    blocks.push(richParagraph(escapeHtml(text).replace(/\n/g, "<br>"), text));
+  }
+  if (input.hadPhoto) blocks.push(paragraph("We've deleted the photo you sent.", { muted: true }));
+  if (input.applyUrl) {
+    blocks.push(paragraph("You're welcome to apply again, with a clearer photo or your college email."));
+    blocks.push(button("Apply again", input.applyUrl));
+  }
+  return render({
+    subject,
+    preheader: "What we checked, and what you can do next.",
+    title: "About your student discount",
+    blocks,
+    footer: `Sent to ${input.recipientEmail}, the email on your ${siteConfig.name} account, about your student discount application. Reply to reach a person on our team.`,
+  });
+}

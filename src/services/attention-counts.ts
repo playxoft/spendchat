@@ -1,7 +1,15 @@
 import "server-only";
 import { and, count, eq, gt, gte, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { accountAppeals, contactMessages, feedback, users, workspaceSubscriptions, workspaces } from "@/db/schema";
+import {
+  accountAppeals,
+  contactMessages,
+  feedback,
+  studentApplications,
+  users,
+  workspaceSubscriptions,
+  workspaces,
+} from "@/db/schema";
 import { payingSubscription } from "@/services/admin-monitor";
 
 /**
@@ -13,17 +21,21 @@ import { payingSubscription } from "@/services/admin-monitor";
  * has no caller of its own to check, and exposes no row.
  */
 
-export type WaitingCounts = { feedback: number; contact: number; appeals: number };
+export type WaitingCounts = { feedback: number; contact: number; appeals: number; students: number };
 
-/** Feedback still `new`, contact messages still `new` (spam is filed apart), appeals still `open`. */
+/**
+ * Feedback still `new`, contact messages still `new` (spam is filed apart),
+ * appeals still `open`, student discount applications still `in_review`.
+ */
 export async function countWaiting(): Promise<WaitingCounts> {
   const db = getDb();
-  const [[fb], [contact], [appeals]] = await Promise.all([
+  const [[fb], [contact], [appeals], [students]] = await Promise.all([
     db.select({ n: count() }).from(feedback).where(eq(feedback.status, "new")),
     db.select({ n: count() }).from(contactMessages).where(eq(contactMessages.status, "new")),
     db.select({ n: count() }).from(accountAppeals).where(eq(accountAppeals.status, "open")),
+    db.select({ n: count() }).from(studentApplications).where(eq(studentApplications.status, "in_review")),
   ]);
-  return { feedback: fb?.n ?? 0, contact: contact?.n ?? 0, appeals: appeals?.n ?? 0 };
+  return { feedback: fb?.n ?? 0, contact: contact?.n ?? 0, appeals: appeals?.n ?? 0, students: students?.n ?? 0 };
 }
 
 export type ArrivalCounts = { users: number; workspaces: number; plans: number };

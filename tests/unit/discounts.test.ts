@@ -48,6 +48,15 @@ describe("discountRequest", () => {
     });
   });
 
+  it("keeps a student code through a plan change only when asked (the provider drops it by default)", () => {
+    const base = { code: null, name: "Student", percent: 40, cycles: 4, plans: ["plus", "pro"] as const, periods: ["quarterly"] as const, usageLimit: 1, lastDay: null };
+    const student = discountRequest({ ...base, plans: [...base.plans], periods: [...base.periods], preserveOnPlanChange: true }, PRODUCTS, "admin-1");
+    expect(student.preserve_on_plan_change).toBe(true);
+    expect(student.restricted_to).toEqual(["pdt_plus_q", "pdt_pro_q"]);
+    const other = discountRequest({ ...base, plans: [...base.plans], periods: [...base.periods] }, PRODUCTS, "admin-1");
+    expect(other).not.toHaveProperty("preserve_on_plan_change");
+  });
+
   it("leaves the code (the provider makes one), name and end out when not given", () => {
     const body = discountRequest(
       { code: null, name: null, percent: 25, cycles: null, plans: ["pro"], periods: ["monthly", "yearly"], usageLimit: null, lastDay: null },

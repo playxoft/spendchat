@@ -321,6 +321,35 @@ export function feedbackAlert(i: FeedbackAlertInput): string {
   ]);
 }
 
+// ── New student discount application ───────────────────────────────────────
+
+export type StudentApplicationAlertInput = Base & {
+  id: string;
+  proof: "college_email" | "student_id";
+  period: string;
+  /** The applicant's account email — masked here, never shown whole. */
+  accountEmail: string | null;
+  userId: string;
+  /** Applications still `in_review`, this one included — the Students tab's badge. */
+  waiting?: number | null;
+};
+
+/**
+ * A confirmed student discount application that needs a person: an ID photo
+ * to check (or a college email whose code couldn't be made on its own). Never
+ * the name, college, the address they confirmed or the photo.
+ */
+export function studentApplicationAlert(i: StudentApplicationAlertInput): string {
+  return render(i.environment, "🎓 Student discount · check needed", [
+    ["Proof", i.proof === "student_id" ? "Student ID photo" : "College email (code not made yet)"],
+    ["Billing", i.period],
+    ["From", maskEmail(i.accountEmail)],
+    ["User ID", i.userId],
+    ["Waiting", tally(i.waiting, "waiting")],
+    ["Open", link(i.origin, `/admin/students?id=${enc(i.id)}`), 400],
+  ]);
+}
+
 // ── New contact message ────────────────────────────────────────────────────
 
 const CONTACT_REASON_LABELS: Record<string, string> = {

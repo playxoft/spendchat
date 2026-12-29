@@ -442,6 +442,13 @@
       "when": 1798485643233,
       "tag": "0062_student_verifications_ai_age",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798556087127,
+      "tag": "0063_student_applications",
+      "breakpoints": true
     }
   ]
 }

@@ -8,10 +8,12 @@ import type { Tx } from "@/services/workspace-plan";
 
 /**
  * The record of every student discount given (`student_verifications`), which
- * keeps it **one per person, ever** — the owner's rule. Written when a site
- * admin makes a student's code (`createDiscount` in `services/admin.ts`, the
- * Student preset); a second code for an address already here, as either the
- * proof email or the account email, is refused.
+ * keeps it **one per person, ever** — the owner's rule. Written when a
+ * student's code is made: by the form (`services/student-applications.ts` —
+ * on its own for a recognised college email, or when a site admin approves a
+ * photo) or by hand (`createDiscount` in `services/admin.ts`, the Student
+ * preset). A second code for an address already here, as either the proof
+ * email or the account email, is refused.
  */
 
 type Admin = Parameters<typeof assertAdmin>[0];
@@ -43,7 +45,8 @@ export async function recordStudent(
     proof: StudentProof;
     percent: number;
     discountId: string | null;
-    verifiedBy: string;
+    /** The admin who checked it; null when it was approved on its own (a recognised college email). */
+    verifiedBy: string | null;
   },
 ): Promise<string> {
   const email = normalizeStudentEmail(input.email);

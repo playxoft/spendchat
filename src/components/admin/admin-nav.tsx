@@ -26,6 +26,7 @@ const ITEMS: readonly { href: string; label: string; badge?: AdminTabKey }[] = [
   { href: "/admin/feedback", label: "Feedback", badge: "feedback" },
   { href: "/admin/contact", label: "Contact", badge: "contact" },
   { href: "/admin/appeals", label: "Appeals", badge: "appeals" },
+  { href: "/admin/students", label: "Students", badge: "students" },
   { href: "/admin/plans", label: "Plans", badge: "plans" },
   { href: "/admin/codes", label: "Promo codes" },
   { href: "/admin/discounts", label: "Discount codes" },

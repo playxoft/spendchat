@@ -27,6 +27,7 @@ import { sendEmail } from "@/lib/email";
 import { deleteObjects, deleteObjectsUnderPrefix, keyFromPublicUrl } from "@/lib/r2";
 import { collectProfileObjectKeys } from "./storage-keys";
 import { collectFeedbackObjectKeys } from "./feedback";
+import { collectStudentPhotoKeys } from "./student-applications";
 import { forgetContactSender } from "./contact";
 import { forgetSplitUser } from "./split";
 import {
@@ -305,6 +306,9 @@ export async function deleteAccount(userId: string, confirm: string): Promise<vo
       // own screen. The rows cascade off the `users` delete below; the objects
       // don't, so their keys are read here like every other.
       keys.push(...(await collectFeedbackObjectKeys(userId, tx)));
+      // Student ID photos (`student-ids/…`, encrypted) still waiting with an
+      // application: the rows cascade off `users`; the objects don't.
+      keys.push(...(await collectStudentPhotoKeys(userId, tx)));
 
       // Transactions the user authored in workspaces shared with them.
       await tx.delete(transactions).where(eq(transactions.userId, userId));

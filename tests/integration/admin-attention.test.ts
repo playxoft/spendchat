@@ -70,7 +70,7 @@ describe("waiting counts", () => {
         { userId: uid("ann"), message: "please", status: "answered" as const },
       ]);
 
-    expect(await countWaiting()).toEqual({ feedback: 2, contact: 3, appeals: 1 });
+    expect(await countWaiting()).toEqual({ feedback: 2, contact: 3, appeals: 1, students: 0 });
   });
 });
 

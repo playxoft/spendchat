@@ -3,6 +3,7 @@ import { formatAdminView, parseAdminView, type AdminView, type AdminViewKind } f
 import { AppealDetail } from "./details/appeal-detail";
 import { ContactDetail } from "./details/contact-detail";
 import { FeedbackDetail } from "./details/feedback-detail";
+import { StudentDetail } from "./details/student-detail";
 import { DetailSkeleton, type PanelAdmin } from "./details/parts";
 import { UserDetail } from "./details/user-detail";
 import { WorkspaceDetail } from "./details/workspace-detail";
@@ -14,6 +15,7 @@ const LABEL: Record<AdminViewKind, string> = {
   appeal: "Appeal",
   contact: "Contact message",
   feedback: "Feedback",
+  student: "Student discount",
 };
 
 /**
@@ -49,5 +51,7 @@ function DetailBody({ admin, view }: { admin: PanelAdmin; view: AdminView }) {
       return <ContactDetail admin={admin} id={view.id} />;
     case "feedback":
       return <FeedbackDetail admin={admin} id={view.id} />;
+    case "student":
+      return <StudentDetail admin={admin} id={view.id} />;
   }
 }

@@ -18,6 +18,48 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
 
 ## [Unreleased]
 
+## [0.57.0] — 2026-12-29
+
+### Added
+- **Apply for the student discount with a form, not an email.** Signed-in students fill in a short form on
+  `/app/student` (their college email, their name as on their student ID, their college and how they'll pay). We
+  email a link to that address; clicking it (within 48 hours) proves it's theirs.
+- **A recognised college email is approved on its own.** About 30,000 college and university email domains, from
+  two open MIT-licensed lists (JetBrains' swot and Hipo's university-domains-list), ship inside the app, and an
+  address on them gets its one-time 40% code as soon as it's confirmed: shown on the page, emailed to the account
+  and kept on `/app/student`. Domains the lists no longer trust, high-school endings and throwaway inboxes don't
+  count. Refresh the lists with `pnpm students:domains`.
+- **Everyone else adds a photo of their student ID**, checked by a site admin on the new Admin → Students tab
+  (approve makes and emails the code; turn down tells them why, with an optional note). A Telegram alert and the
+  tab's badge say when one is waiting.
+- **A student's 40% moves with them between Plus and Pro.** Student codes (from the form or the admin's Student
+  preset) are made with the provider's `preserve_on_plan_change`, so switching plans mid-year keeps the discount
+  instead of dropping it.
+- **Room to change your mind.** A waiting application can be withdrawn (its photo is deleted), and an unused code
+  can be switched to another billing period. Big phone photos are shrunk in the browser instead of refused.
+
+### Security
+- Student ID photos are encrypted before they're stored, have no link of their own (site admins open them through
+  the console), and are deleted the moment an application is decided — and never kept longer than 7 days: the
+  daily sweep expires anything still unchecked. Unconfirmed applications go after 48 hours, and every
+  application 90 days after it ends; the once-per-person record is unchanged. Unconfirmed applications are
+  deleted outright by the daily clean-up after their 48-hour link runs out, photos sit in dated folders so the
+  sweep also clears anything a failed delete left behind, and the confirmation email (to an address nobody has
+  confirmed yet) carries only our words and the masked account asking, never what the applicant typed.
+- A confirmed college email whose code couldn't be made at the time is retried by the daily job instead of
+  expiring.
+
+### Changed
+- The `/student` page, pricing FAQ, billing policy and Privacy Policy describe the form instead of emailing
+  support.
+- **Updated Terms and Privacy Policy (effective December 30, 2026).** They cover AI features being 18+, AI
+  apps connected over MCP, and the student discount form; everyone signed in is asked to accept them once
+  (`LEGAL_VERSION` 2026-12-30), and the "We've updated our terms" dialog says what changed.
+- **The home page video looks cleaner.** YouTube's control bar is off; one small pill of ours plays and pauses,
+  turns the sound on, shows the time and goes full screen, and the player fades in over its poster once it's
+  playing, so the loading spinner and black frames never show. Still YouTube's own embed, uncropped and
+  uncovered, as YouTube's developer policies require.
+
 ## [0.56.0] — 2026-12-28
 
 ### Added

@@ -1,7 +1,8 @@
 /**
  * Reversible encryption for the few secrets we must be able to show again to
- * the person they belong to: a promo code in the admin list, and an MCP
- * connection's URL in its owner's Settings. Lookups never go through it —
+ * the person they belong to: a promo code in the admin list, an MCP
+ * connection's URL in its owner's Settings, a student's discount code — and,
+ * as bytes, a student's ID photo while it waits to be checked. Lookups never go through it —
  * each of those is found by a hash — so a lost or rotated key only costs the
  * "show it again" convenience, never access.
  *
@@ -55,6 +56,39 @@ export async function seal(plain: string, purpose: string, secret: string): Prom
     new TextEncoder().encode(plain),
   );
   return `${VERSION}.${toBase64Url(iv)}.${toBase64Url(new Uint8Array(ct))}`;
+}
+
+/**
+ * Encrypt bytes for `purpose` under `secret` — a student's ID photo before it
+ * goes to storage, so the stored object is unreadable without the server's
+ * key even if its name leaked. Laid out as `iv (12 bytes) ‖ ciphertext`.
+ */
+export async function sealBytes(plain: Uint8Array, purpose: string, secret: string): Promise<Uint8Array<ArrayBuffer>> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: new TextEncoder().encode(purpose) },
+    await aesKey(purpose, secret),
+    plain.slice(),
+  );
+  const out = new Uint8Array(12 + ct.byteLength);
+  out.set(iv, 0);
+  out.set(new Uint8Array(ct), 12);
+  return out;
+}
+
+/** Decrypt what `sealBytes` made, or null for a different key or purpose, or tampered bytes. Never throws. */
+export async function unsealBytes(sealed: Uint8Array, purpose: string, secret: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (sealed.byteLength <= 12 + 16) return null;
+  try {
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: sealed.slice(0, 12), additionalData: new TextEncoder().encode(purpose) },
+      await aesKey(purpose, secret),
+      sealed.slice(12),
+    );
+    return new Uint8Array(plain);
+  } catch {
+    return null;
+  }
 }
 
 /**

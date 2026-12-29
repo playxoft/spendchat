@@ -135,6 +135,8 @@ describe("the student discount record", () => {
       BOSS,
       form({ email: " Ana@College.EDU ", accountEmail: "ana@example.com", proof: "college_email" }),
     );
+    // A student's code moves with them between Plus and Pro.
+    expect(vi.mocked(dodo.createDiscount).mock.calls[0]![1]).toMatchObject({ preserve_on_plan_change: true });
     const record = await findStudentRecord(["ana@college.edu"]);
     expect(record).toMatchObject({
       email: "ana@college.edu",
@@ -203,7 +205,10 @@ describe("the /student page", () => {
     expect(page).toContain("The rules in short");
     expect(page).toMatch(/<ul[^>]*list-disc/);
     expect(page).toContain("18 or older");
-    expect(page).toContain("mailto:support@spendchat.app?subject=Student%20discount");
+    // Students apply with the form (through sign-in), never by email.
+    expect(page).toContain('href="/sign-in?next=%2Fapp%2Fstudent"');
+    expect(page).not.toContain("mailto:");
+    expect(page).toContain("JetBrains");
     // Prices in the visitor's currency (USD without a country in tests).
     expect(page).toContain("Prices in USD");
   });

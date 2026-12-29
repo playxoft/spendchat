@@ -2,7 +2,7 @@
  * What each `admin_audit_log.action` reads as in the console — the one map
  * both audit views use (the Activity / workspace table and a person's list).
  * The keys are what the services write (`audit(…)` in `services/admin.ts`,
- * `admin-bans.ts`, `appeals.ts`, `feedback.ts`, `contact.ts`); an action
+ * `admin-bans.ts`, `appeals.ts`, `feedback.ts`, `contact.ts`, `student-applications.ts`); an action
  * with no label here still shows, spelled out from its key (`auditActionLabel`).
  */
 export const AUDIT_ACTION_LABEL: Readonly<Record<string, string>> = {
@@ -21,6 +21,8 @@ export const AUDIT_ACTION_LABEL: Readonly<Record<string, string>> = {
   "appeal.reply": "Answered an appeal",
   delete_feedback: "Deleted feedback",
   delete_contact_message: "Deleted a contact message",
+  "student.approve": "Approved a student discount",
+  "student.reject": "Turned down a student discount",
 };
 
 /** The label for `action`, or — for one without — its key spelled out ("plan.grant" → "Plan grant"). */

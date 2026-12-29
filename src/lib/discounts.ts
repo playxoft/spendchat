@@ -27,6 +27,12 @@ export type DodoDiscountRequest = {
   subscription_cycles: number | null;
   usage_limit: number | null;
   expires_at: string | null;
+  /**
+   * Keep the discount when the subscription changes plan — it then applies to
+   * the new product if the code covers it (`restricted_to`). The provider's
+   * default is false: a plan change drops the discount.
+   */
+  preserve_on_plan_change?: boolean;
   metadata: Record<string, string>;
 };
 
@@ -54,6 +60,8 @@ export type DiscountForm = {
   usageLimit: number | null;
   lastDay: string | null;
   name: string | null;
+  /** Student codes: switching between Plus and Pro keeps the discount (the owner's choice, 2026-12-30). */
+  preserveOnPlanChange?: boolean;
 };
 
 /** The end of a last day (`YYYY-MM-DD`, UTC): the first instant of the next one. */
@@ -75,6 +83,7 @@ export function discountRequest(form: DiscountForm, products: DodoProducts, admi
     subscription_cycles: form.cycles,
     usage_limit: form.usageLimit,
     expires_at: form.lastDay ? endOfDay(form.lastDay).toISOString() : null,
+    ...(form.preserveOnPlanChange ? { preserve_on_plan_change: true } : {}),
     metadata: { app: BILLING_APP, created_by: adminUserId },
   };
 }

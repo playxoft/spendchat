@@ -3,9 +3,9 @@
  * the counting service (server).
  *
  * Two kinds of count:
- * - **Waiting** (Feedback, Contact, Appeals): items still in their first state
- *   — feedback `new`, a contact message `new` (spam is filed apart), an appeal
- *   `open`. They clear when someone handles the item, not when the tab is seen,
+ * - **Waiting** (Feedback, Contact, Appeals, Students): items still in their
+ *   first state — feedback `new`, a contact message `new` (spam is filed apart),
+ *   an appeal `open`, a student application `in_review`. They clear when someone handles the item, not when the tab is seen,
  *   and they're the same numbers the Telegram alerts carry.
  * - **New since you looked** (Users, Workspaces, Plans): rows created after
  *   this browser last opened the tab. The stamps live in the browser
@@ -20,7 +20,7 @@ export type SeenTab = (typeof SEEN_TABS)[number];
 /** Epoch milliseconds this browser last opened each tab. */
 export type SeenStamps = Partial<Record<SeenTab, number>>;
 
-export const WAITING_TABS = ["feedback", "contact", "appeals"] as const;
+export const WAITING_TABS = ["feedback", "contact", "appeals", "students"] as const;
 export type WaitingTab = (typeof WAITING_TABS)[number];
 
 export type AdminTabKey = SeenTab | WaitingTab;
@@ -33,6 +33,7 @@ export const EMPTY_TAB_COUNTS: AdminTabCounts = {
   feedback: 0,
   contact: 0,
   appeals: 0,
+  students: 0,
 };
 
 export const ADMIN_SEEN_KEY = "sc_admin_seen";

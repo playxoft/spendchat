@@ -31,7 +31,11 @@ const HIGHLIGHTS: { title: string; body: string }[] = [
   },
   {
     title: "AI only when you ask",
-    body: "When you use AI entry, voice or SpendChat AI, we send only what that request needs to Google's AI to get your answer. AI can make mistakes, so give it a quick check.",
+    body: `When you use AI entry, voice or SpendChat AI, we send only what that request needs to Google's AI to get your answer. These are for people ${AGE_RULES.adultAge} and older. AI can make mistakes, so give it a quick check.`,
+  },
+  {
+    title: "AI apps you connect act as you",
+    body: "Connect Claude, ChatGPT or another AI app in Settings and it can do what you can, within the connection's limits. Connect only apps you trust, and keep its link private.",
   },
   {
     title: "Be kind with other people's info",
