@@ -290,13 +290,16 @@ export async function purgeMcpRecords(now: Date = new Date()): Promise<{
   const sessionCutoff = new Date(now.getTime() - SESSION_IDLE_DAYS * DAY_MS);
   const ticketCutoff = new Date(now.getTime() - DAY_MS);
   const usageCutoff = utcDay(new Date(now.getTime() - DAILY_USAGE_KEEP_DAYS * DAY_MS));
-  const [activity, sessions, uploadTickets, dailyUsage, connections] = await Promise.all([
+  const [activity, sessions, uploadTickets, dailyUsage] = await Promise.all([
     db.delete(mcpActivity).where(lt(mcpActivity.createdAt, activityCutoff)),
     db.delete(mcpSessions).where(lt(mcpSessions.updatedAt, sessionCutoff)),
     db.delete(mcpUploadTickets).where(lt(mcpUploadTickets.expiresAt, ticketCutoff)),
     db.delete(mcpDailyUsage).where(lt(mcpDailyUsage.day, usageCutoff)),
-    db.delete(mcpConnections).where(lt(mcpConnections.revokedAt, activityCutoff)),
   ]);
+  // After the others, never beside them: its cascade reaches the same activity,
+  // session and ticket rows, and two statements deleting one row from different
+  // ends can deadlock.
+  const connections = await db.delete(mcpConnections).where(lt(mcpConnections.revokedAt, activityCutoff));
   return {
     activity: activity.rowCount ?? 0,
     sessions: sessions.rowCount ?? 0,
