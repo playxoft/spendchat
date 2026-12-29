@@ -11,6 +11,7 @@ import {
   billingPayments,
   contactMessages,
   feedback,
+  studentApplications,
   users,
   workspaceSubscriptions,
 } from "@/db/schema";
@@ -29,6 +30,7 @@ import {
   paymentAlert,
   routeKey,
   signupAlert,
+  studentApplicationAlert,
   trialAlert,
   type AlertEnvironment,
   type PaidItem,
@@ -317,6 +319,40 @@ export function notifyFeedback(feedbackId: string): void {
         senderEmail: row.email,
         senderUserId: row.userId,
         waiting: await waitingOf("feedback"),
+      }),
+    );
+  });
+}
+
+/**
+ * A confirmed student discount application that needs a site admin (an ID
+ * photo, or a college email whose code couldn't be made): proof, period,
+ * masked account email, link — never the name, college, address or photo.
+ */
+export function notifyStudentApplication(applicationId: string): void {
+  if (!telegramConfigured()) return;
+  schedule("student application alert", async () => {
+    const [row] = await getDb()
+      .select({
+        proof: studentApplications.proof,
+        period: studentApplications.period,
+        userId: studentApplications.userId,
+        email: users.email,
+      })
+      .from(studentApplications)
+      .innerJoin(users, eq(users.id, studentApplications.userId))
+      .where(eq(studentApplications.id, applicationId))
+      .limit(1);
+    if (!row) return;
+    await sendTelegramMessage(
+      studentApplicationAlert({
+        ...base(),
+        id: applicationId,
+        proof: row.proof,
+        period: row.period,
+        accountEmail: row.email,
+        userId: row.userId,
+        waiting: await waitingOf("students"),
       }),
     );
   });

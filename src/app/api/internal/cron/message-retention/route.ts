@@ -4,6 +4,7 @@ import { withRequestContext } from "@/lib/request-context";
 import { purgeOldContactMessages } from "@/services/contact";
 import { purgeOldFeedback } from "@/services/feedback";
 import { purgeMcpRecords } from "@/services/mcp-runtime";
+import { sweepStudentApplications } from "@/services/student-applications";
 import { purgeStudentRecords } from "@/services/students";
 
 /**
@@ -13,7 +14,10 @@ import { purgeStudentRecords } from "@/services/students";
  * feedback and its screenshots after `FEEDBACK_RETENTION_DAYS` — and the MCP
  * records that only need keeping a while (`purgeMcpRecords`: activity after
  * `MCP_ACTIVITY_RETENTION_DAYS`, idle sessions, spent upload links, old daily
- * counters, connections revoked over a retention period ago). Reached only by
+ * counters, connections revoked over a retention period ago), and student
+ * discount applications (`sweepStudentApplications`: unclicked links, ID photos
+ * nobody checked in time, applications that ended long ago) and records past
+ * `STUDENT_RECORD_YEARS`. Reached only by
  * the Worker's own cron, in-process (`lib/cron-dispatch.ts`); like the trash
  * purge it answers **404 to everything** without the token of a cron run in
  * flight in this isolate. Each sweep runs even when another fails.
@@ -45,8 +49,13 @@ export async function POST(request: Request): Promise<Response> {
     const mcp = await attempt("MCP", () => purgeMcpRecords());
     // Student discount records past STUDENT_RECORD_YEARS (lib/students.ts).
     const students = await attempt("student", () => purgeStudentRecords());
-    const ok = contact !== null && feedback !== null && mcp !== null && students !== null;
-    return Response.json({ ok, contact, feedback, mcp, students }, { status: ok ? 200 : 500 });
+    // Student applications: expired links, unchecked photos (STUDENT_PHOTO_MAX_DAYS), old rows.
+    const studentApplications = await attempt("student application", () => sweepStudentApplications());
+    const ok = contact !== null && feedback !== null && mcp !== null && students !== null && studentApplications !== null;
+    return Response.json(
+      { ok, contact, feedback, mcp, students, studentApplications },
+      { status: ok ? 200 : 500 },
+    );
   });
 }
 

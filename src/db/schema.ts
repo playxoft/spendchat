@@ -100,6 +100,16 @@ export const ageGroupEnum = pgEnum("age_group", ["adult", "minor"]);
 /** How a student proved they study: a college email, or a photo of a current student ID. */
 export const studentProofEnum = pgEnum("student_proof", ["college_email", "student_id"]);
 
+/** Where a student discount application is (`STUDENT_APPLICATION_STATUSES` in `lib/students.ts`). */
+export const studentApplicationStatusEnum = pgEnum("student_application_status", [
+  "awaiting_email",
+  "in_review",
+  "approved",
+  "rejected",
+  "expired",
+  "withdrawn",
+]);
+
 /**
  * How often a paid plan renews: every 1, 3 or 12 months — `Period` in
  * `lib/pricing.ts` (`tests/unit/billing-catalog.test.ts` keeps the two equal).
@@ -2814,9 +2824,8 @@ export type McpActivityRow = typeof mcpActivity.$inferSelect;
  * Kept on purpose after account deletion (`user_id` goes null) and for
  * `STUDENT_RECORD_YEARS` from when it was made, then swept by the daily
  * message-retention cron. Holds the email addresses and how they proved it —
- * **never** the ID photo or an ID number, which stay in the support inbox
- * only until they're checked (the /student page and Privacy Policy promise
- * deletion within 30 days).
+ * **never** the ID photo or an ID number: a photo lives only with its
+ * application (`student_applications`), encrypted, until it's checked.
  */
 export const studentVerifications = pgTable(
   "student_verifications",
@@ -2828,7 +2837,7 @@ export const studentVerifications = pgTable(
     accountEmail: varchar("account_email", { length: 254 }),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     proof: studentProofEnum("proof").notNull(),
-    /** The discount the code gives, in whole percent (60 before 2027, 40 from). */
+    /** The discount the code gives, in whole percent. */
     percent: integer("percent").notNull(),
     /** The provider's discount id, so the code can be traced (never the code itself). */
     discountId: varchar("discount_id", { length: 80 }),
@@ -2843,3 +2852,74 @@ export const studentVerifications = pgTable(
 );
 
 export type StudentVerificationRow = typeof studentVerifications.$inferSelect;
+
+/**
+ * A signed-in student asking for the discount through the form on
+ * `/app/student` (`services/student-applications.ts`). The address they give
+ * is confirmed by a link (`token_hash`, valid `STUDENT_CONFIRM_HOURS`); a
+ * college email the lists recognise (`lib/academic-domains`) is then approved
+ * at once and its code made, anything else waits — with its student ID photo
+ * — for a site admin on /admin/students.
+ *
+ * The photo is encrypted (`sealBytes`) before it goes to R2 under
+ * `student-ids/`, never served by its own URL (a site admin opens it through
+ * `/admin/students/photo/<id>`), and deleted the moment the application is
+ * decided — or by the daily sweep, at the latest `STUDENT_PHOTO_MAX_DAYS`
+ * after it was sent. The row itself is deleted `STUDENT_APPLICATION_KEEP_DAYS`
+ * after it ends; `student_verifications` is what keeps the discount once per
+ * person. Rows go with the account (cascade); `deleteAccount` deletes the photos.
+ */
+export const studentApplications = pgTable(
+  "student_applications",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The address to confirm — their college email, or one they read if they send a photo. Lowercased. */
+    email: varchar("email", { length: 254 }).notNull(),
+    /** Their name as it is on their student ID. */
+    name: varchar("name", { length: 100 }).notNull(),
+    institution: varchar("institution", { length: 150 }).notNull(),
+    /** How they'll pay: a provider code has one period count, so the code is made for this one. */
+    period: billingPeriodEnum("period").notNull(),
+    /** College email (recognised when sent) or student ID photo. */
+    proof: studentProofEnum("proof").notNull(),
+    status: studentApplicationStatusEnum("status").notNull().default("awaiting_email"),
+    /** R2 key of the encrypted photo while it's kept; null once deleted (or for a college email). */
+    photoKey: varchar("photo_key", { length: 200 }),
+    /** The photo's type, read from its bytes: image/png | image/jpeg | image/webp. */
+    photoType: varchar("photo_type", { length: 20 }),
+    photoBytes: integer("photo_bytes"),
+    /** SHA-256 of the confirmation link's secret; null once used or replaced. */
+    tokenHash: varchar("token_hash", { length: 64 }),
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true, precision: 3 }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true, precision: 3 }),
+    decidedAt: timestamp("decided_at", { withTimezone: true, precision: 3 }),
+    /** The admin who decided; null with `approved` means it was approved on its own (recognised college email). */
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    /** `StudentRejectReason`, when rejected. */
+    rejectReason: varchar("reject_reason", { length: 20 }),
+    /** The admin's note to the person, when rejected — shown to them and emailed. */
+    rejectNote: varchar("reject_note", { length: 500 }),
+    /** The provider's discount id, once the code is made. */
+    discountId: varchar("discount_id", { length: 80 }),
+    /** The code, sealed (`lib/secret-box.ts`), so the person can see it again on `/app/student`. */
+    codeSealed: text("code_sealed"),
+    verificationId: uuid("verification_id").references(() => studentVerifications.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("student_applications_user_idx").on(t.userId, t.createdAt),
+    index("student_applications_email_idx").on(sql`lower(${t.email})`, t.createdAt),
+    index("student_applications_status_idx").on(t.status, t.createdAt),
+    uniqueIndex("student_applications_token_uq").on(t.tokenHash),
+    // One open application per person: a new one withdraws the one still waiting for its link.
+    uniqueIndex("student_applications_open_uq")
+      .on(t.userId)
+      .where(sql`${t.status} in ('awaiting_email', 'in_review')`),
+  ],
+);
+
+export type StudentApplicationRow = typeof studentApplications.$inferSelect;

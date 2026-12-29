@@ -15,11 +15,39 @@ export const STUDENT_MIN_AGE = 18;
  */
 export const STUDENT_RECORD_YEARS = 5;
 
-/** Proof photos and ID numbers are deleted from the support inbox within this many days of being checked. */
-export const STUDENT_PROOF_DELETE_DAYS = 30;
+/**
+ * A student ID photo is deleted the moment it's checked, and never kept longer
+ * than this (the owner's rule, 2026-12-29): the daily sweep expires an
+ * application still waiting after `STUDENT_PHOTO_MAX_DAYS - 1` days, so a
+ * once-a-day run keeps the promise.
+ */
+export const STUDENT_PHOTO_MAX_DAYS = 7;
 
-/** We answer a student discount request within this many working days (the owner's promise, 2026-12-29). */
+/** We check a student ID photo within this many working days (the owner's promise, 2026-12-29). */
 export const STUDENT_REPLY_WORKING_DAYS = 3;
+
+/** The confirmation link in the email works for this long; unconfirmed applications (and photos) go after it. */
+export const STUDENT_CONFIRM_HOURS = 48;
+
+/** A decided, expired or withdrawn application is deleted this long after it ended (the record outlives it). */
+export const STUDENT_APPLICATION_KEEP_DAYS = 90;
+
+/** A student's code must be used at checkout within this many days. */
+export const STUDENT_CODE_VALID_DAYS = 90;
+
+/** Applications one person may send in 24 hours — each sends a confirmation email. */
+export const STUDENT_APPLICATIONS_PER_DAY = 3;
+
+/** Confirmation emails one address may get in 24 hours, from anyone. */
+export const STUDENT_EMAILS_PER_ADDRESS_PER_DAY = 2;
+
+/** The largest ID photo the form takes. */
+export const STUDENT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Longest name and college, as stored. */
+export const STUDENT_NAME_MAX = 100;
+export const STUDENT_INSTITUTION_MAX = 150;
+export const STUDENT_REJECT_NOTE_MAX = 500;
 
 export const STUDENT_PROOFS = ["college_email", "student_id"] as const;
 export type StudentProof = (typeof STUDENT_PROOFS)[number];
@@ -29,25 +57,42 @@ export const STUDENT_PROOF_LABEL: Record<StudentProof, string> = {
   student_id: "Student ID",
 };
 
+/**
+ * Where an application is. `awaiting_email` until its link is clicked; then
+ * `approved` at once for a recognised college email, else `in_review` until a
+ * site admin decides. `expired`: the link ran out, or nobody decided within
+ * `STUDENT_PHOTO_MAX_DAYS`. `withdrawn`: replaced by a newer application.
+ */
+export const STUDENT_APPLICATION_STATUSES = [
+  "awaiting_email",
+  "in_review",
+  "approved",
+  "rejected",
+  "expired",
+  "withdrawn",
+] as const;
+export type StudentApplicationStatus = (typeof STUDENT_APPLICATION_STATUSES)[number];
+
+/** Why an application was turned down — what the person is told. `already_used` is set by the server, never by an admin. */
+export const STUDENT_REJECT_REASONS = {
+  unreadable: "We couldn't read the photo clearly.",
+  not_current: "The ID doesn't show you're studying now — we need a date that's still valid.",
+  name_mismatch: "The name on the ID doesn't match the name in your application.",
+  not_student_id: "It isn't a student ID from a college or university.",
+  already_used: "This email address has already had the SpendChat student discount. It's once per person.",
+  other: "We couldn't verify it from what you sent.",
+} as const;
+export type StudentRejectReason = keyof typeof STUDENT_REJECT_REASONS;
+/** The reasons an admin can pick. */
+export const STUDENT_ADMIN_REJECT_REASONS = ["unreadable", "not_current", "name_mismatch", "not_student_id", "other"] as const satisfies readonly StudentRejectReason[];
+
 /** Emails are compared lowercased and trimmed, like account emails. */
 export function normalizeStudentEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-/** What a student's request email should say — prefilled by the /student page's button. */
-export function studentRequestMailto(supportEmail: string): string {
-  const subject = "Student discount";
-  const body = [
-    "Hi SpendChat team,",
-    "",
-    "I'd like the student discount.",
-    "",
-    "Email on my SpendChat account: ",
-    "College or university: ",
-    "Course and expected finish year: ",
-    "",
-    "I'm sending this from my college email / I've attached a photo of my current student ID (cover your ID number if you like).",
-    `I'm ${STUDENT_MIN_AGE} or older.`,
-  ].join("\n");
-  return `mailto:${supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
+/** Where a signed-in student applies; the public page links through sign-in to it. */
+export const STUDENT_APPLY_PATH = "/app/student";
+
+/** The public page's way in: signs in (or up) first, then lands on the form. A full page load, into the app. */
+export const STUDENT_APPLY_HREF = `/sign-in?next=${encodeURIComponent(STUDENT_APPLY_PATH)}`;

@@ -8,7 +8,7 @@
 
 export const ADMIN_VIEW_PARAM = "view";
 
-export const ADMIN_VIEW_KINDS = ["user", "workspace", "appeal", "contact", "feedback"] as const;
+export const ADMIN_VIEW_KINDS = ["user", "workspace", "appeal", "contact", "feedback", "student"] as const;
 export type AdminViewKind = (typeof ADMIN_VIEW_KINDS)[number];
 
 export type AdminView = { kind: AdminViewKind; id: string };
@@ -24,6 +24,7 @@ export const ADMIN_VIEW_HOME: Record<AdminViewKind, string> = {
   appeal: "/admin/appeals",
   contact: "/admin/contact",
   feedback: "/admin/feedback",
+  student: "/admin/students",
 };
 
 /** The console's id check (`isUuid` in `admin-monitor-rules.ts`), repeated so client links don't pull in billing rules. */

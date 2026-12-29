@@ -163,6 +163,7 @@ describe("every server action is rate limited", () => {
         // read-only
         "adminSearch",
         "adminTabCounts",
+        "checkStudentEmail",
         "checkoutReturnStatus",
         "countTransactionsForTag",
         "getProfileDeletionImpact",

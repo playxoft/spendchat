@@ -1,6 +1,6 @@
 import { createMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
-import { ADULT_AGE, MIN_AGE } from "@/lib/legal";
+import { ADULT_AGE, LEGAL_UPDATED, MIN_AGE } from "@/lib/legal";
 import { TRASH_DAYS } from "@/lib/plans";
 import { TRIAL_DAYS } from "@/lib/pricing";
 import {
@@ -41,8 +41,13 @@ export const metadata = createMetadata({
  */
 const name = siteConfig.name;
 const op = siteConfig.author;
-/** This page's own date: a clarification here moved neither the other pages nor `LEGAL_VERSION`. */
-const PRIVACY_UPDATED = "December 26, 2026";
+/**
+ * This page's own date. It follows `LEGAL_UPDATED` when the bundle moves (it did
+ * on 2026-12-30, for AI 18+, connected AI apps and the student discount form); a
+ * later clarification here alone can set a date of its own without moving
+ * `LEGAL_VERSION`.
+ */
+const PRIVACY_UPDATED = LEGAL_UPDATED;
 
 const TOC = [
   { id: "summary", title: "The short version" },
@@ -71,13 +76,13 @@ const PROCESSORS: [string, string, string, string][] = [
   [
     "Cloudflare, Inc.",
     "Hosting of the website, app and API; content delivery and security; file storage (R2); rate-limit counters",
-    "Every request to the Service, including your IP address; the files you upload, and any screenshot you send with feedback",
+    "Every request to the Service, including your IP address; the files you upload, any screenshot you send with feedback, and a student ID photo while we check it (encrypted before it's stored)",
     "USA (global network)",
   ],
   [
     "Neon (database hosting)",
     "Our Postgres database",
-    "Everything you record; your account, workspace and billing records; feedback and contact-form messages",
+    "Everything you record; your account, workspace and billing records; feedback and contact-form messages; student discount applications",
     "USA",
   ],
   [
@@ -262,7 +267,7 @@ export default function PrivacyPage() {
             ],
             [
               "Student discount",
-              "If you ask for the student discount: the email address you write from (your college email, or the one your student ID photo came from), your SpendChat account email, how you proved you’re a student, the discount and the date; while we check it, the student ID photo you sent.",
+              "If you apply for the student discount: your name as it is on your student ID, your college or university, the email address you confirm (your college email, or one you read), how you’ll pay, your SpendChat account email, how you proved you’re a student, the discount and the date. If your email isn’t a college one we recognise, a photo of your student ID while we check it. We check a college email against two open lists of college and university email domains (JetBrains’ “swot” and Hipo’s “university-domains-list”) that are built into SpendChat — your address isn’t sent to anyone to do it.",
               "You",
             ],
             [
@@ -809,7 +814,7 @@ export default function PrivacyPage() {
             ["Support emails", "As long as needed to deal with your request, and for a reasonable period after in case it comes up again."],
             [
               "Student discount record",
-              "Five years from when we give the discount — even if you delete your account, so the discount stays one per person — then deleted automatically by a daily job. It holds only the email addresses, how you proved it, the discount and the date. A student ID photo is deleted from our support inbox, with any ID number on it, within 30 days of our checking it.",
+              "Five years from when we give the discount — even if you delete your account, so the discount stays one per person — then deleted automatically by a daily job. It holds only the email addresses, how you proved it, the discount and the date. Your application (name, college, the email you confirmed) is deleted 90 days after it’s decided or expires, or with your account. A student ID photo is encrypted before it’s stored, can be opened only by our site admins, and is deleted the moment we decide — and never kept longer than 7 days, even if nobody has checked it (the application then expires and you can apply again). An application whose email isn’t confirmed within 48 hours is deleted with its photo.",
             ],
             ["Your age answer", "Until you change it or delete your account."],
             // An operational duty, not code: the owner keeps the Telegram chat's auto-delete timer at 12 months or less.

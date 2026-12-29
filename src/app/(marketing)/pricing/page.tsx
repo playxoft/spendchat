@@ -50,7 +50,7 @@ const promises = [
   {
     icon: GraduationCap,
     title: `${pct(STUDENT_DISCOUNT)} off for students`,
-    body: `On Plus and Pro for a year, for students ${STUDENT_MIN_AGE}+. We check a college email or student ID by hand.`,
+    body: `On Plus and Pro for a year, for students ${STUDENT_MIN_AGE}+. A college email can get its code in a minute; a student ID is checked by a person.`,
     href: "/student",
   },
 ];

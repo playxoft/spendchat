@@ -487,7 +487,11 @@ export async function createDiscount(admin: Admin, input: unknown): Promise<Disc
   }
   const config = requireBillingConfig();
   await reserveBillingCall(admin.id, "createDiscount");
-  const raw = await dodo.createDiscount(config, discountRequest(form, config.products, admin.id));
+  // A student's code moves with them between Plus and Pro (it covers both, for their period).
+  const raw = await dodo.createDiscount(
+    config,
+    discountRequest({ ...form, preserveOnPlanChange: Boolean(student) }, config.products, admin.id),
+  );
   const d = parseDiscount(raw, config.products);
   await getDb().transaction(async (tx) => {
     const studentRecordId = student

@@ -29,6 +29,8 @@ export default function robots(): MetadataRoute.Robots {
           "/invite/",
           // Signed, per-person appeal links from a suspension notice.
           "/appeal/",
+          // Per-person student discount confirmation links.
+          "/student/confirm/",
           // Development-only scratch routes (the demo gallery). They 404 in
           // production, but listing the prefix keeps crawlers from spending
           // budget discovering that for themselves.

@@ -81,7 +81,7 @@ export function TermsGate({ updated }: { updated: boolean }) {
       description={
         <>
           {updated
-            ? `Our terms and privacy policy changed on ${LEGAL_UPDATED}. The biggest change: our team's admin console shows your name and email address, and signs of duplicate accounts, so we can help you and stop fraud — never your amounts or anything you record. They also now cover feedback (with an optional screenshot), the contact form, account notices and appeals, and our team's alerts, which only ever show a masked email. Have a quick read, then tick the box to keep going.`
+            ? `Our terms and privacy policy changed on ${LEGAL_UPDATED}. What's new: AI entry, voice and SpendChat AI are for people 18 and older, because our AI provider's terms require it. If you connect an AI app like Claude or ChatGPT, it acts as you, within the connection's limits, and we keep a log of what it did (never your amounts or notes). And the student discount now uses a form: a student ID photo is encrypted and deleted within 7 days. Have a quick read, then tick the box to keep going.`
             : "Here's the short, friendly version of our terms. Have a quick read, then tick the box to start."}{" "}
           Don&apos;t agree? You can{" "}
           <Link href="/app/settings/account" className="underline underline-offset-4">

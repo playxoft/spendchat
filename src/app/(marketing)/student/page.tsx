@@ -5,7 +5,6 @@ import {
   CalendarRange,
   FileText,
   GraduationCap,
-  Mail,
   PiggyBank,
   Receipt,
   ShieldCheck,
@@ -14,7 +13,6 @@ import {
   Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { EmailFallback } from "@/components/marketing/email-fallback";
 import { FaqSection } from "@/components/marketing/faq-section";
 import { JsonLd } from "@/components/json-ld";
 import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
@@ -36,13 +34,14 @@ import {
   type Period,
 } from "@/lib/pricing";
 import { createMetadata, faqJsonLd, type Faq } from "@/lib/seo";
-import { siteConfig } from "@/lib/site";
 import {
+  STUDENT_APPLY_HREF,
+  STUDENT_CODE_VALID_DAYS,
+  STUDENT_CONFIRM_HOURS,
   STUDENT_MIN_AGE,
-  STUDENT_PROOF_DELETE_DAYS,
+  STUDENT_PHOTO_MAX_DAYS,
   STUDENT_RECORD_YEARS,
   STUDENT_REPLY_WORKING_DAYS,
-  studentRequestMailto,
 } from "@/lib/students";
 
 // Per request: the price table is in the visitor's currency.
@@ -52,7 +51,7 @@ const RATE = pct(STUDENT_DISCOUNT);
 
 export const metadata = createMetadata({
   title: `Student Discount: ${RATE} Off Plus and Pro for a Year`,
-  description: `Students ${STUDENT_MIN_AGE}+ get ${RATE} off SpendChat Plus or Pro for 12 months, billed monthly, quarterly or yearly. Verify with a college email or student ID. Here's how.`,
+  description: `Students ${STUDENT_MIN_AGE}+ get ${RATE} off SpendChat Plus or Pro for 12 months, billed monthly, quarterly or yearly. Verify with a college email in a minute, or a student ID. Here's how.`,
   path: "/student",
 });
 
@@ -80,15 +79,15 @@ function studentFaqs(): Faq[] {
     },
     {
       q: "How do I get my code?",
-      a: `Create a free SpendChat account, then email ${siteConfig.supportEmail} from your college email — or attach a photo of your current student ID. A person on our team checks it and replies within ${STUDENT_REPLY_WORKING_DAYS} working days with a one-time code you enter at checkout.`,
+      a: `Sign in (or create a free account) and fill in the short form on this page: your college email, your name and college, and how you'll pay. We email you a link; click it within ${STUDENT_CONFIRM_HOURS} hours to confirm the address is yours. A college email we recognise gets its one-time code straight away. Otherwise you add a photo of your current student ID, and a person on our team checks it within ${STUDENT_REPLY_WORKING_DAYS} working days.`,
     },
     {
       q: "How long does it take to get my code?",
-      a: `We reply within ${STUDENT_REPLY_WORKING_DAYS} working days of your email. If you haven't heard from us by then, check your spam folder, then write to ${siteConfig.supportEmail} again.`,
+      a: `With a college email we recognise, about a minute: the code shows as soon as you confirm your email, and we email it to you too. With a student ID photo, within ${STUDENT_REPLY_WORKING_DAYS} working days. You can see where your application is in SpendChat any time, under Student discount.`,
     },
     {
       q: "Do I need a .edu email?",
-      a: "No. Any college or university email works, whatever the ending (.edu, .ac.in, .ac.uk and so on). If your college doesn't give you one, a photo of your current student ID does the same job.",
+      a: "No. We recognise about 30,000 college and university email domains worldwide, whatever the ending (.edu, .ac.in, .ac.uk and so on), from two open lists. If yours isn't on them, or your college doesn't give you an email, a photo of your current student ID does the same job.",
     },
     {
       q: "What happens after the year?",
@@ -99,12 +98,12 @@ function studentFaqs(): Faq[] {
       a: `No — it's one per person, ever. We keep the email addresses you verified with for ${STUDENT_RECORD_YEARS} years, even if you delete your account, so the same student can't claim it twice.`,
     },
     {
-      q: "What happens to my student ID?",
-      a: `We only check that you're a current student. We delete the photo, and any ID number on it, within ${STUDENT_PROOF_DELETE_DAYS} days of checking it. You can cover the ID number before you send it.`,
+      q: "What happens to my student ID photo?",
+      a: `We only check that you're a current student: your name, your college and a date that's still valid, so cover the ID number if you like. The photo is encrypted before it's stored, only our team can open it, and it's deleted as soon as we've checked it — never kept longer than ${STUDENT_PHOTO_MAX_DAYS} days.`,
     },
     {
       q: `Is it ${RATE} off Plus and Pro both?`,
-      a: `Yes. The code works on Plus or Pro, on whichever billing period you choose when you make it. It's for plans only, not AI top-ups, and one code works once.`,
+      a: `Yes. The code works on Plus or Pro, on the billing period you pick in the form, and if you switch between Plus and Pro during your year the discount comes with you. It's for plans only, not AI top-ups, one code works once, and you have ${STUDENT_CODE_VALID_DAYS} days to use it.`,
     },
     {
       q: "Can I try SpendChat before I ask for the discount?",
@@ -149,7 +148,6 @@ const USES = [
 export default async function StudentPage() {
   const currency: Currency = checkoutCurrency(undefined, await pricingCountry());
   const faqs = studentFaqs();
-  const mailto = studentRequestMailto(siteConfig.supportEmail);
 
   return (
     <div className="relative">
@@ -169,12 +167,13 @@ export default async function StudentPage() {
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Button asChild className={marketingCta}>
+            {/* A full page load: through sign-in, into the app (`lib/app-entry.ts`). */}
             <a
-              href={mailto}
+              href={STUDENT_APPLY_HREF}
               data-track-event="cta_click"
-              data-track-params={JSON.stringify({ location: "student_hero", label: "email_for_student_code" })}
+              data-track-params={JSON.stringify({ location: "student_hero", label: "apply_for_student_code" })}
             >
-              <Mail aria-hidden /> Email us for your code
+              <GraduationCap aria-hidden /> Apply for your code
             </a>
           </Button>
           <PrimaryCtaButton
@@ -186,10 +185,9 @@ export default async function StudentPage() {
             className={marketingCta}
           />
         </div>
-        <EmailFallback email={siteConfig.supportEmail} location="student_hero" className="mt-5 justify-center" />
-        <p className="mt-2 text-sm text-muted-foreground">
-          We reply within {STUDENT_REPLY_WORKING_DAYS} working days. No card needed to start: the Free plan is free
-          forever.
+        <p className="mt-5 text-sm text-muted-foreground">
+          A college email can get its code in about a minute; a student ID photo is checked within{" "}
+          {STUDENT_REPLY_WORKING_DAYS} working days. No card needed to start.
         </p>
       </section>
 
@@ -316,20 +314,20 @@ export default async function StudentPage() {
             <ol className="mt-6 space-y-5">
               {[
                 {
-                  title: "Create a free account",
-                  body: "Sign up with any email. Everything on the Free plan works straight away.",
+                  title: "Sign in and fill in the form",
+                  body: "Sign in, or create a free account with any email. Then give your college email, your name and college, and how you'll pay.",
                 },
                 {
-                  title: "Email us your proof",
-                  body: `Write to ${siteConfig.supportEmail} from your college email, or attach a photo of your current student ID. Tell us the email on your SpendChat account.`,
+                  title: "Confirm your email",
+                  body: `We email a link to the address you gave. Click it within ${STUDENT_CONFIRM_HOURS} hours to show it's yours.`,
                 },
                 {
-                  title: "We check it by hand",
-                  body: `A person on our team checks you're a current student and replies with a one-time code within ${STUDENT_REPLY_WORKING_DAYS} working days.`,
+                  title: "Get your code",
+                  body: `A college email we recognise gets its code straight away. No college email? Add a photo of your student ID, and a person checks it within ${STUDENT_REPLY_WORKING_DAYS} working days.`,
                 },
                 {
                   title: "Enter the code at checkout",
-                  body: "Pick Plus or Pro and how you'd like to pay, and enter your code. The discount runs for the next 12 months.",
+                  body: `Pick Plus or Pro, pay the way you chose, and enter your code within ${STUDENT_CODE_VALID_DAYS} days. The discount runs for the next 12 months.`,
                 },
               ].map((step, i) => (
                 <li key={step.title} className="flex gap-4">
@@ -345,14 +343,13 @@ export default async function StudentPage() {
             </ol>
             <Button asChild variant="outline" className={`mt-8 ${marketingCta}`}>
               <a
-                href={mailto}
+                href={STUDENT_APPLY_HREF}
                 data-track-event="cta_click"
-                data-track-params={JSON.stringify({ location: "student_steps", label: "email_for_student_code" })}
+                data-track-params={JSON.stringify({ location: "student_steps", label: "apply_for_student_code" })}
               >
-                <Mail aria-hidden /> Write the email for me
+                <GraduationCap aria-hidden /> Apply for your code
               </a>
             </Button>
-            <EmailFallback email={siteConfig.supportEmail} location="student_steps" className="mt-3" />
           </div>
         </div>
       </section>
@@ -364,14 +361,27 @@ export default async function StudentPage() {
         </h2>
         <div className="mt-6 space-y-4 leading-relaxed text-muted-foreground">
           <p>
-            We only check one thing: that you&apos;re a current student. A college email shows it on its own; a student
-            ID photo needs your name, your college and a date that&apos;s still valid. Feel free to cover the ID number.
+            We only check one thing: that you&apos;re a current student. A college email shows it on its own: we check
+            its domain against two open lists of about 30,000 college and university email domains (
+            <a href="https://github.com/JetBrains/swot" className="text-foreground underline underline-offset-4">
+              JetBrains&apos; swot
+            </a>{" "}
+            and{" "}
+            <a
+              href="https://github.com/Hipo/university-domains-list"
+              className="text-foreground underline underline-offset-4"
+            >
+              Hipo&apos;s university list
+            </a>
+            ), built into SpendChat, so your address isn&apos;t sent anywhere to do it. A student ID photo needs your
+            name, your college and a date that&apos;s still valid. Feel free to cover the ID number.
           </p>
           <p>
-            We delete your ID photo, and any ID number on it, within {STUDENT_PROOF_DELETE_DAYS} days of checking it.
-            We keep the email addresses you verified with (your college email and your SpendChat email) and the date,
-            for {STUDENT_RECORD_YEARS} years, even if you delete your account, so the discount stays one per person.
-            We never use them for marketing. The{" "}
+            Your ID photo is encrypted before it&apos;s stored, only our team can open it, and it&apos;s deleted the
+            moment we decide, and never kept longer than {STUDENT_PHOTO_MAX_DAYS} days. We keep the email addresses you
+            verified with (your college email and your SpendChat email) and the date for {STUDENT_RECORD_YEARS} years,
+            even if you delete your account, so the discount stays one per person. We never use them for marketing.
+            SpendChat is open source, so you can read exactly how this works. The{" "}
             <Link href="/privacy" className="text-foreground underline underline-offset-4">
               Privacy Policy
             </Link>{" "}
@@ -461,7 +471,7 @@ export default async function StudentPage() {
             Start free, then claim your student price
           </h2>
           <p className="mx-auto mt-3 max-w-md text-muted-foreground">
-            Make your account in under a minute, then send us your proof whenever you&apos;re ready.
+            Make your account in under a minute, then apply whenever you&apos;re ready.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <PrimaryCtaButton
@@ -474,11 +484,11 @@ export default async function StudentPage() {
             />
             <Button asChild variant="outline" className={marketingCta}>
               <a
-                href={mailto}
+                href={STUDENT_APPLY_HREF}
                 data-track-event="cta_click"
-                data-track-params={JSON.stringify({ location: "student_final_cta", label: "email_for_student_code" })}
+                data-track-params={JSON.stringify({ location: "student_final_cta", label: "apply_for_student_code" })}
               >
-                <Mail aria-hidden /> Email us for your code
+                <GraduationCap aria-hidden /> Apply for your code
               </a>
             </Button>
           </div>

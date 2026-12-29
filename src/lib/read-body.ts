@@ -1,6 +1,8 @@
 /**
  * Read a request body with a hard byte ceiling — for the public routes that
- * take a small JSON body (`/api/contact`, `/api/appeal`).
+ * take a small JSON body (`/api/contact`, `/api/appeal`), and, as bytes
+ * (`readBytesCapped`), for a multipart upload parsed only after it fit
+ * (`/api/student/apply`).
  *
  * `Content-Length` alone can't bound a read: it's 0 or absent on a chunked
  * upload, and `request.text()` then reads whatever arrives, however large,
@@ -14,11 +16,12 @@
  */
 
 export type CappedBody = { ok: true; text: string } | { ok: false; reason: "too_large" | "unreadable" };
+export type CappedBytes = { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; reason: "too_large" | "unreadable" };
 
-export async function readBodyCapped(request: Request, maxBytes: number): Promise<CappedBody> {
+export async function readBytesCapped(request: Request, maxBytes: number): Promise<CappedBytes> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) return { ok: false, reason: "too_large" };
-  if (!request.body) return { ok: true, text: "" };
+  if (!request.body) return { ok: true, bytes: new Uint8Array(0) };
 
   let reader: ReadableStreamDefaultReader<Uint8Array>;
   try {
@@ -59,6 +62,12 @@ export async function readBodyCapped(request: Request, maxBytes: number): Promis
     bytes.set(chunk, at);
     at += chunk.byteLength;
   }
+  return { ok: true, bytes };
+}
+
+export async function readBodyCapped(request: Request, maxBytes: number): Promise<CappedBody> {
+  const read = await readBytesCapped(request, maxBytes);
+  if (!read.ok) return read;
   // Same decoding as `request.text()`: UTF-8, malformed bytes replaced.
-  return { ok: true, text: new TextDecoder().decode(bytes) };
+  return { ok: true, text: new TextDecoder().decode(read.bytes) };
 }
