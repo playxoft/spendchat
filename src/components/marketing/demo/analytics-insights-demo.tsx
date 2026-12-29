@@ -119,7 +119,7 @@ function Panel({ title, description, children, className }: { title: string; des
   return (
     <section className={cn("rounded-xl border bg-card p-4", className)}>
       <h4 className="text-sm font-medium">{title}</h4>
-      <p className="text-xs text-muted-foreground">{description}</p>
+      <p className="text-sm text-muted-foreground">{description}</p>
       <div className="mt-3">{children}</div>
     </section>
   );
@@ -175,10 +175,10 @@ export function AnalyticsInsightsDemo({ money }: { money: DemoMoneyFormat }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-base font-semibold">Insights &amp; trends</h3>
-        <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[11px] leading-none text-secondary-foreground">
+        <span className="rounded-full bg-secondary px-1.5 py-0.5 text-sm leading-none text-secondary-foreground">
           {PLAN_NAMES[lowestPlanWith("advancedAnalytics")]}
         </span>
-        <p className="w-full text-xs text-muted-foreground">
+        <p className="w-full text-sm text-muted-foreground">
           On {plansWith("advancedAnalytics")}. On Free, this section shows sample numbers under a lock.
         </p>
       </div>
@@ -201,14 +201,14 @@ export function AnalyticsInsightsDemo({ money }: { money: DemoMoneyFormat }) {
         <Panel title="This month's pace" description="Spent so far, and where the month is heading">
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
-              <p className="text-xs text-muted-foreground">Spent so far</p>
+              <p className="text-sm text-muted-foreground">Spent so far</p>
               <p className="text-lg font-semibold tabular-nums">{fmt(SO_FAR)}</p>
-              <p className="text-xs text-muted-foreground">Day {DAY} of {DAYS_IN_MONTH}</p>
+              <p className="text-sm text-muted-foreground">Day {DAY} of {DAYS_IN_MONTH}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">By month-end</p>
+              <p className="text-sm text-muted-foreground">By month-end</p>
               <p className="text-lg font-semibold tabular-nums">{fmt(PROJECTED ?? SO_FAR)}</p>
-              <p className="text-xs text-muted-foreground">So far, plus your usual rest of month</p>
+              <p className="text-sm text-muted-foreground">So far, plus your usual rest of month</p>
             </div>
           </div>
           <svg viewBox="0 0 300 104" className="mt-3 h-24 w-full" aria-hidden>
@@ -216,13 +216,13 @@ export function AnalyticsInsightsDemo({ money }: { money: DemoMoneyFormat }) {
             <polyline points={projection.map((v, i) => pt(DAY + i, v)).join(" ")} className="fill-none stroke-foreground" strokeWidth={1.5} strokeDasharray="4 3" />
             <polyline points={thisMonth.map((v, i) => pt(i + 1, v)).join(" ")} className="fill-none stroke-foreground" strokeWidth={2} />
           </svg>
-          <p className="mt-2 text-xs text-muted-foreground">By day {DAY}, compared with</p>
+          <p className="mt-2 text-sm text-muted-foreground">By day {DAY}, compared with</p>
           <dl className="mt-1 space-y-1 text-sm">
             {COMPARISONS.map((c) => (
               <div key={c.label} className="grid grid-cols-[1fr_auto_3.5rem] items-baseline gap-2">
                 <dt className="truncate text-muted-foreground">{c.label}</dt>
                 <dd className="tabular-nums">{fmt(c.value)}</dd>
-                <dd className="text-right text-xs">
+                <dd className="text-right text-sm">
                   <Change change={pctChange(SO_FAR, c.value)} />
                 </dd>
               </div>
@@ -242,7 +242,7 @@ export function AnalyticsInsightsDemo({ money }: { money: DemoMoneyFormat }) {
                     <polyline points={t.series.map((v, i) => `${i * 10},${15 - (v / max) * 14}`).join(" ")} className="fill-none stroke-foreground/60" strokeWidth={1.5} />
                   </svg>
                   <span className="w-20 text-right tabular-nums">{fmt(t.soFar)}</span>
-                  <span className="w-14 text-right text-xs">
+                  <span className="w-14 text-right text-sm">
                     <Change change={pctChange(t.soFar, t.usual)} />
                   </span>
                 </li>
@@ -277,7 +277,7 @@ export function AnalyticsInsightsDemo({ money }: { money: DemoMoneyFormat }) {
                 <span aria-hidden>{r.icon}</span>
                 <span className="min-w-0 flex-1 truncate">{r.label}</span>
                 <span className="tabular-nums">{fmt(r.typical)}</span>
-                <span className="w-20 text-right text-xs text-muted-foreground">{r.next}</span>
+                <span className="w-20 text-right text-sm text-muted-foreground">{r.next}</span>
               </li>
             ))}
           </ul>
@@ -288,7 +288,7 @@ export function AnalyticsInsightsDemo({ money }: { money: DemoMoneyFormat }) {
       </div>
 
       <Panel title="Where it goes" description="Spending by payee, tag and profile in the range">
-        <div className="inline-flex h-8 items-center rounded-full border bg-muted/50 p-0.5 text-xs" role="group" aria-label="Break down by">
+        <div className="inline-flex h-8 items-center rounded-full border bg-muted/50 p-0.5 text-sm" role="group" aria-label="Break down by">
           {(["payees", "tags", "profiles"] as const).map((t) => (
             <button
               key={t}

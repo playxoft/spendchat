@@ -285,7 +285,7 @@ export function PrivacyDemo() {
             </button>
           ))}
         </div>
-        <p className="text-center text-xs text-muted-foreground">{flow.caption}</p>
+        <p className="text-center text-sm text-muted-foreground">{flow.caption}</p>
       </div>
 
       <DemoFrame
@@ -302,7 +302,7 @@ export function PrivacyDemo() {
         }
         bodyClassName="overflow-y-auto"
         footer={
-          <p className="shrink-0 border-t bg-muted/20 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+          <p className="shrink-0 border-t bg-muted/20 px-4 py-3 text-sm leading-relaxed text-muted-foreground">
             Connections run over HTTPS, and the app sends a strict
             Content-Security-Policy, HSTS and frame-blocking headers on every
             response. Nothing on this page is a live request — it&apos;s a

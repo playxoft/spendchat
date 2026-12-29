@@ -28,7 +28,9 @@ import { INVOICE_ADDON_PRICE, type PersonalPlan } from "./plans";
  *   `discount` stays here because the global prices are derived from it.
  * - Plus and Pro bill every 1, 3 or 12 months; the invoice add-on monthly or
  *   yearly; an AI top-up is a one-time purchase.
- * - Every paid plan starts with a 21-day trial; students get 60% off Plus and Pro.
+ * - Every paid plan starts with a 21-day trial; students get 40% off Plus and
+ *   Pro (one flat rate, announced everywhere — the owner's decision
+ *   2026-12-29), always for one year of billing (`studentDiscountCycles`).
  */
 
 export type Period = "monthly" | "quarterly" | "yearly";
@@ -45,8 +47,28 @@ export function isPaidPersonalPlan(plan: PersonalPlan): plan is PaidPersonalPlan
   return (PAID_PERSONAL_PLANS as readonly string[]).includes(plan);
 }
 
-export const STUDENT_DISCOUNT = 0.6;
 export const TRIAL_DAYS = 21;
+
+// ── Student discount ───────────────────────────────────────────────────────
+// Given by hand (a provider discount code a site admin makes after checking a
+// college email or student ID), so these numbers drive the copy and the admin
+// form's preset; a code already issued keeps the terms it was made with.
+
+/** The student discount: a fraction, 0.4 = 40% off. One rate, with no end date. */
+export const STUDENT_DISCOUNT = 0.4;
+
+/** How long a student discount lasts, whatever the billing period. */
+export const STUDENT_DISCOUNT_MONTHS = 12;
+
+/** Billing periods a student code covers: one year — 12 monthly, 4 quarterly, 1 yearly. */
+export function studentDiscountCycles(period: Period): number {
+  return STUDENT_DISCOUNT_MONTHS / PERIOD_MONTHS[period];
+}
+
+/** The offer in words: "40% off". */
+export function studentOffer(): string {
+  return `${pct(STUDENT_DISCOUNT)} off`;
+}
 
 // ── Currencies ─────────────────────────────────────────────────────────────
 
@@ -270,4 +292,24 @@ export function quote(plan: PaidPersonalPlan, period: Period, currency: Currency
   const minor = priceMinor(plan, period, currency);
   const price = toMajor(minor, currency);
   return { priceMinor: minor, price, perMonth: divide(price, PERIOD_MONTHS[period], currency) };
+}
+
+/**
+ * A student's price for one billing period of `plan`, and what the discounted
+ * year saves, in major units — display only (the /student page): the payment
+ * provider applies the percentage itself at checkout, which may round a unit
+ * differently.
+ */
+export function studentQuote(
+  plan: PaidPersonalPlan,
+  period: Period,
+  currency: Currency,
+): { full: number; student: number; savedOverYear: number } {
+  const fullMinor = priceMinor(plan, period, currency);
+  const studentMinor = Math.round(fullMinor * (1 - STUDENT_DISCOUNT));
+  return {
+    full: toMajor(fullMinor, currency),
+    student: toMajor(studentMinor, currency),
+    savedOverYear: toMajor((fullMinor - studentMinor) * studentDiscountCycles(period), currency),
+  };
 }

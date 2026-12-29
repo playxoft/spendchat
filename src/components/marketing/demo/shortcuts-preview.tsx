@@ -199,7 +199,7 @@ export function ShortcutsPreview() {
             <span className="truncate">{section.label}</span>
           </span>
           {aiMode && (
-            <span className="inline-flex shrink-0 items-center gap-1 text-xs text-violet-600 dark:text-violet-400">
+            <span className="inline-flex shrink-0 items-center gap-1 text-sm text-violet-600 dark:text-violet-400">
               <Sparkles className="size-3.5" /> AI entry
             </span>
           )}
@@ -207,7 +207,7 @@ export function ShortcutsPreview() {
             {pressed ? (
               <Kbd combo={pressed} />
             ) : (
-              <span className="text-xs text-muted-foreground">no key yet</span>
+              <span className="text-sm text-muted-foreground">no key yet</span>
             )}
           </span>
         </div>
@@ -240,7 +240,7 @@ export function ShortcutsPreview() {
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
         <div>
-          <p className="mb-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <p className="mb-1.5 text-sm font-medium tracking-wide text-muted-foreground uppercase">
             Navigation
           </p>
           <ul className="divide-y rounded-lg border">
@@ -275,7 +275,7 @@ export function ShortcutsPreview() {
         </div>
 
         <div>
-          <p className="mb-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <p className="mb-1.5 text-sm font-medium tracking-wide text-muted-foreground uppercase">
             Entry
           </p>
           <ul className="divide-y rounded-lg border">

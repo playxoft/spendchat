@@ -67,7 +67,7 @@ export function Preview() {
     <div className="w-52">
       <div className="flex items-center justify-between gap-2">
         <Tag>
-          <p className="text-[8px] font-medium tracking-wider text-neutral-500 tabular-nums">2000</p>
+          <p className="text-sm font-medium tracking-wider text-neutral-500 tabular-nums">2000</p>
           <p className="text-sm leading-tight font-semibold tabular-nums">100</p>
         </Tag>
         <ArrowRight
@@ -75,19 +75,19 @@ export function Preview() {
           className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-300 motion-safe:group-hover:translate-x-1"
         />
         <Tag className="origin-left transition-transform duration-500 ease-[cubic-bezier(0.2,1.6,0.4,1)] motion-safe:group-hover:rotate-3">
-          <p className="text-[8px] font-medium tracking-wider text-neutral-500 tabular-nums">2024</p>
+          <p className="text-sm font-medium tracking-wider text-neutral-500 tabular-nums">2024</p>
           <ul className="mt-0.5 space-y-px">
             {LINES.map((l) => (
-              <li key={l.code} className="flex items-center gap-1.5 text-[10px] leading-tight tabular-nums">
+              <li key={l.code} className="flex items-center gap-1.5 text-sm leading-tight tabular-nums">
                 <span className={cn("size-1.5 shrink-0 rounded-full", l.dot)} />
-                <span className="w-3.5 text-[8px] font-medium tracking-wider text-neutral-500">{l.code}</span>
+                <span className="w-6 font-medium text-neutral-500">{l.code}</span>
                 <span className="font-semibold">{l.price}</span>
               </li>
             ))}
           </ul>
         </Tag>
       </div>
-      <svg viewBox="0 0 208 40" className="mt-2 h-10 w-52 overflow-visible" aria-hidden>
+      <svg viewBox="0 0 208 40" className="mt-2 h-9 w-52 overflow-visible" aria-hidden>
         <line x1="0" y1="39.5" x2="208" y2="39.5" className="stroke-muted-foreground/30" strokeWidth={1} />
         {LINES.map((l) => (
           <polyline
@@ -102,10 +102,6 @@ export function Preview() {
           />
         ))}
       </svg>
-      <p className="mt-1 flex justify-between text-[9px] text-muted-foreground">
-        <span>2000 = 100</span>
-        <span>3 countries compared</span>
-      </p>
     </div>
   );
 }

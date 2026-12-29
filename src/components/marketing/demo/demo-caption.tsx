@@ -16,7 +16,7 @@ export function DemoCaption({
   className?: string;
 }) {
   return (
-    <p className={cn("mt-3 text-center text-xs text-muted-foreground", className)}>
+    <p className={cn("mt-3 text-center text-sm text-muted-foreground", className)}>
       {children}
     </p>
   );

@@ -358,7 +358,7 @@ export function ShortcutsDemo() {
         sidebarTop={
           <div className="flex min-h-0 flex-col">
             <div className="px-3 pt-2 pb-1">
-              <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              <span className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
                 Profiles
               </span>
             </div>
@@ -419,7 +419,7 @@ export function ShortcutsDemo() {
                 {pressed ? (
                   <Kbd combo={pressed} />
                 ) : (
-                  <span className="text-xs text-muted-foreground">no key yet</span>
+                  <span className="text-sm text-muted-foreground">no key yet</span>
                 )}
               </span>
             </div>
@@ -457,14 +457,14 @@ export function ShortcutsDemo() {
                 <DemoControlGroup>
                   <DemoTypeToggle dense type={type} onChange={setType} />
                   <DemoDateChip />
-                  <span className="truncate px-1 text-xs text-muted-foreground">
+                  <span className="truncate px-1 text-sm text-muted-foreground">
                     {profile}
                   </span>
                 </DemoControlGroup>
               ) : (
                 <span
                   className={cn(
-                    "ml-auto inline-flex h-9 items-center gap-2 rounded-full border px-3 text-xs",
+                    "ml-auto inline-flex h-9 items-center gap-2 rounded-full border px-3 text-sm",
                     holding
                       ? "border-rose-500/40 text-rose-600 dark:text-rose-400"
                       : "text-muted-foreground",
@@ -498,7 +498,7 @@ export function ShortcutsDemo() {
               its first h2, so an h3 here would put a hole in the outline. The
               text is indexed either way. */}
           <p className="text-sm font-medium">Every shortcut</p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             Straight from the app&apos;s registry — the same list the{" "}
             <Kbd combo={comboFor("global.shortcuts")} className="align-middle" describe />{" "}
             sheet shows in Settings.
@@ -506,7 +506,7 @@ export function ShortcutsDemo() {
           <div className="mt-3 space-y-4">
             {scopes.map((scope) => (
               <div key={scope}>
-                <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                <p className="mb-2 text-sm font-medium tracking-wide text-muted-foreground uppercase">
                   {scope}
                 </p>
                 <ul className="divide-y rounded-lg border">

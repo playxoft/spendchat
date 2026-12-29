@@ -171,7 +171,8 @@ Authentication, secrets via Doppler.
   answer 404 to anyone else (`assertAdmin` *inside* the service, so a future caller can't skip
   it), and every change lands in `admin_audit_log` in the same transaction. **Promo codes**
   (`services/promo-codes.ts`, pure rules in `lib/promo-codes.ts`) give a plan with **no card and
-  no provider**: stored as a keyed hash only (shown once), redeemed by a workspace admin, once per code
+  no provider**: looked up by a keyed hash, and kept sealed (`lib/secret-box.ts`) so site admins can
+  show and copy it again in the list (codes from before 0.56.0 have only the hash and their hint), redeemed by a workspace admin, once per code
   per workspace and per person (partial unique indexes on `plan_grants`), never for a workspace
   with a live subscription or already on that plan or higher, `CODE_ATTEMPTS_PER_HOUR` (10) tries
   per person, one `promo_code_invalid` answer for missing/disabled/expired/used up.
@@ -328,6 +329,52 @@ Authentication, secrets via Doppler.
   the add-on's 200 to a Business plan, coming soon. The add-on isn't sold yet (no billing SKU), so its
   dialog's buy button says "Coming soon". Share links follow the file share-link pattern
   (`mintShareToken`, `/share/invoice/<token>`).
+- **MCP — AI apps connected by URL (`lib/mcp/*`, Settings → AI connections).** Claude, ChatGPT,
+  Codex, Cursor… reach SpendChat over MCP Streamable HTTP, stateless JSON (no SSE), served by a
+  hand-written JSON-RPC layer (`lib/mcp/protocol.ts`, no SDK — Workers-safe and unit-tested) at
+  `/mcp/<secret>` (apps that only take a URL) or `/mcp` + `Authorization: Bearer <secret>`.
+  A connection (`mcp_connections`) is a `scm_` secret found by SHA-256, kept sealed
+  (`lib/secret-box.ts`, `MCP_SECRET`) so its **owner** can copy the URL again (the owner's
+  decision, 2026-12-26); it reaches all the owner's workspaces or is pinned to one, and is
+  `read` or `write`. It stops on revoke, a ban, or a password change (`secret_issued_at` before
+  `users.sessions_valid_from`). **Every tool is one shared service call** (the REST API's twin),
+  so access, plan limits, trash and budget alerts apply unchanged; ids reached by id only
+  (profiles, spaces) are checked to be in the call's workspace. Workspace per call: the tool's
+  `workspaceId`, else the MCP session's `use_workspace` pick (`mcp_sessions`, keyed by our
+  `Mcp-Session-Id`), else the connection default, else the last-opened one. Split tools are
+  `accountWide` — never on a pinned connection. **On every plan**; each call counts against the
+  person's `read`/`create` rate limits and the daily `MCP_DAILY_CALLS` (500/2,000/5,000 by best
+  plan, `mcp_daily_usage`, one atomic upsert); refused calls aren't logged. Every call that ran
+  is in `mcp_activity` — tool, workspace, ids, ok/error code — **never amounts, notes or file
+  contents**, shown only to its owner, swept after `MCP_ACTIVITY_RETENTION_DAYS` (365) by the
+  daily message-retention cron. **Never add a sensitive tool** (the owner's rule: "almost all
+  features, but no sensitive operations"): nothing that deletes for good (a Free plan's file
+  delete included — `delete_files` checks `keepsFileTrash`) — except budgets, categories and
+  tags, which have no trash and which the owner chose to allow (their tools say "permanent,
+  confirm first") — deletes spaces/profiles, touches billing/plans/codes, members/roles/access
+  (`move_profile_to_space` only between spaces with identical members, `spacesShareMembers`),
+  share links, sends email (split people are added by name only), changes currency, manages
+  connections, or runs our own AI.
+  `tests/unit/mcp-tools.test.ts` pins the list, and `lib/mcp/capabilities.ts` (the public
+  `/docs/mcp` guide) must name every tool. Uploads: inline text/base64 (≤ 1 MB), an https
+  `sourceUrl` (`lib/mcp/remote-file.ts`), or a one-time 15-minute upload link
+  (`/api/mcp/upload/<scu_…>`, `mcp_upload_tickets`) for agents with a shell.
+- **AI features are 18+ (`lib/ai-age.ts`).** Google's Gemini terms (Vertex AI §20(d), the
+  Gemini API's "Age Requirements") bar use by under-18s; SpendChat stays open from 13
+  (`AGE_RULES`), so every charged AI call checks `users.age_group` in `chargeUnderLocks`
+  (web and API) and `askQuestion` checks it too (sample answers aren't charged): null →
+  403 `ai_age_required`, `minor` → `ai_age_restricted`. The app's `PlanProvider.reportFailure`
+  opens the age dialog on either code; the answer is set by `answerAiAge` / `POST /api/v1/me/age`
+  and in Settings → Account. A new AI feature must charge through `ai-quota.ts` or call
+  `assertAiAge` itself. Self-declared — not a substitute for the app-wide age decision.
+- **Student discount: once per person, ever (`services/students.ts`, `/student`).** Students 18+
+  (`STUDENT_MIN_AGE`), proved by a college email or a student ID photo checked by hand in the
+  support inbox. The admin's Student preset (`createDiscount` with `student`) refuses a code for an
+  address already in `student_verifications` (proof or account email, lowercased) and records it
+  with the code, in the same transaction as the audit row (which never holds the addresses). Rows
+  outlive the account (`user_id` set null) and are swept after `STUDENT_RECORD_YEARS` (5) by the
+  message-retention cron. ID photos are never stored in the app; deleting them from the inbox
+  within 30 days is an operational duty the Privacy Policy promises.
 - **Trash: every read excludes trashed rows.** `transactions`, `files`, `folders` and `profiles`
   carry `deleted_at` (`timestamptz(3)`): deleting a transaction, a profile, or (Plus/Pro) a file or
   folder moves it to the trash for `TRASH_DAYS` (30), and a daily cron purges it (`lib/trash-purge.ts`).
@@ -463,6 +510,11 @@ Authentication, secrets via Doppler.
   data, stored with `units = 0`, never charged; anywhere else (an unset `APP_ENV`
   on a deployed Worker included) a plain "Couldn't answer right now" on that
   question. Never a "not set up" banner.
+- **The website's smallest text is 14px (`text-sm`)** — the owner's rule, 2026-12-29: never
+  `text-xs`, `text-[≤12px]` or a chart `fontSize` ≤ 12 on a public page
+  (`tests/unit/website-font-size.test.ts` scans the website's folders). App components and `ui`
+  primitives shown on the website are raised by one rule in `globals.css`, keyed on the
+  `data-website` attribute every public layout puts on its root; the signed-in app keeps its sizes.
 - Keep the design minimal and neutral (no gradients); income uses a single emerald accent.
   **One exception:** AI affordances (the composer's Manual/AI toggle, AI mode's
   primary actions and SpendChat AI's send button) use a blue→violet gradient, so "this calls a model" is visually

@@ -67,7 +67,7 @@ export default async function AppealPage({ params }: { params: Promise<{ token: 
 
       <AppealForm token={token} />
 
-      <p className="text-center text-xs text-muted-foreground">
+      <p className="text-center text-sm text-muted-foreground">
         This page never asks for your password or payment details. Questions?{" "}
         <a href={`mailto:${siteConfig.supportEmail}`} className="underline-offset-4 hover:underline">
           {siteConfig.supportEmail}

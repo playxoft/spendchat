@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { ArrowRight, Download, GraduationCap, ShieldCheck, Tag, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FaqSection } from "@/components/marketing/faq-section";
@@ -7,13 +6,13 @@ import { JsonLd } from "@/components/json-ld";
 import { ComparisonTable } from "@/components/pricing/comparison-table";
 import { PlanCards, PricingExtras } from "@/components/pricing/plan-cards";
 import { PricingStateProvider } from "@/components/pricing/pricing-state";
-import { parseAcceptLanguage, regionFromLocale } from "@/lib/geo";
-import { requestCountry } from "@/lib/geo.server";
 import { marketingCta } from "@/lib/marketing";
 import { PLAN_PITCH, PRICING_HERO, pricingFaqs } from "@/lib/plan-copy";
 import { PERSONAL_PLANS, PLAN_NAMES } from "@/lib/plans";
-import { checkoutCurrencies, checkoutCurrency, currencyChoiceAllowed } from "@/lib/checkout";
+import { checkoutCurrencies, checkoutCurrency } from "@/lib/checkout";
+import { pricingCountry } from "@/lib/pricing-country";
 import { STUDENT_DISCOUNT, TRIAL_DAYS, pct } from "@/lib/pricing";
+import { STUDENT_MIN_AGE } from "@/lib/students";
 import { createMetadata, faqJsonLd } from "@/lib/seo";
 import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 
@@ -31,21 +30,6 @@ export const metadata = createMetadata({
   description: `Start free with unlimited transactions and voice entry. Plus and Pro add more AI, storage and people — priced per workspace, with a ${TRIAL_DAYS}-day trial.`,
   path: "/pricing",
 });
-
-/**
- * The visitor's country — Cloudflare's, the one checkout charges by. Only in
- * local development, where there's no edge, the browser's language region
- * stands in for it.
- */
-async function detectCountry(): Promise<string | null> {
-  const cf = await requestCountry();
-  if (cf || !currencyChoiceAllowed()) return cf;
-  for (const tag of parseAcceptLanguage((await headers()).get("accept-language"))) {
-    const region = regionFromLocale(tag);
-    if (region) return region;
-  }
-  return "US";
-}
 
 const promises = [
   {
@@ -66,14 +50,15 @@ const promises = [
   {
     icon: GraduationCap,
     title: `${pct(STUDENT_DISCOUNT)} off for students`,
-    body: "On Plus and Pro. Email us with your student ID and we'll set it up by hand.",
+    body: `On Plus and Pro for a year, for students ${STUDENT_MIN_AGE}+. We check a college email or student ID by hand.`,
+    href: "/student",
   },
 ];
 
 const faqs = pricingFaqs({ selfHost: true });
 
 export default async function PricingPage() {
-  const country = await detectCountry();
+  const country = await pricingCountry();
   const currency = checkoutCurrency(undefined, country);
 
   return (
@@ -87,7 +72,7 @@ export default async function PricingPage() {
         <div className="mx-auto max-w-7xl px-4 pb-24 pt-10 sm:pt-16">
           {/* Header */}
           <div className="mx-auto max-w-2xl text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-sm text-muted-foreground">
               <Tag className="size-3.5" /> {PRICING_HERO.eyebrow}
             </span>
             <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-6xl">
@@ -120,7 +105,7 @@ export default async function PricingPage() {
             <div className="mt-10 grid gap-5 md:grid-cols-3">
               {PERSONAL_PLANS.map((id) => (
                 <div key={id} className="rounded-3xl border bg-card p-6">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
                     {PLAN_NAMES[id]}
                   </p>
                   <h3 className="mt-3 text-lg font-semibold leading-snug tracking-tight">
@@ -140,11 +125,16 @@ export default async function PricingPage() {
               What every plan promises
             </h2>
             <div className="grid gap-px overflow-hidden rounded-3xl border bg-border sm:grid-cols-2 lg:grid-cols-4">
-              {promises.map(({ icon: Icon, title, body }) => (
+              {promises.map(({ icon: Icon, title, body, href }) => (
                 <div key={title} className="bg-card p-6">
                   <Icon className="size-5 text-muted-foreground" />
                   <h3 className="mt-4 text-sm font-semibold">{title}</h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{body}</p>
+                  {href ? (
+                    <Link href={href} className="mt-3 inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">
+                      How to get it <ArrowRight className="size-3.5" aria-hidden />
+                    </Link>
+                  ) : null}
                 </div>
               ))}
             </div>

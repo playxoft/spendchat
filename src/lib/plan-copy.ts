@@ -24,17 +24,18 @@ import { checkoutCurrency, checkoutPath, trialDaysFor, type CheckoutRefusal } fr
 import {
   PAID_PERSONAL_PLANS,
   PERIOD_LABEL,
-  STUDENT_DISCOUNT,
+  STUDENT_DISCOUNT_MONTHS,
+  studentOffer,
   TRIAL_DAYS,
   isCurrency,
   isPaidPersonalPlan,
-  pct,
   type Currency,
   type PaidPersonalPlan,
   type Period,
 } from "@/lib/pricing";
 import type { Faq } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
+import { STUDENT_REPLY_WORKING_DAYS } from "@/lib/students";
 
 /**
  * Every word we use to sell a plan — the public pricing page, the in-app
@@ -563,7 +564,7 @@ export function pricingFaqs({ selfHost = false }: { selfHost?: boolean } = {}): 
     },
     {
       q: "Is there a student discount?",
-      a: `Yes — ${pct(STUDENT_DISCOUNT)} off Plus and Pro. We check it by hand: email ${siteConfig.supportEmail} from your college email, or with a photo of your student ID.`,
+      a: `Yes — ${studentOffer()} on Plus and Pro, for ${STUDENT_DISCOUNT_MONTHS} months whichever way you pay (12 monthly, 4 quarterly or 1 yearly bill), for students 18 or older, once per person. We check it by hand and reply within ${STUDENT_REPLY_WORKING_DAYS} working days: email ${siteConfig.supportEmail} from your college email, or with a photo of your student ID. Everything about it is on the student discount page, /student.`,
     },
     {
       q: "I already use SpendChat for free. What changes?",

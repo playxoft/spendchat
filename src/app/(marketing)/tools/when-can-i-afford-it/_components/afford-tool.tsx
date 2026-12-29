@@ -353,7 +353,7 @@ function HaveBar({ fraction, label }: { fraction: number; label: string }) {
       >
         <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-300" style={{ width: `${pct}%` }} />
       </div>
-      <p className="mt-1.5 text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1.5 text-sm text-muted-foreground">{label}</p>
     </div>
   );
 }

@@ -43,7 +43,7 @@ export function Preview() {
             </span>
           ))}
         </div>
-        <div className="mt-1 flex gap-2 text-[9px] text-muted-foreground">
+        <div className="mt-1 flex gap-2 text-sm text-muted-foreground">
           {COLUMNS.map((c) => (
             <span key={c.label} className="w-8 text-center">
               {c.label}
@@ -52,10 +52,10 @@ export function Preview() {
         </div>
       </div>
       <div className="pb-3">
-        <p className="text-[10px] text-muted-foreground">Net worth</p>
+        <p className="text-sm text-muted-foreground">Net worth</p>
         <p className="text-xl font-semibold tracking-tight tabular-nums">$161,500</p>
-        <p className="font-mono text-[9px] text-muted-foreground tabular-nums">392,000 − 230,500</p>
-        <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] font-medium text-emerald-700 ring-1 ring-emerald-500/20 group-hover:animate-tool-drop dark:text-emerald-300">
+        <p className="font-mono text-sm text-muted-foreground tabular-nums">392,000 − 230,500</p>
+        <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-sm font-medium text-emerald-700 ring-1 ring-emerald-500/20 group-hover:animate-tool-drop dark:text-emerald-300">
           <FaCheck className="size-2" aria-hidden /> Snapshot saved
         </span>
       </div>

@@ -55,7 +55,7 @@ export function PlanCards({
     <div>
       <div className="flex flex-col items-center gap-4">
         <PricingControls />
-        <p className="inline-flex items-center gap-1.5 text-center text-xs text-muted-foreground">
+        <p className="inline-flex items-center gap-1.5 text-center text-sm text-muted-foreground">
           <Info className="size-3.5 shrink-0" />
           A plan covers a whole workspace and everyone in it. Prices exclude {taxName(currency)}.
         </p>
@@ -77,7 +77,7 @@ export function PlanCards({
         ))}
       </div>
 
-      <p className="mx-auto flex max-w-xl items-start justify-center gap-1.5 text-center text-xs text-muted-foreground">
+      <p className="mx-auto flex max-w-xl items-start justify-center gap-1.5 text-center text-sm text-muted-foreground">
         <ShieldCheck className="mt-px size-3.5 shrink-0" />
         {PURCHASE.billing(currency, upi)}
       </p>
@@ -119,14 +119,14 @@ function PlanCard({
       )}
     >
       {badge ? (
-        <span className="absolute -top-3 left-6 inline-flex items-center gap-1 rounded-full border border-foreground/30 bg-card px-3 py-1 text-[11px] font-semibold uppercase tracking-wider shadow-sm">
+        <span className="absolute -top-3 left-6 inline-flex items-center gap-1 rounded-full border border-foreground/30 bg-card px-3 py-1 text-sm font-semibold uppercase tracking-wider shadow-sm">
           {isCurrent ? <Check className="size-3" /> : <Sparkles className="size-3" />} {badge}
         </span>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <h3 className="text-lg font-semibold tracking-tight">{PLAN_NAMES[id]}</h3>
-        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-sm font-medium text-muted-foreground">
           <Users className="size-3" />
           {pitch.people}
         </span>
@@ -142,7 +142,7 @@ function PlanCard({
             <span className="text-sm text-muted-foreground">/mo</span>
           </div>
 
-          <div className="mt-3 space-y-1.5 text-xs text-muted-foreground">
+          <div className="mt-3 space-y-1.5 text-sm text-muted-foreground">
             {q ? (
               <>
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base font-medium tabular-nums text-foreground/90">
@@ -152,7 +152,7 @@ function PlanCard({
                       : `${formatAmount(q.price, currency)} ${PERIOD_LABEL[period].billed}`}
                   </span>
                   {saving >= 0.01 ? (
-                    <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
                       Save {pct(saving)}
                     </span>
                   ) : null}
@@ -181,7 +181,7 @@ function PlanCard({
 
       <div className="my-6 h-px bg-border" />
 
-      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{pitch.lead}</p>
+      <p className="text-sm font-medium uppercase tracking-wider text-muted-foreground">{pitch.lead}</p>
       <ul className="mt-4 space-y-3 text-sm">
         {pitch.outcomes.map((f) => (
           <li key={f} className="flex items-start gap-2.5">
@@ -237,7 +237,7 @@ function PlanAction({
           variant={featured ? "default" : "outline"}
           className={ctaClass}
         />
-        <p className="mt-2 min-h-5 text-center text-xs text-muted-foreground">Set up in under a minute.</p>
+        <p className="mt-2 min-h-5 text-center text-sm text-muted-foreground">Set up in under a minute.</p>
       </div>
     );
   }
@@ -257,7 +257,7 @@ function PlanAction({
           {planCta(id, trialBasis)} <ArrowRight className="size-4" />
         </Link>
       </Button>
-      <p className="mt-2 min-h-5 text-center text-xs text-muted-foreground">{PURCHASE.ctaNote(currency, upi)}</p>
+      <p className="mt-2 min-h-5 text-center text-sm text-muted-foreground">{PURCHASE.ctaNote(currency, upi)}</p>
     </div>
   );
 }

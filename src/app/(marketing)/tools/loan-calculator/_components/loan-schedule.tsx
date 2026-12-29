@@ -88,7 +88,7 @@ export function LoanSchedule({
         </div>
       ) : (
         <>
-          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <li className="inline-flex items-center gap-1.5">
               <span aria-hidden className="h-0.5 w-3.5 rounded-full bg-foreground" />
               Balance left
@@ -145,7 +145,7 @@ export function LoanSchedule({
                 interest{withPrepay ? ", prepayments" : ""} and the balance left
               </caption>
               <thead className={cn(view === "monthly" && "sticky top-0 z-10 bg-card")}>
-                <tr className="text-xs text-muted-foreground">
+                <tr className="text-sm text-muted-foreground">
                   <th scope="col" className="py-2 pr-3 text-left font-medium">
                     {view === "yearly" ? "Year" : "Month"}
                   </th>
@@ -175,7 +175,7 @@ export function LoanSchedule({
                         <th scope="row" className="py-2 pr-3 text-left font-normal whitespace-nowrap text-muted-foreground">
                           {y.year}
                           {start !== null && y.toMonth - y.fromMonth < 11 && (
-                            <span className="ml-1.5 text-xs">
+                            <span className="ml-1.5 text-sm">
                               ({y.toMonth - y.fromMonth + 1} mo)
                             </span>
                           )}
@@ -194,7 +194,7 @@ export function LoanSchedule({
                         <th scope="row" className="py-2 pr-3 text-left font-normal whitespace-nowrap text-muted-foreground">
                           {row.month}
                           {start !== null && (
-                            <span className="ml-1.5 text-xs">{monthLabel(start + row.month - 1, locale)}</span>
+                            <span className="ml-1.5 text-sm">{monthLabel(start + row.month - 1, locale)}</span>
                           )}
                         </th>
                         <td className="px-3 py-2 text-right">{money(row.payment)}</td>

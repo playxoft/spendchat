@@ -214,7 +214,7 @@ export function AnalyticsDemo() {
           <div
             role="group"
             aria-label="Analytics view"
-            className="no-scrollbar flex h-8 min-w-0 max-w-full shrink items-center overflow-x-auto rounded-full border bg-muted/50 p-0.5 text-xs"
+            className="no-scrollbar flex h-8 min-w-0 max-w-full shrink items-center overflow-x-auto rounded-full border bg-muted/50 p-0.5 text-sm"
           >
             {(
               [
@@ -251,7 +251,7 @@ export function AnalyticsDemo() {
               bar is the only thing saying there's more to the right. */}
           <div
             className={cn(
-              "no-scrollbar flex h-8 min-w-0 max-w-full shrink items-center overflow-x-auto rounded-full border bg-muted/50 p-0.5 text-xs",
+              "no-scrollbar flex h-8 min-w-0 max-w-full shrink items-center overflow-x-auto rounded-full border bg-muted/50 p-0.5 text-sm",
               view !== "overview" && "hidden",
             )}
           >

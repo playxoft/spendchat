@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, Copy, Loader2, Ticket } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, Loader2, Ticket } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +18,8 @@ import { DURATION_PRESETS, durationDays, durationText, shortDate } from "./admin
 /** The shape `listPromoCodes` returns. */
 type Code = {
   id: string;
+  /** The full code; null for codes made before codes were stored sealed. */
+  code: string | null;
   hint: string;
   plan: PersonalPlan;
   durationDays: number | null;
@@ -38,8 +40,10 @@ const STATE_LABEL: Record<Code["state"], string> = {
 
 /**
  * Promo codes: redeemed in Settings → Billing → "Have a code?", they give the
- * redeemer's workspace a plan for a while — no card, no payment provider. Only
- * a hash is stored, so a new code is shown once, right after it's made.
+ * redeemer's workspace a plan for a while — no card, no payment provider.
+ * Each code is kept sealed, so the list can show it again (hidden until
+ * asked, so it doesn't sit readable on a shared screen); codes made before
+ * sealing only ever had a hash and show their hint.
  */
 export function AdminCodes({ codes }: { codes: Code[] }) {
   return (
@@ -94,7 +98,9 @@ function CodeRow({ c }: { c: Code }) {
   }
   return (
     <tr className="align-top">
-      <td className="py-2 pr-3 font-mono">{c.hint}</td>
+      <td className="py-2 pr-3">
+        <CodeCell code={c.code} hint={c.hint} />
+      </td>
       <td className="whitespace-nowrap py-2 pr-3">
         {PLAN_NAMES[c.plan]} · {durationText(c.durationDays)}
       </td>
@@ -116,6 +122,64 @@ function CodeRow({ c }: { c: Code }) {
         ) : null}
       </td>
     </tr>
+  );
+}
+
+/**
+ * The code, hidden behind dots until "Show", with a copy button that works
+ * either way. A code made before sealing has only its hint, which says so.
+ */
+function CodeCell({ code, hint }: { code: string | null; hint: string }) {
+  const [shown, setShown] = React.useState(false);
+  const [copied, setCopied] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!copied) return;
+    const t = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(t);
+  }, [copied]);
+
+  if (!code) {
+    return (
+      <span className="font-mono text-muted-foreground" title="Made before codes were stored — only this hint was kept">
+        {hint}
+      </span>
+    );
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(code!);
+      setCopied(true);
+    } catch {
+      toast.error("Couldn't copy — show the code and copy it by hand.");
+    }
+  }
+
+  const iconButton =
+    "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50";
+  return (
+    <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+      <code
+        className={shown ? "select-all font-mono tracking-wide" : "font-mono tracking-widest text-muted-foreground"}
+        aria-label={shown ? undefined : "Code hidden"}
+      >
+        {shown ? code : "•".repeat(Math.min(code.length, 12))}
+      </code>
+      <button
+        type="button"
+        onClick={() => setShown((v) => !v)}
+        aria-label={shown ? "Hide code" : "Show code"}
+        title={shown ? "Hide code" : "Show code"}
+        aria-pressed={shown}
+        className={iconButton}
+      >
+        {shown ? <EyeOff aria-hidden className="size-3.5" /> : <Eye aria-hidden className="size-3.5" />}
+      </button>
+      <button type="button" onClick={copy} aria-label={copied ? "Copied" : "Copy code"} title={copied ? "Copied" : "Copy code"} className={iconButton}>
+        {copied ? <Check aria-hidden className="size-3.5 text-emerald-600" /> : <Copy aria-hidden className="size-3.5" />}
+      </button>
+    </span>
   );
 }
 
@@ -187,9 +251,7 @@ function CreateCode() {
               {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
               {copied ? "Copied" : "Copy"}
             </Button>
-            <span className="text-xs text-muted-foreground">
-              Copy it now — it&apos;s stored only as a hash, so this is the last time it&apos;s shown.
-            </span>
+            <span className="text-xs text-muted-foreground">Made — it&apos;s also in the list below whenever you need it again.</span>
           </div>
         ) : null}
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -462,7 +462,7 @@ export function NavMenu({
         }}
         className={cn(
           "inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm transition-colors hover:bg-accent hover:text-foreground",
-          open || current ? "bg-accent text-foreground" : "text-muted-foreground",
+          open || current ? "bg-accent text-foreground" : "text-foreground/80",
         )}
       >
         {label}

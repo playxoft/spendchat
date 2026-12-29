@@ -21,10 +21,9 @@ import {
   PAID_PERSONAL_PLANS,
   PERIODS,
   PERIOD_LABEL,
-  STUDENT_DISCOUNT,
+  studentOffer,
   TRIAL_DAYS,
   formatAmount,
-  pct,
   quote,
   topUpPrice,
   type Currency,
@@ -117,7 +116,7 @@ function pricingLines(): string[] {
       return `- **${PLAN_NAMES[plan]}** (${price}): ${limitsLine(plan)}.`;
     }),
     `- On every plan: unlimited transactions, CSV and PDF export, and AI drafts that always wait for review, and voice entry (clips up to ${VOICE.maxClipMs / 60_000} minutes, one AI action per started minute). An AI top-up adds ${n(TOPUP.actions)} actions for ${formatAmount(topUpPrice("INR"), "INR")} / ${formatAmount(topUpPrice("USD"), "USD")}.`,
-    `- A workspace's first paid plan starts with a ${TRIAL_DAYS}-day free trial; students get ${pct(STUDENT_DISCOUNT)} off. Billing periods: ${PERIODS.map((p) => PERIOD_LABEL[p].toggle).join(", ")}. Prices are also set in EUR, GBP, AUD and JPY, and exclude tax.`,
+    `- A workspace's first paid plan starts with a ${TRIAL_DAYS}-day free trial; students (18+) get ${studentOffer()} for a year, once per person — details at ${siteConfig.url}/student. Billing periods: ${PERIODS.map((p) => PERIOD_LABEL[p].toggle).join(", ")}. Prices are also set in EUR, GBP, AUD and JPY, and exclude tax.`,
     `- Plus and Pro are bought per workspace, in the app (see ${abs("/pricing")}), by card (or UPI when paying in rupees); each workspace gets one trial. Reaching a limit never deletes anything. Self-hosting the open-source code stays free.`,
   ];
 }

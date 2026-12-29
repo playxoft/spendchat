@@ -222,7 +222,7 @@ export function VatTool() {
           }
         />
         <ResultRows rows={rows} />
-        <p className="font-mono text-xs break-words text-muted-foreground">
+        <p className="font-mono text-sm break-words text-muted-foreground">
           {mode === "add"
             ? `${money(net)} × ${factor} = ${money(gross)}`
             : `${money(gross)} ÷ ${factor} = ${money(net)}`}
@@ -295,7 +295,7 @@ export function VatTool() {
                 })}
               </div>
             )}
-            {entry?.note && <p className="text-xs leading-relaxed text-muted-foreground">{entry.note}</p>}
+            {entry?.note && <p className="text-sm leading-relaxed text-muted-foreground">{entry.note}</p>}
           </div>
         )}
 

@@ -80,7 +80,7 @@ export function CpiChart({
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis
             dataKey="year"
-            tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 14 }}
             tickLine={false}
             axisLine={{ stroke: "var(--border)" }}
             minTickGap={16}
@@ -91,7 +91,7 @@ export function CpiChart({
             ticks={ticks}
             allowDataOverflow={log}
             tickFormatter={(v: number) => axis(v)}
-            tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 14 }}
             tickLine={false}
             axisLine={false}
             width={48}
@@ -107,7 +107,7 @@ export function CpiChart({
                 .filter((s) => typeof valueAt(row, s) === "number")
                 .sort((a, b) => valueAt(row, b)! - valueAt(row, a)!);
               return (
-                <div className="rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
+                <div className="rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
                   <p className="font-medium">
                     {row.year} <span className="font-normal text-muted-foreground">· prices, {fromYear} = 100</span>
                   </p>

@@ -153,12 +153,12 @@ export function SplitDemo() {
             <span aria-hidden className="text-xl">🏖️</span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">Goa trip</p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 {PEOPLE.length} people · {money.code}
               </p>
             </div>
             {settled && (
-              <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium">
+              <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm font-medium">
                 <Check className="size-3.5" /> {SETTLED_UP}
               </span>
             )}
@@ -168,7 +168,7 @@ export function SplitDemo() {
       >
         <div className="grid gap-5 px-4 py-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <section aria-label="Expenses" className="space-y-2">
-            <p className="text-xs font-medium text-muted-foreground">Expenses</p>
+            <p className="text-sm font-medium text-muted-foreground">Expenses</p>
             {expenses.map((e) => {
               const mine = e.shares.find((s) => s.memberId === "m1");
               return (
@@ -177,7 +177,7 @@ export function SplitDemo() {
                     <p className="truncate text-sm font-medium">{e.title}</p>
                     <p className="shrink-0 text-sm tabular-nums">{fmt(e.total)}</p>
                   </div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
+                  <p className="mt-0.5 text-sm text-muted-foreground">
                     {nameOf(e.paidBy)} paid · {e.note}
                   </p>
                   {e.id === "dinner" && (
@@ -189,7 +189,7 @@ export function SplitDemo() {
                           aria-pressed={mode === m.id}
                           onClick={() => setMode(m.id)}
                           className={cn(
-                            "rounded-full px-2.5 py-0.5 text-xs transition-colors",
+                            "rounded-full px-2.5 py-0.5 text-sm transition-colors",
                             mode === m.id ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
                           )}
                         >
@@ -198,7 +198,7 @@ export function SplitDemo() {
                       ))}
                     </div>
                   )}
-                  <p className="mt-2 text-xs tabular-nums text-muted-foreground">
+                  <p className="mt-2 text-sm tabular-nums text-muted-foreground">
                     {e.shares.map((s) => `${nameOf(s.memberId)} ${fmt(s.amountMinor)}`).join(" · ")}
                   </p>
                   {mine && (
@@ -206,7 +206,7 @@ export function SplitDemo() {
                       type="button"
                       disabled={added.includes(e.id)}
                       onClick={() => setAdded((a) => [...a, e.id])}
-                      className="mt-2 text-xs font-medium underline-offset-4 hover:underline disabled:no-underline disabled:opacity-70"
+                      className="mt-2 text-sm font-medium underline-offset-4 hover:underline disabled:no-underline disabled:opacity-70"
                     >
                       {added.includes(e.id)
                         ? `Your ${fmt(mine.amountMinor)} is in your Personal profile`
@@ -220,19 +220,19 @@ export function SplitDemo() {
 
           <section aria-label="Balances" className="space-y-4">
             <div>
-              <p className="text-xs font-medium text-muted-foreground">Balances</p>
+              <p className="text-sm font-medium text-muted-foreground">Balances</p>
               <ul className="mt-2 divide-y rounded-xl border bg-background">
                 {balances.map((b) => (
                   <li key={b.memberId} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                     <span>{nameOf(b.memberId)}</span>
                     {b.netMinor === 0 ? (
-                      <span className="text-xs text-muted-foreground">{SETTLED_UP}</span>
+                      <span className="text-sm text-muted-foreground">{SETTLED_UP}</span>
                     ) : b.netMinor > 0 ? (
-                      <span className="text-xs tabular-nums text-emerald-600 dark:text-emerald-400">
+                      <span className="text-sm tabular-nums text-emerald-600 dark:text-emerald-400">
                         {b.memberId === "m1" ? "you're owed" : "is owed"} {fmt(b.netMinor)}
                       </span>
                     ) : (
-                      <span className="text-xs tabular-nums">
+                      <span className="text-sm tabular-nums">
                         {b.memberId === "m1" ? "you owe" : "owes"} {fmt(-b.netMinor)}
                       </span>
                     )}
@@ -242,9 +242,9 @@ export function SplitDemo() {
             </div>
 
             <div aria-live="polite">
-              <p className="text-xs font-medium text-muted-foreground">Settle up</p>
+              <p className="text-sm font-medium text-muted-foreground">Settle up</p>
               {settled ? (
-                <p className="mt-2 rounded-xl border border-dashed px-3 py-3 text-xs text-muted-foreground">
+                <p className="mt-2 rounded-xl border border-dashed px-3 py-3 text-sm text-muted-foreground">
                   Everyone is settled up. Nobody had to chase anybody.
                 </p>
               ) : (
@@ -252,7 +252,7 @@ export function SplitDemo() {
                   {suggestions.map((s) => (
                     <li
                       key={`${s.fromMemberId}-${s.toMemberId}`}
-                      className="flex flex-wrap items-center gap-2 rounded-xl border bg-background px-3 py-2 text-xs"
+                      className="flex flex-wrap items-center gap-2 rounded-xl border bg-background px-3 py-2 text-sm"
                     >
                       <span className="font-medium">{nameOf(s.fromMemberId)}</span>
                       <ArrowRight className="size-3.5 text-muted-foreground" aria-label="pays" />
@@ -262,7 +262,7 @@ export function SplitDemo() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="ml-auto h-7 rounded-full px-2.5 text-xs"
+                        className="ml-auto h-7 rounded-full px-2.5 text-sm"
                         onClick={() =>
                           setPayments((p) => [...p, { from: s.fromMemberId, to: s.toMemberId, amountMinor: s.amountMinor }])
                         }
@@ -274,7 +274,7 @@ export function SplitDemo() {
                 </ul>
               )}
               {!settled && (
-                <p className="mt-2 text-xs text-muted-foreground">
+                <p className="mt-2 text-sm text-muted-foreground">
                   {suggestions.length} {suggestions.length === 1 ? "payment settles" : "payments settle"} the whole trip.
                 </p>
               )}

@@ -184,7 +184,7 @@ export function FilesDemo() {
           <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-16 text-center">
             <Folder className="size-8 text-muted-foreground/60" aria-hidden />
             <p className="text-sm font-medium">No matches</p>
-            <p className="max-w-xs text-xs text-muted-foreground">
+            <p className="max-w-xs text-sm text-muted-foreground">
               Try another word from a name or a description.
             </p>
           </div>
@@ -200,11 +200,11 @@ export function FilesDemo() {
                 </span>
                 <div className="space-y-0.5">
                   <p className="line-clamp-2 text-sm leading-snug break-words">{file.name}</p>
-                  <p className="line-clamp-2 text-xs break-words text-muted-foreground">
+                  <p className="line-clamp-2 text-sm break-words text-muted-foreground">
                     {file.description}
                   </p>
                 </div>
-                <span className="mt-auto text-right text-xs tabular-nums text-muted-foreground">
+                <span className="mt-auto text-right text-sm tabular-nums text-muted-foreground">
                   {formatFileSize(file.bytes)}
                 </span>
               </div>
@@ -222,14 +222,14 @@ export function FilesDemo() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{file.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
+                  <span className="block truncate text-sm text-muted-foreground">
                     {file.description}
                   </span>
                 </span>
-                <span className="ml-auto w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                <span className="ml-auto w-16 shrink-0 text-right text-sm tabular-nums text-muted-foreground">
                   {formatFileSize(file.bytes)}
                 </span>
-                <span className="hidden w-16 shrink-0 text-right text-xs text-muted-foreground sm:block">
+                <span className="hidden w-16 shrink-0 text-right text-sm text-muted-foreground sm:block">
                   {file.modified}
                 </span>
               </li>

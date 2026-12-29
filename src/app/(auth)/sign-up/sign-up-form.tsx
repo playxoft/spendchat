@@ -98,7 +98,7 @@ export function SignUpForm() {
         <div className="absolute inset-0 flex items-center">
           <span className="w-full border-t" />
         </div>
-        <div className="relative flex justify-center text-xs uppercase">
+        <div className="relative flex justify-center text-sm uppercase">
           <span className="bg-background px-2 text-muted-foreground">
             or sign up with email
           </span>
@@ -148,7 +148,7 @@ export function SignUpForm() {
         <Button type="submit" className="h-10 w-full" disabled={pending}>
           {pending ? "Creating account…" : "Create account"}
         </Button>
-        <p className="text-center text-xs text-muted-foreground">
+        <p className="text-center text-sm text-muted-foreground">
           Next, you&apos;ll see a short summary of our terms to agree to before your account
           is created.
         </p>

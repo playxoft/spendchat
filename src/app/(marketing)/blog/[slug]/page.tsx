@@ -126,7 +126,7 @@ export default async function BlogPostPage({ params }: Params) {
       {/* Header. Only the publish date is shown: `updated` stays in the
           markup (`dateModified`, `og:modifiedTime`) for search engines, but
           not on the page (the owner's call, 2026-11-07). */}
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-muted-foreground">
         <span className="rounded-full bg-muted px-2.5 py-0.5 font-medium text-foreground">
           {post.tag}
         </span>

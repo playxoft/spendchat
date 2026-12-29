@@ -77,7 +77,8 @@ const securityHeaders = [
       // of the open currency-api — site-wide, because CSP is fixed when a page
       // first loads and visitors reach the converter by client navigation.
       "connect-src 'self' https://*.googleapis.com https://*.firebaseapp.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.clarity.ms https://*.clarity.ms https://api.frankfurter.dev https://cdn.jsdelivr.net",
-      "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com",
+      // The home page's product video plays in YouTube's privacy-enhanced player.
+      "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com https://www.youtube-nocookie.com",
       // pdf.js renders PDF thumbnails in a same-origin (bundled) module worker.
       "worker-src 'self' blob:",
       "frame-ancestors 'none'",

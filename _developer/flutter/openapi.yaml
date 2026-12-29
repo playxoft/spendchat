@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SpendChat Mobile API
-  version: "6.18.0"
+  version: "7.0.0"
   description: |
     REST API for the SpendChat mobile (Flutter) client, versioned under `/api/v1`
     and served by the same Next.js app as the web UI.
@@ -96,6 +96,14 @@ info:
     user and committed via `POST /transactions/bulk`; transcribe output is
     reviewed and then sent to `/ai/parse`. Audio is transcribed and discarded —
     never stored.
+
+    **Adults only (7.0.0).** Google's terms for Gemini, the model behind both
+    endpoints, bar its use by people under 18. Before anything is
+    counted against the allowance, both endpoints need the person's answer
+    to "Are you 18 or older?" (`POST /me/age`, read back as `user.ageGroup`
+    on `GET /me`): unanswered → `403 ai_age_required` (ask the question, then
+    retry); answered "no" → `403 ai_age_restricted` (show that AI is off; the
+    rest of the app works the same).
 
     ## Rate limits
     Every authenticated request counts against a **per-person** rate limit
@@ -310,6 +318,44 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/me/age:
+    post:
+      tags: [Account]
+      summary: Answer "Are you 18 or older?" (needed for the AI endpoints)
+      description: |
+        Records the person's own answer. The AI endpoints (`/ai/parse`,
+        `/ai/transcribe`) need `adult: true` — Google's Gemini terms bar
+        under-18s. Ask it when an AI call returns `403 ai_age_required`, then
+        retry; it can be changed any time. Ignores `X-Workspace-Id`. Since 7.0.0.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                adult: { type: boolean }
+              required: [adult]
+      responses:
+        "200":
+          description: The answer as stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      ageGroup: { type: string, enum: [adult, minor] }
+                    required: [ageGroup]
+                required: [data]
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/workspaces:
@@ -4707,7 +4753,13 @@ components:
         id: { type: string, format: uuid }
         email: { type: [string, "null"] }
         name: { type: [string, "null"] }
-      required: [id, email, name]
+        ageGroup:
+          type: [string, "null"]
+          enum: [adult, minor, null]
+          description: |
+            The person's answer to "Are you 18 or older?" — null until they
+            answer. The AI endpoints need `adult` (7.0.0). Set with `POST /me/age`.
+      required: [id, email, name, ageGroup]
 
     WorkspaceSummary:
       type: object

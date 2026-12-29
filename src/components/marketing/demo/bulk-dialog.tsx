@@ -98,7 +98,7 @@ export function DemoBulkDialog({
           {/* The subtitle is the first thing to go on a phone: the frame is a
               third the height there, and a second line costs a row of the grid
               — which is the part worth seeing. */}
-          <p className="hidden text-xs text-muted-foreground sm:block">
+          <p className="hidden text-sm text-muted-foreground sm:block">
             A row per transaction. Fix anything before it saves.
           </p>
         </div>
@@ -132,7 +132,7 @@ export function DemoBulkDialog({
                       </td>
                       <td>
                         <div className="relative">
-                          <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-xs text-muted-foreground">
+                          <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-sm text-muted-foreground">
                             {money.currency.symbol}
                           </span>
                           <Input
@@ -184,14 +184,14 @@ export function DemoBulkDialog({
             <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5">
               <ChevronDown className="size-3.5 rotate-180" /> Paste from spreadsheet
             </Button>
-            <span className="ml-auto text-xs text-muted-foreground">
+            <span className="ml-auto text-sm text-muted-foreground">
               {rows.length} ready
             </span>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center justify-between gap-2 border-t bg-muted/20 px-4 py-3">
-          <p className="text-xs text-muted-foreground sm:hidden">{rows.length} ready</p>
+          <p className="text-sm text-muted-foreground sm:hidden">{rows.length} ready</p>
           <Button
             type="button"
             className={cn(

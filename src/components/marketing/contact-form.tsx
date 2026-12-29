@@ -421,7 +421,7 @@ export function ContactForm() {
           {sending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Send aria-hidden className="size-4" />}
           {sending ? "Sending…" : "Send message"}
         </Button>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           We use these details only to reply to you. See our{" "}
           <Link href="/privacy" className="font-medium text-foreground underline-offset-4 hover:underline">
             Privacy Policy
@@ -471,7 +471,7 @@ function Field({
         </p>
       ) : null}
       {hint ? (
-        <div id={`${id}-hint`} className="text-xs text-muted-foreground">
+        <div id={`${id}-hint`} className="text-sm text-muted-foreground">
           {hint}
         </div>
       ) : null}

@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CreditCard, Loader2 } from "lucide-react";
+import { CreditCard, GraduationCap, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,8 +11,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { adminCreateDiscount, adminDeleteDiscount } from "@/actions/admin";
 import { describeSkus, type Discount } from "@/lib/discounts";
-import type { PaidPersonalPlan, Period } from "@/lib/pricing";
+import { STUDENT_DISCOUNT, pct as formatPct, studentDiscountCycles, type PaidPersonalPlan, type Period } from "@/lib/pricing";
 import { shortDate } from "./admin-format";
+import { STUDENT_PROOF_LABEL, STUDENT_RECORD_YEARS, type StudentProof } from "@/lib/students";
+import type { StudentRecord } from "@/services/students";
 
 const PLANS: { id: PaidPersonalPlan; label: string }[] = [
   { id: "plus", label: "Plus" },
@@ -30,10 +32,19 @@ const PERIODS: { id: Period; label: string }[] = [
  * taken**, and renewals bill full price once the periods run out. For a plan
  * with no card at all, use a promo code instead.
  */
-export function AdminDiscounts({ discounts, error }: { discounts: Discount[] | null; error: string | null }) {
+export function AdminDiscounts({
+  discounts,
+  error,
+  students = [],
+}: {
+  discounts: Discount[] | null;
+  error: string | null;
+  students?: StudentRecord[];
+}) {
   return (
     <div className="space-y-6">
       <CreateDiscount />
+      <StudentRecords students={students} />
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Our discount codes</CardTitle>
@@ -120,6 +131,8 @@ function CreateDiscount() {
   const [periods, setPeriods] = React.useState<Period[]>(["monthly"]);
   const [usageLimit, setUsageLimit] = React.useState("");
   const [lastDay, setLastDay] = React.useState("");
+  // A student's code: who it's for, recorded so it stays one per person.
+  const [student, setStudent] = React.useState<{ email: string; accountEmail: string; proof: StudentProof } | null>(null);
   const pct = Number.parseInt(percent, 10);
   const cyc = Number.parseInt(cycles, 10);
   const limit = usageLimit.trim() ? Number.parseInt(usageLimit, 10) : null;
@@ -128,10 +141,27 @@ function CreateDiscount() {
     (!everyRenewal && !(cyc >= 1 && cyc <= 36)) ||
     plans.length === 0 ||
     periods.length === 0 ||
-    (limit !== null && !(limit >= 1));
+    (limit !== null && !(limit >= 1)) ||
+    (student !== null && (!student.email.trim() || limit !== 1));
 
   function toggle<T>(list: T[], item: T, on: boolean): T[] {
     return on ? [...new Set([...list, item])] : list.filter((x) => x !== item);
+  }
+
+  /**
+   * The student discount for one billing period: 40% (`STUDENT_DISCOUNT`),
+   * one year of periods, Plus and Pro, one use. A provider
+   * code has a single period count, so each length gets its own code.
+   */
+  function studentPreset(period: Period) {
+    setPercent(String(Math.round(STUDENT_DISCOUNT * 100)));
+    setCycles(String(studentDiscountCycles(period)));
+    setEveryRenewal(false);
+    setPlans(["plus", "pro"]);
+    setPeriods([period]);
+    setUsageLimit("1");
+    setName("Student");
+    setStudent((s) => s ?? { email: "", accountEmail: "", proof: "college_email" });
   }
 
   function submit(e: React.FormEvent) {
@@ -146,11 +176,19 @@ function CreateDiscount() {
         periods,
         usageLimit: limit,
         lastDay: lastDay || null,
+        student: student
+          ? { email: student.email, accountEmail: student.accountEmail || undefined, proof: student.proof }
+          : undefined,
       });
       if (!res.ok) return void toast.error(res.error);
-      toast.success(`Discount code ${res.discount.code} is ready`);
+      toast.success(
+        student
+          ? `Student code ${res.discount.code} is ready and ${student.email.trim()} is recorded`
+          : `Discount code ${res.discount.code} is ready`,
+      );
       setCode("");
       setName("");
+      setStudent(null);
       router.refresh();
     });
   }
@@ -166,7 +204,79 @@ function CreateDiscount() {
           bills the card. A period is a month on monthly, three on quarterly, a year on yearly.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2.5">
+          <GraduationCap aria-hidden className="size-4 text-muted-foreground" />
+          <span className="text-sm">
+            Student · {formatPct(STUDENT_DISCOUNT)} off for a year, one use
+          </span>
+          <span className="text-xs text-muted-foreground">Fill the form for:</span>
+          <div className="flex flex-wrap gap-1.5">
+            {PERIODS.map((p) => (
+              <Button key={p.id} type="button" size="sm" variant="outline" className="h-7" onClick={() => studentPreset(p.id)}>
+                {p.label} · {studentDiscountCycles(p.id)}×
+              </Button>
+            ))}
+          </div>
+        </div>
+        {student ? (
+          <fieldset className="space-y-3 rounded-lg border bg-muted/30 p-3">
+            <legend className="flex w-full items-center justify-between gap-2 px-1 text-sm font-medium">
+              <span className="flex items-center gap-2">
+                <GraduationCap aria-hidden className="size-4" /> Student (recorded, one per person)
+              </span>
+            </legend>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="stu-email">Email they proved it from</Label>
+                <Input
+                  id="stu-email"
+                  type="email"
+                  value={student.email}
+                  onChange={(e) => setStudent({ ...student, email: e.target.value })}
+                  placeholder="name@college.edu"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="stu-account">SpendChat account email (if different)</Label>
+                <Input
+                  id="stu-account"
+                  type="email"
+                  value={student.accountEmail}
+                  onChange={(e) => setStudent({ ...student, accountEmail: e.target.value })}
+                  placeholder="Optional"
+                  autoComplete="off"
+                />
+              </div>
+              <fieldset className="space-y-1.5">
+                <legend className="text-sm font-medium">Proof</legend>
+                <div className="flex flex-wrap gap-4 pt-1">
+                  {(Object.keys(STUDENT_PROOF_LABEL) as StudentProof[]).map((p) => (
+                    <label key={p} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="stu-proof"
+                        checked={student.proof === p}
+                        onChange={() => setStudent({ ...student, proof: p })}
+                      />
+                      {STUDENT_PROOF_LABEL[p]}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                Refused if either address already got it. Delete their ID photo from the inbox once checked (within 30
+                days); the record keeps only the addresses, for {STUDENT_RECORD_YEARS} years.
+              </span>
+              <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => setStudent(null)}>
+                Not a student code
+              </Button>
+            </div>
+          </fieldset>
+        ) : null}
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor="disc-code">Code</Label>
@@ -268,6 +378,56 @@ function CreateDiscount() {
             </Button>
           </div>
         </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Every student discount given — what keeps it one per person (`student_verifications`). */
+function StudentRecords({ students }: { students: StudentRecord[] }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <GraduationCap aria-hidden className="size-4" /> Students recorded
+        </CardTitle>
+        <CardDescription>
+          Every student code made with the Student preset, newest first. A new code for either address is refused. Kept{" "}
+          {STUDENT_RECORD_YEARS} years, even after the account is deleted.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {students.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No students recorded yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-muted-foreground">
+                <tr className="border-b">
+                  <th className="py-2 pr-3 font-medium">Proved from</th>
+                  <th className="py-2 pr-3 font-medium">Account email</th>
+                  <th className="py-2 pr-3 font-medium">Proof</th>
+                  <th className="py-2 pr-3 font-medium">Off</th>
+                  <th className="py-2 pr-3 font-medium">Recorded</th>
+                </tr>
+              </thead>
+              <tbody>
+                {students.map((s) => (
+                  <tr key={s.id} className="border-b last:border-0">
+                    <td className="py-2 pr-3">{s.email}</td>
+                    <td className="py-2 pr-3 text-muted-foreground">
+                      {s.accountEmail ?? "Same"}
+                      {s.linked ? "" : " · account gone"}
+                    </td>
+                    <td className="py-2 pr-3">{STUDENT_PROOF_LABEL[s.proof]}</td>
+                    <td className="py-2 pr-3 tabular-nums">{s.percent}%</td>
+                    <td className="whitespace-nowrap py-2 pr-3">{shortDate(s.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

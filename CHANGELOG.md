@@ -14,9 +14,68 @@ full rule is in [AGENTS.md](./AGENTS.md) § Versioning.
 
 The mobile REST API under `/api/v1` carries **its own** version, tracked
 separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changelog.md)
-(currently spec **6.17.0**) and reported as `apiVersion` by the same endpoint.
+(currently spec **7.0.0**) and reported as `apiVersion` by the same endpoint.
 
 ## [Unreleased]
+
+## [0.56.0] — 2026-12-28
+
+### Added
+- **Use SpendChat from your AI app.** Connect Claude, ChatGPT, Codex, Cursor or
+  any app that speaks MCP, and ask it to add and tidy transactions, attach
+  receipts, read receipt images, make spending reports, set budgets, organise
+  categories, tags, spaces and profiles, draft and finalise invoices, and
+  settle split bills. Make connections in Settings → AI connections: each one
+  is a private URL that reaches all your workspaces (switch per chat) or just
+  one, and can be read-only. Copy a URL again any time, regenerate it, or
+  revoke it; every action an app takes is listed in the connection's activity.
+  On every plan, with a daily allowance of 500 actions on Free, 2,000 on Plus
+  and 5,000 on Pro. Apps can never touch billing, members or sharing, send
+  email, delete spaces or profiles, or empty the trash — transactions and files
+  they delete go to the trash. (Budgets, categories and tags have no trash, so
+  deleting one is final, and apps are told to ask you first.) A guide to
+  setting it up is at /docs/mcp.
+- **A two-minute product tour on the home page.** The video plays muted when
+  you scroll to it, with captions, YouTube's controls and a "Turn sound on"
+  button, and pauses when you scroll away. If you declined cookies (or your
+  browser sends Global Privacy Control), nothing from YouTube loads until you
+  press play. The Privacy and Cookie policies now list it.
+- **A student discount page at /student.** Who qualifies (students 18 and
+  over at a college or university, any country), what it's worth in your own
+  currency for each plan and billing period, how to get a code (a prefilled
+  email with your college address or student ID), what happens to your proof,
+  and the rules as a short list. The home page and the pricing page link to
+  it, and it's in the footer.
+- Site admins record each student code's emails when they make it, and a
+  second code for the same person is refused — the student discount is once
+  per person, ever. Records are kept five years, also after the account is
+  deleted, and never hold the ID photo.
+
+### Changed
+- **AI features are for people 18 and older.** Google's terms for Gemini,
+  which runs AI entry, voice entry and SpendChat AI, don't allow its use by
+  under-18s. The first time you use one, SpendChat asks whether you're 18 or
+  older; if you're not, AI stays off and everything else works the same.
+  Change your answer in Settings → Account. The Terms and Privacy Policy say
+  so, and the mobile API gets `POST /me/age` (API 7.0.0).
+- Site admins see each promo code in the admin list again (hidden until you
+  click Show, with a copy button). Codes made before this release only kept
+  their hint.
+- Admin is no longer in the Settings menu; it's in the profile menu only.
+- **Easier to read: no text on the website is smaller than 14px.** Captions,
+  labels, badges, table notes, chart axes and the text inside the product demos
+  and tool pictures all moved up a size, and the top menu's links are brighter
+  in the dark theme and darker in the light one.
+- The student page shows our email address next to the email buttons (they do
+  nothing on a computer with no mail app set up), with a copy button, and says
+  we reply within 3 working days. Its price table always uses the currency
+  checkout will charge in.
+- The footer now links to SpendChat on LinkedIn, next to GitHub and Playxoft
+  under the wordmark. The BuiltByIndies badge moved from the footer to the
+  maker-community badges on the home and About pages.
+- The student discount is now 40% off Plus or Pro, on every page, for one
+  year whichever way you pay: 12 monthly, 4 quarterly or 1 yearly bill. The
+  admin discount form has a Student preset that fills this in.
 
 ## [0.55.5] — 2026-12-26
 

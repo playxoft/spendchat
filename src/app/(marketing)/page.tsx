@@ -3,6 +3,8 @@ import Link from "next/link";
 import {
   ArrowRight,
   Check,
+  CirclePlay,
+  GraduationCap,
   Download,
   Keyboard,
   Minus,
@@ -26,6 +28,8 @@ import { ShortcutsPreview } from "@/components/marketing/demo/shortcuts-preview"
 import { ScenarioWall } from "@/components/marketing/scenario-wall";
 import { JsonLd } from "@/components/json-ld";
 import { AppHandoff } from "@/components/marketing/app-handoff";
+import { IntroVideo } from "@/components/marketing/intro-video";
+import { introVideoJsonLd } from "@/lib/intro-video";
 import { PrimaryCtaButton } from "@/components/marketing/primary-cta";
 import { faqs } from "@/lib/faq";
 import { featureLink, publishedFeatures } from "@/lib/features";
@@ -35,6 +39,8 @@ import { siteConfig } from "@/lib/site";
 import { marketingCta } from "@/lib/marketing";
 import { LANDING_HERO_ID } from "@/lib/landing-cta";
 import { PLAN_LIMITS } from "@/lib/plans";
+import { STUDENT_DISCOUNT_MONTHS, studentOffer } from "@/lib/pricing";
+import { STUDENT_MIN_AGE } from "@/lib/students";
 import { formatPlanStorage } from "@/lib/plan-limit";
 
 /** How many FAQs the homepage shows before sending people to `/faq`. */
@@ -138,7 +144,7 @@ function ComparisonCell({ value }: { value: Cell }) {
       </>
     );
   }
-  return <span className="text-xs">{value}</span>;
+  return <span className="text-sm">{value}</span>;
 }
 
 export default function LandingPage() {
@@ -195,7 +201,7 @@ export default function LandingPage() {
               rel="noreferrer"
               data-track-event="outbound_click"
               data-track-params={JSON.stringify({ destination: "github", location: "hero_badge" })}
-              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               <Star className="size-3.5" /> Open source • Free • Private
             </a>
@@ -273,7 +279,7 @@ export default function LandingPage() {
               sidebar={false}
               className="h-[32rem] lg:h-[min(38rem,calc(100svh-13rem))]"
             />
-            <p className="mt-3 text-center text-xs text-muted-foreground">
+            <p className="mt-3 text-center text-sm text-muted-foreground">
               Live demo — type an amount, pick a category, and hit send.
             </p>
           </div>
@@ -312,6 +318,25 @@ export default function LandingPage() {
             );
           })}
         </div>
+      </section>
+
+      {/* The product tour — right after the trust strip, for anyone who'd
+          rather watch than read on. */}
+      <section aria-labelledby="intro-video-heading" className="mx-auto max-w-6xl px-4 pt-20">
+        <JsonLd data={introVideoJsonLd()} />
+        <div className="mx-auto max-w-2xl text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
+            <CirclePlay className="size-3.5" aria-hidden /> 2-minute tour
+          </span>
+          <h2 id="intro-video-heading" className="mt-5 text-3xl font-semibold tracking-tight">
+            See SpendChat in two minutes
+          </h2>
+          <p className="mt-3 leading-relaxed text-muted-foreground">
+            Type an expense like a message, ask about your money in plain words,
+            keep the receipt beside the entry — the whole idea, start to finish.
+          </p>
+        </div>
+        <IntroVideo className="mx-auto mt-10 max-w-4xl" />
       </section>
 
       {/* Four ways to add a transaction */}
@@ -414,7 +439,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 py-20">
           <div className="grid items-center gap-10 lg:grid-cols-2">
             <div className="min-w-0">
-              <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
                 <Paperclip className="size-3.5" /> Receipts &amp; files
               </span>
               <h2 className="mt-5 text-3xl font-semibold tracking-tight">
@@ -464,7 +489,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 py-20">
           <div className="grid items-center gap-10 lg:grid-cols-2">
             <div className="min-w-0">
-              <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
                 <Keyboard className="size-3.5" /> Built for speed
               </span>
               <h2 className="mt-5 text-3xl font-semibold tracking-tight">
@@ -646,6 +671,33 @@ export default function LandingPage() {
             </li>
           ))}
         </ol>
+      </section>
+
+      {/* Student discount — the offer, and the way to the details. */}
+      <section aria-labelledby="student-discount-heading" className="mx-auto max-w-6xl px-4 pb-4">
+        <div className="flex flex-col items-start gap-6 rounded-2xl border bg-card p-6 sm:p-8 md:flex-row md:items-center">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border bg-background">
+            <GraduationCap className="size-6 text-muted-foreground" aria-hidden />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 id="student-discount-heading" className="text-2xl font-semibold tracking-tight">
+              Students get {studentOffer()} for a year
+            </h2>
+            <p className="mt-2 leading-relaxed text-muted-foreground">
+              Plus or Pro at a student price for {STUDENT_DISCOUNT_MONTHS} months, monthly, quarterly or yearly. For
+              students {STUDENT_MIN_AGE}+ with a college email or student ID.
+            </p>
+          </div>
+          <Button asChild className={`shrink-0 ${marketingCta}`}>
+            <Link
+              href="/student"
+              data-track-event="nav_link_click"
+              data-track-params={JSON.stringify({ location: "home_student_band", label: "student_discount" })}
+            >
+              See the student discount <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        </div>
       </section>
 
       {/* FAQ teaser — the same entries the FAQPage markup above describes, in

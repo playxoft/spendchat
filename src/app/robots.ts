@@ -16,6 +16,8 @@ export default function robots(): MetadataRoute.Robots {
           // Shown to a banned account; nothing to index.
           "/suspended",
           "/api/",
+          // MCP endpoints (connection secrets live in the path) — never a page.
+          "/mcp",
           // JSON build/version info, not a page — nothing for an index.
           "/version",
           "/sign-in",

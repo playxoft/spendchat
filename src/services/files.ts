@@ -433,7 +433,7 @@ export async function updateFolder(
 export type VaultDeleteOutcome = "trashed" | "deleted";
 
 /** Whether this workspace's plan keeps deleted files and folders in the trash. */
-async function keepsFileTrash(workspaceId: string): Promise<boolean> {
+export async function keepsFileTrash(workspaceId: string): Promise<boolean> {
   return (await getWorkspaceEntitlements(workspaceId)).limits.fileTrash;
 }
 

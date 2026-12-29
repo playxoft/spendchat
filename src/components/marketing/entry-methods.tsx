@@ -955,7 +955,7 @@ export function EntryMethods({ header }: { header: ReactNode }) {
                 choose(m.id);
               }}
               className={cn(
-                "flex min-w-0 items-center justify-center gap-1.5 rounded-full px-2 py-2 text-xs font-medium transition-colors",
+                "flex min-w-0 items-center justify-center gap-1.5 rounded-full px-2 py-2 text-sm font-medium transition-colors",
                 m.id === active
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:text-foreground",
@@ -1256,7 +1256,7 @@ export function EntryMethods({ header }: { header: ReactNode }) {
                   isLast && lastTop !== null && "sticky",
                 )}
               >
-                <span className="hidden w-fit items-center gap-1.5 rounded-full border border-foreground bg-foreground px-3 py-1 text-xs text-background lg:inline-flex">
+                <span className="hidden w-fit items-center gap-1.5 rounded-full border border-foreground bg-foreground px-3 py-1 text-sm text-background lg:inline-flex">
                   <m.icon className="size-3.5" />
                   {m.label}
                 </span>

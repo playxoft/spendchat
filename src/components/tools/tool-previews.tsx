@@ -37,7 +37,7 @@ function Bar({ className }: { className: string }) {
 function MiniDoc({ title, total, children }: { title: string; total: string; children?: ReactNode }) {
   return (
     <div className="relative w-40 transition-transform duration-300 motion-safe:group-hover:-translate-y-1">
-      <div className={cn(paper, "p-3 text-[7px] leading-tight")}>
+      <div className={cn(paper, "p-3 text-sm leading-tight")}>
         <div className="flex items-center justify-between">
           <span className="h-1.5 w-8 rounded-full bg-neutral-300" />
           <span className="font-bold tracking-wider">{title}</span>
@@ -72,7 +72,7 @@ function InvoicePreview() {
   return (
     <MiniDoc title="INVOICE" total="₹37,501.50">
       {/* The "PAID" stamp thumps down on hover. */}
-      <span className="pointer-events-none absolute top-[42%] left-1/2 -translate-x-1/2 -translate-y-1/2 scale-150 -rotate-12 rounded-md border-2 border-emerald-600 px-2 py-0.5 text-[11px] font-black tracking-[0.25em] text-emerald-600 opacity-0 transition-all duration-300 ease-[cubic-bezier(0.2,1.8,0.4,1)] group-hover:scale-100 group-hover:opacity-100">
+      <span className="pointer-events-none absolute top-[42%] left-1/2 -translate-x-1/2 -translate-y-1/2 scale-150 -rotate-12 rounded-md border-2 border-emerald-600 px-2 py-0.5 text-sm font-black tracking-[0.25em] text-emerald-600 opacity-0 transition-all duration-300 ease-[cubic-bezier(0.2,1.8,0.4,1)] group-hover:scale-100 group-hover:opacity-100">
         PAID
       </span>
     </MiniDoc>
@@ -83,7 +83,7 @@ function QuotationPreview() {
   return (
     <MiniDoc title="QUOTATION" total="₹85,000.00">
       {/* An "Accepted" sticky note slaps onto the corner on hover. */}
-      <span className="pointer-events-none absolute -top-2 -right-4 inline-flex -translate-y-2 rotate-12 items-center gap-1 rounded-sm bg-amber-100 px-2 py-1 text-[9px] font-semibold text-amber-900 opacity-0 shadow-md transition-all duration-300 ease-[cubic-bezier(0.2,1.6,0.4,1)] group-hover:translate-y-0 group-hover:rotate-6 group-hover:opacity-100">
+      <span className="pointer-events-none absolute -top-2 -right-4 inline-flex -translate-y-2 rotate-12 items-center gap-1 rounded-sm bg-amber-100 px-2 py-1 text-sm font-semibold text-amber-900 opacity-0 shadow-md transition-all duration-300 ease-[cubic-bezier(0.2,1.6,0.4,1)] group-hover:translate-y-0 group-hover:rotate-6 group-hover:opacity-100">
         <FaCheck className="size-2.5" aria-hidden /> Accepted
       </span>
     </MiniDoc>
@@ -105,7 +105,7 @@ function PercentagePreview() {
       </svg>
       <div>
         <p className="text-2xl font-semibold tabular-nums">15%</p>
-        <p className="font-mono text-xs text-muted-foreground">of 200 = 30</p>
+        <p className="font-mono text-sm text-muted-foreground">of 200 = 30</p>
       </div>
     </div>
   );
@@ -125,8 +125,8 @@ function Zigzag() {
 function VatPreview() {
   return (
     <div className="w-40 drop-shadow-md transition-transform duration-300 motion-safe:group-hover:-translate-y-1">
-      <div className="rounded-t-md bg-white p-3 pb-2 font-mono text-[9px] leading-relaxed text-neutral-800">
-        <p className="text-center text-[8px] font-bold tracking-[0.2em] text-neutral-500">RECEIPT</p>
+      <div className="rounded-t-md bg-white p-3 pb-2 font-mono text-sm leading-relaxed text-neutral-800">
+        <p className="text-center text-sm font-bold tracking-[0.2em] text-neutral-500">RECEIPT</p>
         <p className="mt-1 flex justify-between">
           <span>Item</span>
           <span>₹100.00</span>
@@ -147,7 +147,7 @@ function VatPreview() {
 
 function AmountInWordsPreview() {
   return (
-    <div className="w-52 rounded-md bg-sky-50 p-2.5 text-[8px] leading-tight text-neutral-700 shadow-sm ring-1 ring-sky-200 transition-transform duration-300 motion-safe:group-hover:-translate-y-1">
+    <div className="w-52 rounded-md bg-sky-50 p-2.5 text-sm leading-tight text-neutral-700 shadow-sm ring-1 ring-sky-200 transition-transform duration-300 motion-safe:group-hover:-translate-y-1">
       <div className="flex items-center justify-between">
         <span className="h-1.5 w-12 rounded-full bg-sky-300" />
         <span className="font-mono text-neutral-500">28/09/2026</span>
@@ -155,7 +155,7 @@ function AmountInWordsPreview() {
       <p className="mt-2 flex items-end gap-1">
         Pay <span className="flex-1 border-b border-sky-300" />
       </p>
-      <p className="mt-1.5 border-b border-sky-300 pb-0.5 font-serif text-[10px] text-neutral-800 italic">
+      <p className="mt-1.5 border-b border-sky-300 pb-0.5 font-serif text-sm text-neutral-800 italic">
         One lakh twenty thousand only
       </p>
       <div className="mt-2 flex items-end justify-between">
@@ -182,7 +182,7 @@ const USAGE = [40, 55, 48, 70, 62, 85];
 
 function ElectricityPreview() {
   return (
-    <div className={cn(paper, "w-44 p-2.5 text-[8px] leading-tight transition-transform duration-300 motion-safe:group-hover:-translate-y-1")}>
+    <div className={cn(paper, "w-44 p-2.5 text-sm leading-tight transition-transform duration-300 motion-safe:group-hover:-translate-y-1")}>
       <div className="flex items-center gap-1 font-bold tracking-wider">
         <FaBolt className="size-3 text-amber-400 group-hover:animate-tool-flicker" aria-hidden />
         ELECTRICITY BILL
@@ -190,7 +190,7 @@ function ElectricityPreview() {
       <div className="mt-2 flex items-end justify-between gap-2">
         <div>
           <p className="text-neutral-500">Units used</p>
-          <p className="text-[10px] font-semibold">465 kWh</p>
+          <p className="text-sm font-semibold">465 kWh</p>
         </div>
         <div className="flex h-7 items-end gap-0.5" aria-hidden>
           {USAGE.map((h, i) => (
@@ -207,7 +207,7 @@ function ElectricityPreview() {
       </div>
       <p className="mt-2 flex justify-between border-t border-neutral-200 pt-1.5 font-bold">
         <span>Amount due</span>
-        <span className="text-[10px]">₹3,255</span>
+        <span className="text-sm">₹3,255</span>
       </p>
     </div>
   );
@@ -219,13 +219,13 @@ function CalendarPage({ month, day, weekday, flip }: { month: string; day: strin
   return (
     <div
       className={cn(
-        "w-14 origin-top overflow-hidden rounded-md bg-white text-center shadow-sm ring-1 ring-black/10",
+        "w-16 origin-top overflow-hidden rounded-md bg-white text-center shadow-sm ring-1 ring-black/10",
         flip && "group-hover:animate-tool-flip",
       )}
     >
-      <p className="bg-rose-400 py-0.5 text-[9px] font-bold tracking-wider text-white">{month}</p>
+      <p className="bg-rose-400 py-0.5 text-sm font-bold tracking-wider text-white">{month}</p>
       <p className="pt-0.5 text-2xl font-bold leading-tight text-neutral-800 tabular-nums">{day}</p>
-      <p className="pb-1 text-[7px] text-neutral-500">{weekday}</p>
+      <p className="pb-1 text-sm text-neutral-500">{weekday}</p>
     </div>
   );
 }
@@ -233,14 +233,14 @@ function CalendarPage({ month, day, weekday, flip }: { month: string; day: strin
 function DaysPreview() {
   return (
     <div className="flex items-center gap-2 [perspective:400px]">
-      <CalendarPage month="SEP" day="28" weekday="Monday" />
+      <CalendarPage month="SEP" day="28" weekday="Mon" />
       <div className="flex flex-col items-center gap-1">
-        <span className="rounded-full bg-foreground px-2 py-0.5 text-[10px] font-semibold text-background tabular-nums">
+        <span className="rounded-full bg-foreground px-2 py-0.5 text-sm font-semibold text-background tabular-nums">
           30 days
         </span>
         <ArrowRight className="size-3.5 text-muted-foreground transition-transform duration-300 motion-safe:group-hover:translate-x-1" />
       </div>
-      <CalendarPage month="OCT" day="28" weekday="Wednesday" flip />
+      <CalendarPage month="OCT" day="28" weekday="Wed" flip />
     </div>
   );
 }
@@ -267,7 +267,7 @@ function AgePreview() {
       </div>
       <div className="pb-1">
         <p className="text-lg font-semibold tabular-nums">36y 6m 14d</p>
-        <p className="text-xs text-muted-foreground">Born 14 Mar 1990</p>
+        <p className="text-sm text-muted-foreground">Born 14 Mar 1990</p>
       </div>
     </div>
   );
@@ -292,7 +292,7 @@ function CompoundPreview() {
   // What the balance buys after inflation: a little under each bar's top.
   const inflation = COMPOUND.map(([c, i], k) => `${(k + 0.5) * step},${100 - (c + i) * 0.86}`).join(" ");
   return (
-    <div className="w-52">
+    <div className="w-60">
       <div className="relative flex h-20 items-end gap-1.5" aria-hidden>
         {COMPOUND.map(([contributed, interest], k) => (
           <span
@@ -314,15 +314,15 @@ function CompoundPreview() {
           />
         </svg>
       </div>
-      <div className="mt-2 flex gap-3 text-[9px] text-muted-foreground">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
         <span className="inline-flex items-center gap-1">
-          <span className="size-2 rounded-sm bg-muted-foreground/35" /> You put in
+          <span className="size-2 rounded-sm bg-muted-foreground/35" /> Paid in
         </span>
         <span className="inline-flex items-center gap-1">
           <span className="size-2 rounded-sm bg-emerald-500/80" /> Interest
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="h-0 w-2.5 border-t border-dashed border-rose-400" /> After inflation
+          <span className="h-0 w-2.5 border-t border-dashed border-rose-400" /> Inflation
         </span>
       </div>
     </div>
@@ -364,10 +364,10 @@ function CreditCardPreview() {
       <div className="h-24 rounded-lg bg-neutral-800 p-2.5 text-white shadow-md ring-1 ring-white/10 transition-transform duration-300 motion-safe:group-hover:-translate-y-1 motion-safe:group-hover:-rotate-2">
         <div className="flex items-start justify-between">
           <span className="h-3.5 w-5 rounded-sm bg-amber-200" />
-          <span className="text-[8px] font-semibold tracking-wider text-white/60">CREDIT</span>
+          <span className="text-sm font-semibold tracking-wider text-white/60">CREDIT</span>
         </div>
-        <p className="mt-3 font-mono text-[10px] tracking-widest text-white/80">•••• 4821</p>
-        <div className="mt-1 flex items-baseline justify-between text-[9px]">
+        <p className="mt-3 font-mono text-sm tracking-widest text-white/80">•••• 4821</p>
+        <div className="mt-1 flex items-baseline justify-between text-sm">
           <span className="text-white/60">Balance</span>
           {/* The balance ticks down to nothing on hover. */}
           <span className="relative font-semibold tabular-nums">
@@ -381,7 +381,7 @@ function CreditCardPreview() {
       <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted">
         <span className="block h-full w-[62%] rounded-full bg-emerald-500 transition-[width] duration-700 ease-out group-hover:w-full" />
       </div>
-      <p className="relative mt-1 text-[9px] text-muted-foreground">
+      <p className="relative mt-1 text-sm text-muted-foreground">
         <span className="transition-opacity duration-300 group-hover:opacity-0">62% paid off</span>
         <span className="absolute left-0 font-medium text-emerald-600 opacity-0 transition-opacity delay-500 duration-300 group-hover:opacity-100 dark:text-emerald-400">
           Debt-free

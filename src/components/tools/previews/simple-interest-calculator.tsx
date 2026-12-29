@@ -17,10 +17,10 @@ export function Preview() {
       <div
         className={cn(
           paper,
-          "w-32 p-2.5 font-mono text-[9px] leading-relaxed transition-transform duration-300 motion-safe:group-hover:-translate-y-1",
+          "w-40 p-2.5 font-mono text-sm leading-relaxed transition-transform duration-300 motion-safe:group-hover:-translate-y-1",
         )}
       >
-        <p className="text-[8px] font-bold tracking-[0.15em] text-neutral-500">SI = P×R×T÷100</p>
+        <p className="font-bold text-neutral-500">SI = P×R×T÷100</p>
         <p className="mt-1">10,000 × 7 × 3</p>
         <p>÷ 100</p>
         <p className="mt-1 flex justify-between border-t border-dashed border-neutral-300 pt-1 font-bold">
@@ -49,11 +49,11 @@ export function Preview() {
                   />
                 ))}
               </div>
-              <span className="mt-1 text-[8px] text-muted-foreground">Y{year}</span>
+              <span className="mt-1 text-sm text-muted-foreground">Y{year}</span>
             </div>
           ))}
         </div>
-        <p className="mt-0.5 text-[9px] font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
+        <p className="mt-0.5 text-sm font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
           +700 a year
         </p>
       </div>

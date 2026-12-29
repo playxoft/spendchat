@@ -20,22 +20,23 @@ export function Preview() {
       <div
         className={cn(
           paper,
-          "w-[5.5rem] p-2.5 text-[8px] leading-tight transition-transform duration-300 motion-safe:group-hover:-translate-y-1",
+          "w-28 p-2.5 text-sm leading-tight transition-transform duration-300 motion-safe:group-hover:-translate-y-1",
         )}
       >
-        <FaHouse className="size-3.5 text-sky-500" aria-hidden />
-        <p className="mt-2 font-semibold tracking-wider text-neutral-500">EMI</p>
-        <p className="text-[13px] font-bold tabular-nums">₹8,678</p>
+        <p className="flex items-center gap-1.5 font-semibold tracking-wider text-neutral-500">
+          <FaHouse className="size-3.5 text-sky-500" aria-hidden /> EMI
+        </p>
+        <p className="mt-1 text-base font-bold tabular-nums">₹8,678</p>
         <p className="text-neutral-500">a month</p>
         <p className="mt-1.5 border-t border-neutral-200 pt-1 tabular-nums text-neutral-500">
-          ₹10L at 8.5%
+          ₹10L · 8.5%
           <br />
-          for 20 years
+          20 years
         </p>
       </div>
 
       <div aria-hidden>
-        <div className="flex h-20 w-32 items-end gap-1">
+        <div className="flex h-20 w-28 items-end gap-1">
           {INTEREST_SHARE.map((interest, k) => (
             // Every bar is the same height — the EMI never changes — only its mix does.
             <span
@@ -48,7 +49,7 @@ export function Preview() {
             </span>
           ))}
         </div>
-        <div className="mt-2 flex gap-3 text-[9px] text-muted-foreground">
+        <div className="mt-2 flex flex-col gap-0.5 text-sm text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <span className="size-2 rounded-sm bg-amber-300" /> Interest
           </span>

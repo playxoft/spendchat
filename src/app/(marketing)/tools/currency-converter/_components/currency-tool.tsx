@@ -162,7 +162,7 @@ function ConvertInputs({ s, set, home, locale }: { s: State; set: SetState; home
         error={error}
       />
       <SelectField label="From" value={from} onChange={chooseFrom} options={CURRENCY_OPTIONS} />
-      <p className="text-xs leading-relaxed text-muted-foreground">
+      <p className="text-sm leading-relaxed text-muted-foreground">
         Tap <ArrowUpDown className="inline size-3.5 align-[-2px]" aria-hidden />
         <span className="sr-only">the swap button</span> beside any currency to convert from it instead.
       </p>
@@ -236,7 +236,7 @@ function ConvertResult({
                       {value !== null ? formatCurrency(value, code, locale) : EMPTY}
                     </p>
                   )}
-                  <p className="text-xs leading-relaxed text-muted-foreground">
+                  <p className="text-sm leading-relaxed text-muted-foreground">
                     <span className="font-medium text-foreground/80">{code}</span> · {currencyName(code)}
                     {rate !== null && (
                       <span className="tabular-nums">
@@ -282,7 +282,7 @@ function ConvertResult({
       {targets.length < MAX_TARGETS ? (
         <SelectField label="Add a currency" value="" onChange={add} options={addOptions} />
       ) : (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           That&apos;s {MAX_TARGETS} currencies, the most at once — remove one to add another.
         </p>
       )}
@@ -357,7 +357,7 @@ function TripInputs({ s, set, home, locale }: { s: State; set: SetState; home: s
       <div className="space-y-3">
         <div>
           <h2 className="text-base font-medium">Expenses</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             In {currencyName(trip)}, as you paid or plan to pay them.
           </p>
         </div>
@@ -405,7 +405,7 @@ function TripInputs({ s, set, home, locale }: { s: State; set: SetState; home: s
             <Plus /> Add expense
           </Button>
         ) : (
-          <p className="text-center text-xs text-muted-foreground">
+          <p className="text-center text-sm text-muted-foreground">
             That&apos;s the limit of {MAX_TRIP_ROWS} expenses.
           </p>
         )}
@@ -545,7 +545,7 @@ function RatesNote({ rates, locale }: { rates: RatesState; locale: string }) {
   const { table, status } = rates;
   const source = table ? SOURCE_INFO[table.source] : null;
   return (
-    <div className="space-y-2 text-xs leading-relaxed text-muted-foreground">
+    <div className="space-y-2 text-sm leading-relaxed text-muted-foreground">
       {table && source ? (
         <p>
           Rates as of <span className="font-medium text-foreground">{formatRateDate(table.date, locale)}</span>

@@ -108,7 +108,7 @@ export function ToolPage({
 
       <ToolCta slug={slug} message={cta} href={ctaHref} className="mt-4" />
 
-      <p className="mt-4 text-xs text-muted-foreground">
+      <p className="mt-4 text-sm text-muted-foreground">
         Runs in your browser — what you type isn&apos;t sent to our servers
         {saves ? " until you choose to save it" : ""}, and never goes into analytics.
         Results are estimates for planning, not financial advice.

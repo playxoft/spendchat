@@ -433,7 +433,7 @@ export function VoiceDemo() {
             </button>
           ))}
         </div>
-        <p className="text-center text-xs text-muted-foreground">{script.caption}</p>
+        <p className="text-center text-sm text-muted-foreground">{script.caption}</p>
       </div>
 
       <DemoFrame
@@ -611,7 +611,7 @@ export function VoiceDemo() {
                   the visitor presses the key, gets no response, and concludes
                   the feature is broken.
                 */}
-                <p className="px-0.5 text-xs text-muted-foreground">
+                <p className="px-0.5 text-sm text-muted-foreground">
                   In the app you hold{" "}
                   <Kbd combo={comboFor("tracker.voice")} className="align-middle" describe />{" "}
                   to dictate. This demo plays a recorded take — no microphone is used.
@@ -629,7 +629,7 @@ export function VoiceDemo() {
                   onRemove={(key) => setRowsOverride(rows.filter((r) => r.key !== key))}
                 />
                 <div className="flex items-center justify-between gap-2">
-                  <p className="min-w-0 text-xs text-muted-foreground">
+                  <p className="min-w-0 text-sm text-muted-foreground">
                     Heard it wrong? Fix the row, then save.
                   </p>
                   <Button

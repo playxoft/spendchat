@@ -97,7 +97,7 @@ export function TrashDemo() {
         header={
           <div className="flex shrink-0 items-center justify-between border-b px-4 py-3">
             <p className="text-sm font-medium">Transactions</p>
-            <p className="text-xs text-muted-foreground">Press the bin on any row</p>
+            <p className="text-sm text-muted-foreground">Press the bin on any row</p>
           </div>
         }
         footer={
@@ -106,13 +106,13 @@ export function TrashDemo() {
               <div className="flex items-center gap-3 rounded-lg border bg-background px-3 py-2 shadow-sm">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{notice.text}</p>
-                  <p className="truncate text-xs text-muted-foreground">{notice.detail}</p>
+                  <p className="truncate text-sm text-muted-foreground">{notice.detail}</p>
                 </div>
                 {notice.undo && (
                   <Button
                     type="button"
                     size="sm"
-                    className="h-7 shrink-0 px-3 text-xs"
+                    className="h-7 shrink-0 px-3 text-sm"
                     onClick={() => restore(notice.undo!, "undo")}
                   >
                     Undo
@@ -120,7 +120,7 @@ export function TrashDemo() {
                 )}
               </div>
             ) : (
-              <p className="py-2 text-center text-xs text-muted-foreground">
+              <p className="py-2 text-center text-sm text-muted-foreground">
                 Every delete here goes to the trash first.
               </p>
             )}
@@ -130,7 +130,7 @@ export function TrashDemo() {
       >
         <div className="space-y-5 px-4 py-4">
           {rows.length === 0 ? (
-            <p className="rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">
+            <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
               Everything&apos;s in the trash. Undo, or restore it below.
             </p>
           ) : (
@@ -140,7 +140,7 @@ export function TrashDemo() {
                   <span aria-hidden className="text-base">{r.icon}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm">{r.title}</p>
-                    <p className="text-xs text-muted-foreground">{r.category}</p>
+                    <p className="text-sm text-muted-foreground">{r.category}</p>
                   </div>
                   <span className="text-sm tabular-nums">{fmt(r.amountUsd)}</span>
                   <Button
@@ -159,11 +159,11 @@ export function TrashDemo() {
           )}
 
           <section aria-label="Trash">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
               <Trash2 className="size-3.5" /> Trash · {trash.length}
             </p>
             {trash.length === 0 ? (
-              <p className="mt-2 rounded-lg border border-dashed px-3 py-3 text-xs text-muted-foreground">
+              <p className="mt-2 rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground">
                 Nothing in the trash.
               </p>
             ) : (
@@ -173,7 +173,7 @@ export function TrashDemo() {
                     <span aria-hidden className="text-base text-muted-foreground">{t.icon}</span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm">{t.title}</p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-sm text-muted-foreground">
                         {t.category} · {fmt(t.amountUsd)}
                       </p>
                     </div>
@@ -191,7 +191,7 @@ export function TrashDemo() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="h-7 gap-1 px-2 text-xs"
+                        className="h-7 gap-1 px-2 text-sm"
                         onClick={() => restore(t, "restore")}
                       >
                         <RotateCcw className="size-3.5" /> Restore
@@ -200,7 +200,7 @@ export function TrashDemo() {
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-7 px-2 text-xs text-muted-foreground"
+                        className="h-7 px-2 text-sm text-muted-foreground"
                         onClick={() => destroy(t)}
                       >
                         Delete forever

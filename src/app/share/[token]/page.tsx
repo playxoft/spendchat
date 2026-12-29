@@ -38,12 +38,12 @@ export default async function SharePage({
   const share = await resolveShare(token);
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-6 px-4 py-10">
+    <main data-website className="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-6 px-4 py-10">
       <header className="flex items-center justify-between">
         <Link href="/" className="text-lg font-semibold tracking-tight">
           SpendChat
         </Link>
-        <span className="text-xs text-muted-foreground">Shared with you</span>
+        <span className="text-sm text-muted-foreground">Shared with you</span>
       </header>
 
       {!share ? (
@@ -65,7 +65,7 @@ export default async function SharePage({
                 {share.folder.description}
               </p>
             ) : null}
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Shared folder{share.allowDownload ? "" : " · view only"}
             </p>
           </div>
@@ -169,7 +169,7 @@ function SharedFile({
               {file.description}
             </p>
           ) : null}
-          <p className="text-xs text-muted-foreground">{formatFileSize(file.sizeBytes)}</p>
+          <p className="text-sm text-muted-foreground">{formatFileSize(file.sizeBytes)}</p>
         </div>
         <DownloadLink token={token} file={file} allowDownload={allowDownload} />
       </div>

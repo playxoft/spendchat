@@ -3,15 +3,20 @@ import { describeError, logger } from "@/lib/logger";
 import { withRequestContext } from "@/lib/request-context";
 import { purgeOldContactMessages } from "@/services/contact";
 import { purgeOldFeedback } from "@/services/feedback";
+import { purgeMcpRecords } from "@/services/mcp-runtime";
+import { purgeStudentRecords } from "@/services/students";
 
 /**
  * POST /api/internal/cron/message-retention — the daily sweep that deletes
  * what people sent us once it's past its keeping time: contact messages after
  * `CONTACT_RETENTION_DAYS` (and their sender hash after `CONTACT_IP_HASH_DAYS`),
- * feedback and its screenshots after `FEEDBACK_RETENTION_DAYS`. Reached only by
+ * feedback and its screenshots after `FEEDBACK_RETENTION_DAYS` — and the MCP
+ * records that only need keeping a while (`purgeMcpRecords`: activity after
+ * `MCP_ACTIVITY_RETENTION_DAYS`, idle sessions, spent upload links, old daily
+ * counters, connections revoked over a retention period ago). Reached only by
  * the Worker's own cron, in-process (`lib/cron-dispatch.ts`); like the trash
  * purge it answers **404 to everything** without the token of a cron run in
- * flight in this isolate. Each half runs even when the other fails.
+ * flight in this isolate. Each sweep runs even when another fails.
  */
 export const dynamic = "force-dynamic";
 
@@ -37,8 +42,11 @@ export async function POST(request: Request): Promise<Response> {
   return withRequestContext("cron", async () => {
     const contact = await attempt("contact message", () => purgeOldContactMessages());
     const feedback = await attempt("feedback", () => purgeOldFeedback());
-    const ok = contact !== null && feedback !== null;
-    return Response.json({ ok, contact, feedback }, { status: ok ? 200 : 500 });
+    const mcp = await attempt("MCP", () => purgeMcpRecords());
+    // Student discount records past STUDENT_RECORD_YEARS (lib/students.ts).
+    const students = await attempt("student", () => purgeStudentRecords());
+    const ok = contact !== null && feedback !== null && mcp !== null && students !== null;
+    return Response.json({ ok, contact, feedback, mcp, students }, { status: ok ? 200 : 500 });
   });
 }
 

@@ -142,10 +142,10 @@ export function BudgetsDemo() {
           <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-3">
             <p className="text-sm font-medium">Budgets · this month</p>
             {badge && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                 <span
                   className={cn(
-                    "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums text-white",
+                    "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-sm leading-none font-semibold tabular-nums text-white",
                     alerts.over > 0 ? "bg-destructive" : "bg-amber-500",
                   )}
                 >
@@ -169,12 +169,12 @@ export function BudgetsDemo() {
                     <div className="flex items-center gap-2">
                       <p className="truncate text-sm font-medium">{b.label}</p>
                       <BudgetStatusBadge status={b.status} />
-                      <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
+                      <span className="ml-auto shrink-0 text-sm tabular-nums text-muted-foreground">
                         {b.percent}%
                       </span>
                     </div>
                     <BudgetBar percent={b.percent} status={b.status} label={`${b.label} budget`} />
-                    <div className="flex items-center justify-between gap-2 text-xs tabular-nums text-muted-foreground">
+                    <div className="flex items-center justify-between gap-2 text-sm tabular-nums text-muted-foreground">
                       <span>
                         {fmt(b.spentMinor)} of {fmt(b.amountMinor)}
                       </span>
@@ -189,7 +189,7 @@ export function BudgetsDemo() {
           </ul>
 
           <div className="rounded-xl border bg-muted/30 p-3">
-            <p className="text-xs font-medium text-muted-foreground">Log an expense</p>
+            <p className="text-sm font-medium text-muted-foreground">Log an expense</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {EXPENSES.map((e) => (
                 <Button
@@ -205,23 +205,23 @@ export function BudgetsDemo() {
                 </Button>
               ))}
             </div>
-            <p className="mt-2 text-xs text-muted-foreground" aria-live="polite">
+            <p className="mt-2 text-sm text-muted-foreground" aria-live="polite">
               {last ? `Added “${last}”. Every budget it falls under moved.` : "Try Dinner out twice."}
             </p>
           </div>
 
           <section aria-label="Alert emails">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
               <Mail className="size-3.5" /> Alert emails to admins and whoever set the budget
             </p>
             {emails.length === 0 ? (
-              <p className="mt-2 rounded-lg border border-dashed px-3 py-3 text-xs text-muted-foreground">
+              <p className="mt-2 rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground">
                 Nothing yet. A budget emails once at 80% and once at 100% each month.
               </p>
             ) : (
               <ul className="mt-2 divide-y rounded-lg border bg-background">
                 {emails.map((e) => (
-                  <li key={e.id} className="flex items-center gap-2 px-3 py-2 text-xs">
+                  <li key={e.id} className="flex items-center gap-2 px-3 py-2 text-sm">
                     <span
                       aria-hidden
                       className={cn("size-1.5 shrink-0 rounded-full", e.over ? "bg-destructive" : "bg-amber-500")}

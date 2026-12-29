@@ -178,7 +178,7 @@ export function CardPayoffTool() {
                   <span className="text-muted-foreground">(“1% plus interest”)</span>
                 </span>
               </label>
-              <p className="text-xs leading-relaxed text-muted-foreground">
+              <p className="text-sm leading-relaxed text-muted-foreground">
                 The rule is in your card&apos;s terms, and your statement shows this month&apos;s
                 minimum. Many US cards ask for 1% of the balance plus interest, with a floor of
                 25–40; UK cards must cover at least the interest plus 1%; others ask for a flat
@@ -402,12 +402,12 @@ function PlanCard({
 }) {
   return (
     <div className={cn("min-w-0 rounded-xl border p-3", highlight && "border-foreground/30 bg-muted/40")}>
-      <p className="text-xs font-medium text-muted-foreground">{title}</p>
-      <p className="mt-0.5 text-xs break-words text-muted-foreground tabular-nums">{startsAt}</p>
+      <p className="text-sm font-medium text-muted-foreground">{title}</p>
+      <p className="mt-0.5 text-sm break-words text-muted-foreground tabular-nums">{startsAt}</p>
       <p className="mt-2 text-base leading-snug font-semibold tabular-nums">
         {result.status === "paid" ? formatDuration(result.months) : "Never paid off"}
       </p>
-      <p className="mt-1 text-xs break-words text-muted-foreground tabular-nums">
+      <p className="mt-1 text-sm break-words text-muted-foreground tabular-nums">
         {result.status === "paid"
           ? `${money(result.totalInterest)} interest`
           : "Interest keeps up with the payment"}

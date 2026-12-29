@@ -90,6 +90,17 @@ export const organizationKindEnum = pgEnum("organization_kind", ["personal", "bu
 export const workspacePlanEnum = pgEnum("workspace_plan", PERSONAL_PLANS);
 
 /**
+ * What a person said about their age, for the AI features: Google's terms for
+ * Gemini (Vertex AI §20(d), the Gemini API's "Age Requirements") bar its use
+ * by under-18s, so AI entry, voice and SpendChat AI are for adults only
+ * (`lib/ai-age.ts`). Self-declared, asked the first time someone uses AI.
+ */
+export const ageGroupEnum = pgEnum("age_group", ["adult", "minor"]);
+
+/** How a student proved they study: a college email, or a photo of a current student ID. */
+export const studentProofEnum = pgEnum("student_proof", ["college_email", "student_id"]);
+
+/**
  * How often a paid plan renews: every 1, 3 or 12 months — `Period` in
  * `lib/pricing.ts` (`tests/unit/billing-catalog.test.ts` keeps the two equal).
  */
@@ -182,6 +193,12 @@ export const users = pgTable(
     // route and the REST API, at most once per `LAST_SEEN_EVERY` (throttled in
     // the UPDATE's own WHERE). For the admin's monitoring only.
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    // Whether this person said they're 18 or older (`adult`) or not (`minor`),
+    // and when — asked the first time they use an AI feature, changeable in
+    // Settings → Account. Null = not asked yet: AI answers 403 `ai_age_required`
+    // until they answer; `minor` gets `ai_age_restricted` (`lib/ai-age.ts`).
+    ageGroup: ageGroupEnum("age_group"),
+    ageGroupAt: timestamp("age_group_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1950,6 +1967,10 @@ export const promoCodes = pgTable(
     id: uuid("id").primaryKey().default(uuidV7),
     codeHash: text("code_hash").notNull().unique(),
     codeHint: text("code_hint").notNull(),
+    // The code as it was made, encrypted (`lib/secret-box.ts`) so the admin
+    // list can show it again; null for codes made before 0.56.0, which only
+    // ever had their hash. Redeeming never reads it — lookups go by hash.
+    codeSealed: text("code_sealed"),
     plan: workspacePlanEnum("plan").notNull(),
     durationDays: integer("duration_days"),
     maxRedemptions: integer("max_redemptions").notNull(),
@@ -2614,3 +2635,211 @@ export const accountAppeals = pgTable(
     index("account_appeals_user_created_idx").on(t.userId, t.createdAt),
   ],
 );
+
+/* -------------------------------------------------------------------------- */
+/* MCP — AI apps connected through a connection URL (lib/mcp/*)                */
+/* -------------------------------------------------------------------------- */
+
+/** What a connection may do: read only, or read and write (never the sensitive actions — see `lib/mcp`). */
+export const mcpAccessEnum = pgEnum("mcp_access", ["read", "write"]);
+
+/** Where an MCP upload link puts its file: the vault, or a transaction's attachments. */
+export const mcpUploadTargetEnum = pgEnum("mcp_upload_target", ["vault", "attachment"]);
+
+/**
+ * One connection: a secret that, in a URL (`/mcp/<secret>`) or as a bearer
+ * token on `/mcp`, lets an AI app act as its owner — within `access`, and
+ * within one workspace when `workspace_id` pins it (null = every workspace the
+ * owner can reach, picked per call or per MCP session). Found by `token_hash`
+ * (SHA-256 of the secret); `token_sealed` is the same secret encrypted
+ * (`lib/secret-box.ts`) so its owner can copy the URL again from Settings.
+ *
+ * A connection stops working when it's revoked (rows are kept, so its
+ * activity stays readable), when its owner is suspended, and when the owner's
+ * sessions were ended after the secret was issued (`secret_issued_at` before
+ * `users.sessions_valid_from` — a password change ends them, as it ends every
+ * signed-in browser).
+ */
+export const mcpConnections = pgTable(
+  "mcp_connections",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 60 }).notNull(),
+    tokenHash: text("token_hash").notNull(),
+    tokenSealed: text("token_sealed").notNull(),
+    workspaceId: uuid("workspace_id").references(() => workspaces.id, { onDelete: "cascade" }),
+    // Used when a call names no workspace and the MCP session hasn't picked one.
+    defaultWorkspaceId: uuid("default_workspace_id").references(() => workspaces.id, { onDelete: "set null" }),
+    access: mcpAccessEnum("access").notNull().default("write"),
+    secretIssuedAt: timestamp("secret_issued_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    // The app's own name from MCP `initialize` (`clientInfo.name`, e.g. "claude-ai").
+    lastClient: varchar("last_client", { length: 80 }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("mcp_connections_token_hash_uq").on(t.tokenHash),
+    index("mcp_connections_user_idx").on(t.userId, t.createdAt),
+    index("mcp_connections_workspace_idx").on(t.workspaceId),
+    index("mcp_connections_default_workspace_idx").on(t.defaultWorkspaceId),
+  ],
+);
+
+/**
+ * The workspace an MCP session picked with `use_workspace`. The id is the
+ * `Mcp-Session-Id` we hand out at `initialize`; a row exists only once a
+ * session picks something, and goes after 30 idle days (the daily sweep).
+ */
+export const mcpSessions = pgTable(
+  "mcp_sessions",
+  {
+    id: uuid("id").primaryKey(),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => mcpConnections.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id").references(() => workspaces.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("mcp_sessions_connection_idx").on(t.connectionId),
+    index("mcp_sessions_workspace_idx").on(t.workspaceId),
+    index("mcp_sessions_updated_idx").on(t.updatedAt),
+  ],
+);
+
+/**
+ * A one-time upload link an agent with a shell PUTs a file to
+ * (`/api/mcp/upload/<secret>`): where the file goes and what it's called are
+ * fixed when the link is made, so the upload itself carries only bytes. Valid
+ * for 15 minutes, once; found by `token_hash`.
+ */
+export const mcpUploadTickets = pgTable(
+  "mcp_upload_tickets",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    tokenHash: text("token_hash").notNull(),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => mcpConnections.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    target: mcpUploadTargetEnum("target").notNull(),
+    profileId: uuid("profile_id"),
+    folderId: uuid("folder_id"),
+    transactionId: uuid("transaction_id"),
+    fileName: varchar("file_name", { length: 255 }).notNull(),
+    contentType: varchar("content_type", { length: 120 }),
+    description: varchar("description", { length: 250 }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("mcp_upload_tickets_token_hash_uq").on(t.tokenHash),
+    index("mcp_upload_tickets_connection_idx").on(t.connectionId),
+    index("mcp_upload_tickets_workspace_idx").on(t.workspaceId),
+    index("mcp_upload_tickets_expires_idx").on(t.expiresAt),
+  ],
+);
+
+/**
+ * Every MCP tool call that ran, on every plan — shown to the connection's
+ * owner in Settings. Names and ids only: the tool, the workspace, the ids it
+ * touched, whether it worked (and the error code if not). Never an amount, a
+ * note, a file's contents or anything else typed. Kept
+ * `MCP_ACTIVITY_RETENTION_DAYS` (the daily sweep deletes older rows). Calls
+ * refused by a rate limit or the daily allowance aren't recorded — they never
+ * ran, and logging them would let a runaway agent grow this table unbounded.
+ */
+export const mcpActivity = pgTable(
+  "mcp_activity",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => mcpConnections.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id"),
+    tool: varchar("tool", { length: 64 }).notNull(),
+    access: mcpAccessEnum("access").notNull(),
+    ok: boolean("ok").notNull(),
+    errorCode: varchar("error_code", { length: 40 }),
+    // Up to a handful of ids the call read or changed, e.g. ["txn:…"].
+    targets: jsonb("targets").$type<string[]>(),
+    durationMs: integer("duration_ms"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("mcp_activity_connection_created_idx").on(t.connectionId, t.createdAt),
+    index("mcp_activity_user_created_idx").on(t.userId, t.createdAt),
+    index("mcp_activity_created_idx").on(t.createdAt),
+  ],
+);
+
+/**
+ * Tool calls per person per UTC day — the `MCP_DAILY_CALLS` allowance, counted
+ * with one atomic upsert per call. Rows older than a week are swept daily.
+ */
+export const mcpDailyUsage = pgTable(
+  "mcp_daily_usage",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    calls: integer("calls").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })],
+);
+
+export type McpConnectionRow = typeof mcpConnections.$inferSelect;
+export type McpActivityRow = typeof mcpActivity.$inferSelect;
+
+/**
+ * Every student discount we've given, so it stays **one per person, ever**
+ * (the owner's rule, 2026-12-29) — even if they make a new account. A site
+ * admin records it when they make the student's code (`services/students.ts`,
+ * the Student preset on /admin/discounts); a new code for an email already
+ * here (as either address) is refused.
+ *
+ * Kept on purpose after account deletion (`user_id` goes null) and for
+ * `STUDENT_RECORD_YEARS` from when it was made, then swept by the daily
+ * message-retention cron. Holds the email addresses and how they proved it —
+ * **never** the ID photo or an ID number, which stay in the support inbox
+ * only until they're checked (the /student page and Privacy Policy promise
+ * deletion within 30 days).
+ */
+export const studentVerifications = pgTable(
+  "student_verifications",
+  {
+    id: uuid("id").primaryKey().default(uuidV7),
+    /** The address they proved it from — the college email, or the one their ID came from. Lowercased. */
+    email: varchar("email", { length: 254 }).notNull(),
+    /** Their SpendChat account's email, when it differs. Lowercased. */
+    accountEmail: varchar("account_email", { length: 254 }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    proof: studentProofEnum("proof").notNull(),
+    /** The discount the code gives, in whole percent (60 before 2027, 40 from). */
+    percent: integer("percent").notNull(),
+    /** The provider's discount id, so the code can be traced (never the code itself). */
+    discountId: varchar("discount_id", { length: 80 }),
+    verifiedBy: uuid("verified_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("student_verifications_email_uq").on(sql`lower(${t.email})`),
+    index("student_verifications_account_email_idx").on(sql`lower(${t.accountEmail})`),
+    index("student_verifications_created_at_idx").on(t.createdAt),
+  ],
+);
+
+export type StudentVerificationRow = typeof studentVerifications.$inferSelect;

@@ -240,7 +240,7 @@ export function ExportDemo() {
       }
       bodyClassName="overflow-hidden"
       footer={
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t bg-muted/20 px-4 py-2.5 text-xs">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t bg-muted/20 px-4 py-2.5 text-sm">
           <span className="text-muted-foreground">
             {rows.length} of {SEED.length} rows ·{" "}
             {/* Zero is neither income nor a sign. Keyed on `net >= 0`, filtering
@@ -265,7 +265,7 @@ export function ExportDemo() {
                 telling you about is dropped. */}
             <Kbd combo={comboFor("global.print")} describe className="opacity-70" />
           </span>
-          <p className="basis-full text-[11px] text-muted-foreground/80">
+          <p className="basis-full text-sm text-muted-foreground/80">
             Commas and quotes inside a title are quoted and doubled; a cell
             starting with <code className="rounded bg-muted px-1">=</code>,{" "}
             <code className="rounded bg-muted px-1">+</code>,{" "}
@@ -330,7 +330,7 @@ export function ExportDemo() {
                       {/* Wrapping rather than truncating: the whole point of the
                           awkward rows is that you can read them next to the file. */}
                       <span className="block break-words">{row.title}</span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                      <span className="mt-0.5 block text-sm text-muted-foreground">
                         <span aria-hidden>{row.categoryIcon}</span> {row.categoryName}
                       </span>
                     </TableCell>
@@ -356,13 +356,13 @@ export function ExportDemo() {
 
         {/* The file */}
         <div className="flex min-h-0 min-w-0 flex-col bg-muted/20">
-          <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
+          <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2 text-sm text-muted-foreground">
             <FileSpreadsheet className="size-3.5 shrink-0" aria-hidden />
             <span className="min-w-0 truncate font-mono">{FILENAME}</span>
             <span className="ml-auto shrink-0 tabular-nums">{lineCount} lines</span>
           </div>
           <div className="scrollbar-slim min-h-0 min-w-0 flex-1 overflow-auto">
-            <pre className="p-3 font-mono text-[11px] leading-5">{display}</pre>
+            <pre className="p-3 font-mono text-sm leading-5">{display}</pre>
           </div>
         </div>
       </div>

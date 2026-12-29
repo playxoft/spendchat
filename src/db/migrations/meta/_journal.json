@@ -428,6 +428,20 @@
       "when": 1798275813048,
       "tag": "0060_illegal_goblin_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798289387091,
+      "tag": "0061_mcp_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798485643233,
+      "tag": "0062_student_verifications_ai_age",
+      "breakpoints": true
     }
   ]
 }

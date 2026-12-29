@@ -175,7 +175,7 @@ export default function CookiePolicyPage() {
               <TableBody>
                 {cookieTable.map((c) => (
                   <TableRow key={c.name}>
-                    <TableCell className="whitespace-nowrap font-mono text-xs text-foreground">
+                    <TableCell className="whitespace-nowrap font-mono text-sm text-foreground">
                       {c.name}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{c.provider}</TableCell>
@@ -294,6 +294,14 @@ export default function CookiePolicyPage() {
               — covers Microsoft Clarity.
             </li>
           </ul>
+          <p>
+            The product video on our home page is played by YouTube (Google) in its
+            privacy-enhanced mode (youtube-nocookie.com). It loads when you scroll to it,
+            muted; if you declined analytics cookies or your browser sends Global Privacy
+            Control, nothing from YouTube loads until you press play. Once it loads, Google
+            receives your IP address and browser details and may store data in your browser,
+            under the Google Privacy Policy above. No other page embeds it.
+          </p>
         </section>
 
         <section className="space-y-3">

@@ -328,6 +328,28 @@ export async function moveProfileToSpace(
   });
 }
 
+/**
+ * Whether two spaces of a workspace have exactly the same members with the
+ * same roles — so moving a profile between them changes nobody's access
+ * (admins see every space; per-profile overrides and grants move with the
+ * profile). MCP moves profiles only between such spaces: the owner's rule is
+ * that a connected app never changes who can see something.
+ */
+export async function spacesShareMembers(spaceA: string, spaceB: string): Promise<boolean> {
+  if (spaceA === spaceB) return true;
+  const rows = await getDb()
+    .select({ spaceId: spaceMembers.spaceId, userId: spaceMembers.userId, role: spaceMembers.role })
+    .from(spaceMembers)
+    .where(inArray(spaceMembers.spaceId, [spaceA, spaceB]));
+  const of = (id: string) =>
+    rows
+      .filter((r) => r.spaceId === id)
+      .map((r) => `${r.userId}:${r.role}`)
+      .sort()
+      .join(",");
+  return of(spaceA) === of(spaceB);
+}
+
 // ── Membership + overrides ─────────────────────────────────────────────────
 
 export type SpaceAccessMember = {

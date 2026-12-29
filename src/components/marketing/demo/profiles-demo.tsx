@@ -70,7 +70,7 @@ export function ProfilesDemo() {
       sidebarTop={
         <div className="flex min-h-0 flex-col">
           <div className="flex items-center justify-between px-3 pt-2 pb-1">
-            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
               Profiles
             </span>
           </div>
@@ -132,7 +132,7 @@ export function ProfilesDemo() {
               incomeMinor={feed.totals.incomeMinor}
               expenseMinor={feed.totals.expenseMinor}
             />
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               {DEMO_PROFILE_BLURB[feed.profile]}
             </p>
           </div>

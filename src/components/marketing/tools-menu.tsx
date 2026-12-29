@@ -41,7 +41,7 @@ export function ToolsMenu({
               <div key={i} className="flex min-w-0 flex-col gap-3">
                 {column.map((group) => (
                   <div key={group.id}>
-                    <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <p className="px-2 pb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
                       {group.label}
                     </p>
                     {group.items.map((tool) => (

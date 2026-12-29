@@ -407,7 +407,7 @@ export function FireTool() {
                 <span className={cn("text-sm", v.id === "regular" && "font-medium")}>{v.label}</span>
                 <span className="font-semibold tabular-nums">{money(v.plan.target)}</span>
               </div>
-              <p className="text-xs text-muted-foreground tabular-nums">
+              <p className="text-sm text-muted-foreground tabular-nums">
                 {money(v.annualSpend)} a year · {reachText(v.plan)}
               </p>
               <Bar value={v.plan.progress} label={`${v.label}: invested so far`} locale={locale} />
@@ -540,7 +540,7 @@ export function FireTool() {
 function Progress({ value, label, locale }: { value: number; label: string; locale: string }) {
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
+      <div className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
         <span>{label}</span>
         <span className="font-medium text-foreground tabular-nums">{formatPercent(value, locale, value < 10 ? 1 : 0)}</span>
       </div>
@@ -596,7 +596,7 @@ function PathPanel({
     <ToolPanel as="section">
       <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{note}</p>
-      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
         <li className="inline-flex items-center gap-1.5">
           <span aria-hidden className={cn("size-2.5 rounded-sm", SWATCH.contributed)} />
           Paid in
@@ -626,7 +626,7 @@ function PathPanel({
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[28rem] text-sm tabular-nums">
             <thead>
-              <tr className="text-xs text-muted-foreground">
+              <tr className="text-sm text-muted-foreground">
                 <th scope="col" className="py-2 pr-3 text-left font-medium">
                   Age
                 </th>
@@ -695,7 +695,7 @@ function RateTable({
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[22rem] text-sm tabular-nums">
           <thead>
-            <tr className="text-xs text-muted-foreground">
+            <tr className="text-sm text-muted-foreground">
               <th scope="col" className="py-2 pr-3 text-left font-medium">
                 Withdrawal rate
               </th>
@@ -720,7 +720,7 @@ function RateTable({
                 <tr key={r} className={cn("border-t", mine && "font-medium")}>
                   <th scope="row" className={cn("py-2 pr-3 text-left", mine ? "font-medium" : "font-normal text-muted-foreground")}>
                     {pc(r)}
-                    {mine && <span className="ml-2 rounded-full border px-2 py-0.5 text-xs font-medium">Yours</span>}
+                    {mine && <span className="ml-2 rounded-full border px-2 py-0.5 text-sm font-medium">Yours</span>}
                   </th>
                   <td className="px-3 py-2 text-right">{formatNumber(spendingMultiple(r), locale, 1)}×</td>
                   <td className="px-3 py-2 text-right">{money(target)}</td>

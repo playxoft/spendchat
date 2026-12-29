@@ -19,7 +19,7 @@ export function Preview() {
       <div
         className={cn(
           paper,
-          "w-40 p-2.5 text-[8px] leading-tight transition-transform duration-300 motion-safe:group-hover:-translate-y-1",
+          "w-48 p-2.5 text-sm leading-tight transition-transform duration-300 motion-safe:group-hover:-translate-y-1",
         )}
       >
         <div className="flex items-center gap-1 font-bold tracking-wider">
@@ -38,7 +38,7 @@ export function Preview() {
         </div>
         <p className="-mx-1 mt-2 flex items-baseline justify-between rounded border-t border-neutral-200 px-1 pt-1.5 font-bold transition-colors duration-300 group-hover:bg-emerald-50">
           <span>Maturity</span>
-          <span className="text-[10px] text-emerald-700">₹1,41,478</span>
+          <span className="text-emerald-700">₹1,41,478</span>
         </p>
       </div>
 
@@ -50,7 +50,7 @@ export function Preview() {
           ))}
           <span className="-mt-1 h-2.5 w-9 rounded-[50%] bg-amber-200 opacity-0 ring-1 ring-amber-500 group-hover:animate-tool-drop" />
         </div>
-        <span className="mt-1.5 text-[8px] font-semibold tracking-wider text-muted-foreground">RD</span>
+        <span className="mt-1.5 text-sm font-semibold tracking-wider text-muted-foreground">RD</span>
       </div>
     </div>
   );

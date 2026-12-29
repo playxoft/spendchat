@@ -116,6 +116,12 @@ const PROCESSORS: [string, string, string, string][] = [
     "Pages visited, interactions, device and browser details, approximate location from IP — never on the signed-in app, and what you type into the contact form is masked out of Clarity’s session recordings",
     "USA",
   ],
+  [
+    "Google LLC — YouTube",
+    "Plays the product video on our home page, in YouTube’s privacy-enhanced mode. It loads when you scroll to it — or, if you declined analytics cookies or your browser sends Global Privacy Control, only when you press play",
+    "Your IP address, device and browser details, and how you use the video player; YouTube may store data in your browser under Google’s privacy policy — never on the signed-in app",
+    "USA",
+  ],
 ];
 
 export default function PrivacyPage() {
@@ -250,6 +256,16 @@ export default function PrivacyPage() {
               "You; your browser",
             ],
             [
+              "Your age answer",
+              "Whether you told us you’re 18 or older, and when — asked before you first use an AI feature, and changeable in Settings → Account. Never your date of birth.",
+              "You",
+            ],
+            [
+              "Student discount",
+              "If you ask for the student discount: the email address you write from (your college email, or the one your student ID photo came from), your SpendChat account email, how you proved you’re a student, the discount and the date; while we check it, the student ID photo you sent.",
+              "You",
+            ],
+            [
               "How you found us",
               "The website that linked you to us, any campaign tag on that link and the first page of our site you arrived on (hostnames, short tags and page paths only — never a full address), and your answer to the optional “how did you hear about us?” question.",
               "Your browser; you",
@@ -354,6 +370,16 @@ export default function PrivacyPage() {
               "Contract (Art. 6(1)(b)); legitimate interests (Art. 6(1)(f))",
             ],
             [
+              "Keep the AI features to people 18 and older, as our AI provider’s terms require",
+              "Your age answer",
+              "Legitimate interests in following our AI provider’s terms and in not offering AI features to children (Art. 6(1)(f))",
+            ],
+            [
+              "Check that you’re a student, give you the student discount, and keep it to one per person",
+              "Student discount details, communications",
+              "Contract (Art. 6(1)(b)) to check and give it; legitimate interests in preventing the same discount being claimed twice (Art. 6(1)(f)) to keep the record",
+            ],
+            [
               "Read and act on your feedback — fix what’s broken and decide what to build",
               "Feedback, including any screenshot you chose to send",
               "Legitimate interests in fixing and improving the Service (Art. 6(1)(f)) — whether to send feedback, and a screenshot with it, is up to you",
@@ -453,6 +479,13 @@ export default function PrivacyPage() {
         />
         <LegalList>
           <li>
+            <Term>18 and older.</Term> The AI features are for people 18 and older, because
+            Google’s terms for its AI don’t allow it to be used by people under 18. Before you
+            first use one, we ask whether you’re 18 or older and keep your answer (not your date of
+            birth); if you say you’re under 18, the AI features stay off and nothing reaches the AI
+            provider. You can change your answer in Settings → Account.
+          </li>
+          <li>
             <Term>Provider.</Term> Our AI provider is currently Google, through the Gemini API.
             Requests travel from our servers through the Playxoft AI gateway
             (ai-proxy.playxoft.com), a service operated by {op} that routes each request to the
@@ -480,6 +513,20 @@ export default function PrivacyPage() {
           <li>
             <Term>Test environments.</Term> On our development and beta environments, SpendChat AI
             answers from a built-in sample, and no request is sent to an AI provider.
+          </li>
+          <li>
+            <Term>AI apps you connect.</Term> You can also connect an AI app of your choice — such
+            as Claude, ChatGPT, Codex or Cursor — through a connection you make in Settings → AI
+            connections (the Model Context Protocol, or MCP). That app then reads and changes your
+            data as you direct it, with your access, within what the connection allows (all your
+            workspaces or one; read only, or read and write — never billing, members, sharing,
+            email, deleting spaces or profiles, or emptying the trash). What it reads goes to that app and its provider
+            and is handled under their terms and privacy policy, not ours, so connect only apps you
+            trust. Each connection&rsquo;s URL is a secret: we store it encrypted so that only you
+            can copy it again, and you can regenerate or revoke it at any time; changing your
+            password stops every connection once you sign in with the new one. We record each action a connection takes — which tool,
+            in which workspace, the ids it touched, whether it worked and when, but never amounts,
+            notes or file contents — and show that log only to you.
           </li>
         </LegalList>
       </LegalSection>
@@ -718,6 +765,7 @@ export default function PrivacyPage() {
             ],
             ["SpendChat AI chats", "Until you delete the chat, leave or are removed from the workspace, or delete your account."],
             ["Voice recordings", "Not stored — discarded once transcribed."],
+            ["AI app connections (MCP)", "Until you revoke the connection or delete your account. A revoked connection stays listed for 30 days, and its record is deleted 12 months after you revoked it, with the last of its activity log. Each logged action is kept for 12 months, then deleted."],
             ["AI usage counts", "About two months (they count your workspace’s monthly allowance), then deleted."],
             ["Server logs, email-sending and billing-request records", "Up to about 30 days."],
             ["Rate-limit counters", "A rolling window of up to one hour."],
@@ -759,6 +807,11 @@ export default function PrivacyPage() {
               </>,
             ],
             ["Support emails", "As long as needed to deal with your request, and for a reasonable period after in case it comes up again."],
+            [
+              "Student discount record",
+              "Five years from when we give the discount — even if you delete your account, so the discount stays one per person — then deleted automatically by a daily job. It holds only the email addresses, how you proved it, the discount and the date. A student ID photo is deleted from our support inbox, with any ID number on it, within 30 days of our checking it.",
+            ],
+            ["Your age answer", "Until you change it or delete your account."],
             // An operational duty, not code: the owner keeps the Telegram chat's auto-delete timer at 12 months or less.
             [
               "Team notifications (Telegram)",
@@ -1041,7 +1094,9 @@ export default function PrivacyPage() {
             this policy describes for everyone, and only to provide the Service: there are no ads
             and no selling of data, analytics never run inside the app, and we never use a teen’s
             data for profiling or targeted advertising. If you’re under {ADULT_AGE}, only say yes
-            to product news emails with your parent’s or guardian’s OK.
+            to product news emails with your parent’s or guardian’s OK. The AI features are off for
+            anyone who tells us they’re under 18 (section 5), and the student discount is for people
+            18 and older.
           </li>
           <li>
             <Term>Parents and guardians</Term> can write to <SupportEmail /> to ask what we hold

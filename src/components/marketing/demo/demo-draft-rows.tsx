@@ -194,7 +194,7 @@ export function DemoDraftRows({
               onChange={(type) => onPatch(row.key, { type })}
             />
             <div className="relative">
-              <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-xs text-muted-foreground">
+              <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-sm text-muted-foreground">
                 {money.currency.symbol}
               </span>
               <Input

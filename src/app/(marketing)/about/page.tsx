@@ -57,7 +57,7 @@ export default function AboutPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 pb-24 pt-10 sm:pt-16">
       {/* Header */}
-      <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
         <Heart className="size-3.5" /> About
       </span>
       <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">

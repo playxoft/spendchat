@@ -217,6 +217,10 @@ new_sqlite_classes = ["RateLimiter"]
 # CONTACT_FORM_SECRET, APPEAL_TOKEN_SECRET (both optional — each falls back to
 # an existing secret; see .env.example), PROMO_CODE_SECRET (optional too, but set
 # it before the first promo code: changing it invalidates every code made),
+# MCP_SECRET (optional — seals AI connection URLs so their owners can copy them
+# again; without it they're sealed under PROMO_CODE_SECRET, so set it before the
+# first connection: changing it means existing URLs can't be shown, only
+# regenerated — they keep working),
 # TELEGRAM_BOT_TOKEN, TELEGRAM_ALERTS_CHAT_ID (your Telegram user id, or a private
 # group's id) — without both, no ops alerts):
 #

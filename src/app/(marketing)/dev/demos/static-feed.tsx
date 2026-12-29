@@ -37,7 +37,7 @@ export function StaticFeed({ profile }: { profile: DemoProfile }) {
       header={
         <div className="flex h-14 shrink-0 items-center justify-between border-b px-4">
           <div>
-            <p className="text-xs text-muted-foreground">Balance this month</p>
+            <p className="text-sm text-muted-foreground">Balance this month</p>
             <p className="text-lg font-semibold tabular-nums">
               {formatMoney(feed.balanceMinor, money.code, money.locale)}
             </p>

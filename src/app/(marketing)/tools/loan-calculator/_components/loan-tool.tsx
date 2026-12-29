@@ -345,7 +345,7 @@ export function LoanTool() {
                   onChange={(v) => set({ x: v })}
                   options={MODE_OPTIONS}
                 />
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                   Reducing the tenure keeps your EMI and ends the loan sooner — it saves the most
                   interest. Reducing the EMI keeps the end date and lowers each payment.
                 </p>
@@ -436,7 +436,7 @@ function SplitBar({ principal, interest, locale }: { principal: number; interest
         {share < 100 && <div className={SWATCH.principal} style={{ width: `${100 - share}%` }} />}
         {share > 0 && <div className={SWATCH.interest} style={{ width: `${share}%` }} />}
       </div>
-      <div className="mt-2 flex justify-between gap-3 text-xs text-muted-foreground tabular-nums" aria-hidden>
+      <div className="mt-2 flex justify-between gap-3 text-sm text-muted-foreground tabular-nums" aria-hidden>
         <span className="inline-flex items-center gap-1.5">
           <span className={cn("size-2 rounded-full", SWATCH.principal)} />
           Principal {pct(100 - share)}

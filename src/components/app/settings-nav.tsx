@@ -12,7 +12,7 @@ import {
   Info,
   Landmark,
   Palette,
-  ShieldCheck,
+  Plug,
   Tags,
   TextCursorInput,
   UserRound,
@@ -36,6 +36,8 @@ export const SETTINGS_SECTIONS = [
   // "#", not the lucide tag glyph: that one is a near-twin of the `Tags` icon
   // on the Categories row directly above, and the two rows read as one.
   { href: "/app/settings/tags", label: "Tags", icon: Hash },
+  // MCP connection URLs for Claude, ChatGPT, Codex… (`lib/mcp`).
+  { href: "/app/settings/connections", label: "AI connections", icon: Plug },
   { href: "/app/settings/shortcuts", label: "Shortcuts", icon: Keyboard },
   // Last, and it carries the AGPL section 13 source offer — see the page.
   { href: "/app/settings/about", label: "About", icon: Info },
@@ -45,17 +47,12 @@ export const SETTINGS_SECTIONS = [
  * Secondary settings navigation: a left rail on desktop, a horizontal
  * scrollable tab row on mobile.
  */
-/**
- * Site admins only (`ADMIN_EMAILS`) — the console 404s for everyone else, and
- * the link isn't rendered for them. It leaves Settings for the `/admin`
- * console, which has no workspace or profile, so it never carries `?profile=`.
- */
-const ADMIN_SECTION = { href: "/admin", label: "Admin", icon: ShieldCheck } as const;
-
-export function SettingsNav({ showAdmin = false }: { showAdmin?: boolean }) {
+// The site admin console (`/admin`) is reached from the profile drop-down
+// only (`user-menu.tsx`), never from this list: Settings is about your own
+// account and workspace, and the console is about everyone's.
+export function SettingsNav() {
   const pathname = usePathname();
   const profile = useSearchParams().get("profile");
-  const sections = showAdmin ? [...SETTINGS_SECTIONS, ADMIN_SECTION] : SETTINGS_SECTIONS;
 
   return (
     <nav
@@ -67,12 +64,12 @@ export function SettingsNav({ showAdmin = false }: { showAdmin?: boolean }) {
       // saying the rest are there.
       className="scrollbar-slim flex gap-1 overflow-x-auto pb-2 lg:w-44 lg:shrink-0 lg:flex-col lg:overflow-visible lg:pb-0"
     >
-      {sections.map((s) => {
+      {SETTINGS_SECTIONS.map((s) => {
         const active = pathname === s.href || pathname.startsWith(`${s.href}/`);
         return (
           <Link
             key={s.href}
-            href={s.href === ADMIN_SECTION.href ? s.href : hrefWithProfile(s.href, profile)}
+            href={hrefWithProfile(s.href, profile)}
             aria-current={active ? "page" : undefined}
             className={cn(
               "flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",

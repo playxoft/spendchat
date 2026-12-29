@@ -263,7 +263,7 @@ export function SiteNav({
                   }
                   className={cn(
                     "rounded-full px-3 py-1.5 text-sm transition-colors hover:bg-accent hover:text-foreground",
-                    current ? "bg-accent text-foreground" : "text-muted-foreground",
+                    current ? "bg-accent text-foreground" : "text-foreground/80",
                   )}
                 >
                   {item.label}
@@ -354,7 +354,7 @@ export function SiteNav({
                         }
                         className={cn(
                           "flex-1 rounded-lg px-3 py-2.5 text-base font-medium transition-colors hover:bg-accent hover:text-foreground",
-                          current ? "bg-accent text-foreground" : "text-muted-foreground",
+                          current ? "bg-accent text-foreground" : "text-foreground/80",
                         )}
                       >
                         {item.label}
@@ -388,12 +388,12 @@ export function SiteNav({
                     onClick={() =>
                       trackEvent("outbound_click", { destination: "github", location: "nav_mobile" })
                     }
-                    className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
                   >
                     <GithubIcon className="size-[18px] shrink-0" />
                     <span className="flex min-w-0 flex-col leading-tight">
                       View repo on GitHub
-                      <span className="text-xs font-normal text-muted-foreground">
+                      <span className="text-sm font-normal text-muted-foreground">
                         Open source
                       </span>
                     </span>

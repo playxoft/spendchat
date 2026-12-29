@@ -26,7 +26,7 @@ export async function onRequestError(
   // context from the request itself — at least requestId + platform are recorded
   // (an unhandled throw generally means auth never resolved a user/workspace).
   const path = pathOnly(request.path);
-  const fallbackPlatform = path.startsWith("/api/v1") ? "api" : "web";
+  const fallbackPlatform = path.startsWith("/api/v1") ? "api" : path.startsWith("/mcp") || path.startsWith("/api/mcp") ? "mcp" : "web";
   // What's logged is the route, never the real path: a path can carry a
   // credential (`/share/<token>`, `/invite/<token>`, `/appeal/v1.<payload>.<sig>`)
   // and the query after it anything at all. Next's route pattern

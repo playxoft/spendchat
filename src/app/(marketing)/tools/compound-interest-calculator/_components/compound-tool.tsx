@@ -148,7 +148,7 @@ export function CompoundTool() {
         label: (
           <>
             In today&apos;s money{" "}
-            <span className="text-xs">({pc(inflation.value!)} inflation)</span>
+            <span className="text-sm">({pc(inflation.value!)} inflation)</span>
           </>
         ),
         value: money(result.real),

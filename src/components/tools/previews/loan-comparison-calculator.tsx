@@ -28,26 +28,27 @@ function Offer({
     <div
       className={cn(
         paper,
-        "relative w-[6.25rem] p-2 text-[8px] leading-tight transition-transform duration-300",
-        best && "ring-emerald-400 motion-safe:group-hover:-translate-y-1",
+        "relative w-28 p-2 text-sm leading-tight transition-transform duration-300",
+        // Room under the "Cheapest" badge, so it never covers the offer's name.
+        best && "pt-5 ring-emerald-400 motion-safe:group-hover:-translate-y-1",
       )}
     >
       <p className="font-semibold tracking-wider text-neutral-500">{name}</p>
-      <p className="mt-1 text-[15px] font-bold tabular-nums">{rate}</p>
+      <p className="mt-1 text-base font-bold tabular-nums">{rate}</p>
       <p
         className={cn(
           "-mx-1 mt-1 rounded px-1 tabular-nums transition-colors duration-300",
           !best && "group-hover:bg-rose-100 group-hover:text-rose-900",
         )}
       >
-        + {fees} fees
+        {fees} fees
       </p>
-      <p className="mt-1.5 flex justify-between border-t border-neutral-200 pt-1 font-bold tabular-nums">
-        <span>Total</span>
-        <span>{total}</span>
+      <p className="mt-1.5 border-t border-neutral-200 pt-1 tabular-nums">
+        <span className="block text-neutral-500">Total</span>
+        <span className="block font-bold">{total}</span>
       </p>
       {best && (
-        <span className="absolute -top-2 -right-2 inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[8px] font-semibold text-emerald-800 shadow-sm ring-1 ring-emerald-300 transition-transform duration-300 ease-[cubic-bezier(0.2,1.8,0.4,1)] group-hover:scale-110">
+        <span className="absolute -top-2 -right-2 inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-sm font-semibold text-emerald-800 shadow-sm ring-1 ring-emerald-300 transition-transform duration-300 ease-[cubic-bezier(0.2,1.8,0.4,1)] group-hover:scale-110">
           <FaCheck className="size-2" aria-hidden /> Cheapest
         </span>
       )}
@@ -59,7 +60,7 @@ export function Preview() {
   return (
     <div className="flex items-center gap-2" aria-hidden>
       <Offer name="OFFER A" rate="10.5%" fees="₹12,000" total="₹1,56,817" />
-      <span className="text-[10px] font-semibold text-muted-foreground">vs</span>
+      <span className="text-sm font-semibold text-muted-foreground">vs</span>
       <Offer name="OFFER B" rate="11%" fees="₹2,500" total="₹1,54,773" best />
     </div>
   );

@@ -88,7 +88,7 @@ export function ComparePage({
 
       {/* Hero */}
       <header className="mx-auto max-w-3xl text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm text-muted-foreground">
           <Scale className="size-3.5" />
           Compare
         </span>

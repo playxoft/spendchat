@@ -142,6 +142,12 @@ export default function TermsPage() {
           doing so by the laws that apply to you, including economic sanctions laws.
         </p>
         <p>
+          <Term>2.3A AI features are for adults.</Term> AI entry, voice entry and SpendChat AI are
+          for people 18 and older, because our AI provider’s terms don’t allow its use by people
+          under 18. Before you first use one, we ask whether you’re 18 or older; answer truthfully.
+          If you’re under 18, they stay off, and everything else in the Service works the same.
+        </p>
+        <p>
           <Term>2.4 Using the Service for an organisation.</Term> If you use the Service on
           behalf of a company, firm or other organisation, you confirm that you are authorised to
           accept these Terms on its behalf, and “you” includes that organisation. An organisation
@@ -438,6 +444,18 @@ export default function TermsPage() {
           <Term>9.7 No automated decisions about you.</Term> AI features produce suggestions and
           answers for you to review. They do not make decisions about you that have legal or
           similarly significant effects.
+        </p>
+        <p>
+          <Term>9.8 AI apps you connect.</Term> You may connect a third-party AI app (such as
+          Claude, ChatGPT, Codex or Cursor) through an MCP connection you make in Settings. That
+          app acts on your behalf, with your access and within the connection&rsquo;s limits, and
+          you are responsible for what it does — as if you had done it yourself — so connect only
+          apps you trust and check what they change. Keep each connection URL secret, as you would
+          a password; revoke or regenerate it if it may have been exposed. The app, its provider
+          and how they handle your data are governed by their own terms, not these (section 16).
+          Connections are subject to the daily allowance of actions and the rate limits that
+          protect the Service, and we may suspend a connection that is used abusively or that
+          threatens the stability of the Service.
         </p>
       </LegalSection>
 

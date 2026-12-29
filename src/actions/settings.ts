@@ -5,6 +5,7 @@ import { getCurrentWorkspace, requireUser } from "@/lib/auth";
 import { runAction, type ActionResult } from "@/lib/action-result";
 import * as settingsService from "@/services/settings";
 import * as termsService from "@/services/terms";
+import { setAgeGroup } from "@/lib/ai-age";
 
 function revalidateAll() {
   revalidatePath("/app/settings");
@@ -291,6 +292,25 @@ export async function setCollapsedSpaces(ids: string[]): Promise<ActionResult> {
       await settingsService.updateCollapsedSpaces(user.id, ids);
       return {};
     },
+    { userId: user.id, rateLimit: "read" },
+  );
+}
+
+/**
+ * Record the person's answer to "Are you 18 or older?" — what the AI features
+ * check (`lib/ai-age.ts`). Asked by the app's age dialog the first time they
+ * use AI, and changeable in Settings → Account.
+ */
+export async function answerAiAge(input: { adult: boolean }): Promise<ActionResult<{ ageGroup: "adult" | "minor" }>> {
+  const user = await requireUser();
+  return runAction(
+    "answerAiAge",
+    async () => {
+      const ageGroup = await setAgeGroup(user.id, input);
+      revalidatePath("/app/settings", "layout");
+      return { ageGroup };
+    },
+    // A one-off write about the person's own account, like a UI pref.
     { userId: user.id, rateLimit: "read" },
   );
 }
