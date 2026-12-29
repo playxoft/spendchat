@@ -206,9 +206,10 @@ export function IntroVideo({ className }: { className?: string }) {
     void frame.current?.requestFullscreen?.().catch(() => {});
   }
 
-  function seek(to: number) {
+  /** While dragging, seek only within what's loaded; on release, for real (YouTube's `allowSeekAhead`). */
+  function seek(to: number, final: boolean) {
     if (!time.duration) return;
-    command("seekTo", [to, true]);
+    command("seekTo", [to, final]);
     setTime((t) => ({ ...t, current: to }));
   }
 
@@ -293,7 +294,9 @@ export function IntroVideo({ className }: { className?: string }) {
               max={Math.max(1, Math.round(time.duration))}
               step={1}
               value={Math.min(Math.round(time.current), Math.max(1, Math.round(time.duration)))}
-              onChange={(e) => seek(Number(e.target.value))}
+              onChange={(e) => seek(Number(e.target.value), false)}
+              onPointerUp={(e) => seek(Number(e.currentTarget.value), true)}
+              onKeyUp={(e) => seek(Number(e.currentTarget.value), true)}
               disabled={!time.duration}
               aria-label="Position in the video"
               aria-valuetext={`${clock(time.current)} of ${clock(time.duration)}`}

@@ -155,6 +155,8 @@ export type MyStudentApplication = {
   decidedAt: string | null;
   /** When the confirmation link stops working, while it's waiting for it. */
   linkExpiresAt: string | null;
+  /** Waiting for a link that has already run out (the daily clean-up hasn't deleted it yet). */
+  linkExpired: boolean;
   rejectReason: StudentRejectReason | null;
   /** The admin's note, when they wrote one. */
   rejectNote: string | null;
@@ -214,6 +216,7 @@ async function toMine(row: StudentApplicationRow): Promise<MyStudentApplication>
     confirmed: row.confirmedAt !== null,
     decidedAt: row.decidedAt?.toISOString() ?? null,
     linkExpiresAt: row.status === "awaiting_email" ? (row.tokenExpiresAt?.toISOString() ?? null) : null,
+    linkExpired: row.status === "awaiting_email" && (!row.tokenExpiresAt || row.tokenExpiresAt <= new Date()),
     rejectReason: (row.rejectReason as StudentRejectReason | null) ?? null,
     rejectNote: row.rejectNote,
     code: row.status === "approved" ? await unseal(row.codeSealed, CODE_PURPOSE, studentSealSecret()) : null,
@@ -486,11 +489,7 @@ export async function confirmStudentApplication(token: string, now: Date = new D
 
   const account = await accountOf(row.userId);
   if (await findStudentRecord([row.email, account?.email ?? ""])) {
-    await db
-      .update(studentApplications)
-      .set({ status: "rejected", rejectReason: "already_used", decidedAt: now, photoKey: null, photoType: null, photoBytes: null, updatedAt: now })
-      .where(eq(studentApplications.id, row.id));
-    await deleteObjects([row.photoKey]);
+    if (!(await closeAsAlreadyUsed(row, now))) return { outcome: "invalid" }; // withdrawn in the meantime
     return { outcome: "rejected", reason: "already_used", message: STUDENT_REJECT_REASONS.already_used };
   }
 
@@ -504,6 +503,11 @@ export async function confirmStudentApplication(token: string, now: Date = new D
         validUntil: LONG_DATE.format(endOfDay(issued.lastDay).getTime() - 1),
       };
     } catch (err) {
+      if (isAlreadyVerified(err)) {
+        // Another account got there first with this address: say so, don't leave it waiting forever.
+        if (!(await closeAsAlreadyUsed(row, now))) return { outcome: "invalid" };
+        return { outcome: "rejected", reason: "already_used", message: STUDENT_REJECT_REASONS.already_used };
+      }
       logger.warn(`A student's college email was confirmed but the code couldn't be made, so it waits for an admin: ${describeError(err)}`, {
         event: "student.auto_approve_failed",
         applicationId: row.id,
@@ -511,8 +515,34 @@ export async function confirmStudentApplication(token: string, now: Date = new D
       });
     }
   }
+  // Withdrawn in another tab the instant after the click: nothing to wait for.
+  const [still] = await db
+    .select({ status: studentApplications.status })
+    .from(studentApplications)
+    .where(eq(studentApplications.id, row.id))
+    .limit(1);
+  if (still?.status !== "in_review") return { outcome: "invalid" };
   notifyStudentApplication(row.id);
   return { outcome: "review", workingDays: STUDENT_REPLY_WORKING_DAYS };
+}
+
+function isAlreadyVerified(err: unknown): boolean {
+  return err instanceof ApiError && err.code === "student_already_verified";
+}
+
+/**
+ * Close a waiting application whose address (or account) already had the
+ * discount — once per person. Only from `in_review`, so a withdrawal that got
+ * in first stands. False when it wasn't waiting any more.
+ */
+async function closeAsAlreadyUsed(row: Pick<StudentApplicationRow, "id" | "photoKey">, now: Date): Promise<boolean> {
+  const done = await getDb()
+    .update(studentApplications)
+    .set({ status: "rejected", rejectReason: "already_used", decidedAt: now, photoKey: null, photoType: null, photoBytes: null, updatedAt: now })
+    .where(and(eq(studentApplications.id, row.id), eq(studentApplications.status, "in_review")))
+    .returning({ id: studentApplications.id });
+  if (done.length > 0) await deleteObjects([row.photoKey]);
+  return done.length > 0;
 }
 
 // ── Making the code ────────────────────────────────────────────────────────
@@ -714,11 +744,12 @@ export async function changeStudentCodePeriod(userId: string, input: unknown, no
   }
 
   const config = requireBillingConfig();
+  // Every provider call counts against the person's hourly cap — the read too.
+  await reserveBillingCall(userId, "createDiscount");
   const current = parseDiscount(await dodo.getDiscount(config, row.discountId), config.products);
   if (current && current.used > 0) {
     throw conflict("Your code has already been used, so its billing period can't change now.");
   }
-  await reserveBillingCall(userId, "createDiscount");
   const { discount, codeSealed } = await makeStudentDiscount(config, period, lastDay, "student-form");
   try {
     await getDb().transaction(async (tx) => {
@@ -758,11 +789,12 @@ export async function changeStudentCodePeriod(userId: string, input: unknown, no
  * outage; a site admin can still approve it by hand.
  */
 export async function retryWaitingStudentCodes(now: Date = new Date()): Promise<{ tried: number; approved: number }> {
+  // Least recently tried first: a failure bumps `updated_at`, so the queue rotates.
   const waiting = await getDb()
     .select()
     .from(studentApplications)
     .where(and(eq(studentApplications.status, "in_review"), eq(studentApplications.proof, "college_email")))
-    .orderBy(studentApplications.createdAt)
+    .orderBy(studentApplications.updatedAt)
     .limit(STUDENT_CODE_RETRIES_PER_RUN);
   let approved = 0;
   for (const row of waiting) {
@@ -770,6 +802,15 @@ export async function retryWaitingStudentCodes(now: Date = new Date()): Promise<
       await issueStudentCode(row, null, now);
       approved++;
     } catch (err) {
+      if (isAlreadyVerified(err)) {
+        // It can never succeed: once per person. Close it instead of trying daily forever.
+        await closeAsAlreadyUsed(row, now);
+        continue;
+      }
+      await getDb()
+        .update(studentApplications)
+        .set({ updatedAt: now })
+        .where(and(eq(studentApplications.id, row.id), eq(studentApplications.status, "in_review")));
       logger.warn(`Retrying a student's code failed again; it stays with the admins: ${describeError(err)}`, {
         event: "student.code_retry_failed",
         applicationId: row.id,

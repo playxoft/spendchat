@@ -418,6 +418,24 @@ describe("keeping nothing longer than promised", () => {
     expect(vi.mocked(sendEmail).mock.calls.some(([m]) => m.to === "una@example.com" && m.text?.includes("STUUNA01"))).toBe(true);
   });
 
+  it("closes a waiting college email that can never get a code (the address already had it) instead of retrying forever", async () => {
+    await registerUser("una");
+    await registerUser("wes");
+    unconfigureBilling();
+    await submitStudentApplication(uid("una"), form({ email: "una@mit.edu" }), null);
+    await confirmStudentApplication(tokenSentTo("una@mit.edu"));
+    await submitStudentApplication(uid("wes"), form({ email: "una@mit.edu" }), null);
+    await confirmStudentApplication(tokenSentTo("una@mit.edu"));
+    expect(await retryWaitingStudentCodes()).toEqual({ tried: 2, approved: 0 });
+
+    configureBilling();
+    vi.mocked(dodo.createDiscount).mockResolvedValueOnce(discount("dsc_una", "STUUNA01"));
+    expect(await retryWaitingStudentCodes()).toEqual({ tried: 2, approved: 1 });
+    const statuses = [await appOf("una"), await appOf("wes")].map((a) => `${a.status}:${a.rejectReason ?? ""}`).sort();
+    expect(statuses).toEqual(["approved:", "rejected:already_used"]);
+    expect(await retryWaitingStudentCodes()).toEqual({ tried: 0, approved: 0 });
+  });
+
   it("deletes a waiting photo with the account", async () => {
     signInAs("quin");
     await bootstrapUser("quin");

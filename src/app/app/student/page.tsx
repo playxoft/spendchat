@@ -131,6 +131,15 @@ function StatusCard({ status }: { status: StudentStatus }) {
 
   switch (a.status) {
     case "awaiting_email":
+      // Between the link running out and the daily clean-up, say so rather than show a past time.
+      if (a.linkExpired) {
+        return (
+          <Card icon={CircleAlert} title="Your confirmation link has expired" tone="warn">
+            The link we sent to <strong className="break-all font-medium text-foreground">{a.email}</strong> wasn&apos;t
+            clicked within {STUDENT_CONFIRM_HOURS} hours. Send it again below.
+          </Card>
+        );
+      }
       return (
         <Card icon={MailCheck} title="Check your inbox" action={<WithdrawButton />}>
           We sent a link to <strong className="break-all font-medium text-foreground">{a.email}</strong>. Click it to

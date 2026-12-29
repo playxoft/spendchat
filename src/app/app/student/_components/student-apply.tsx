@@ -44,6 +44,8 @@ const EMAIL_LIKE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Photos larger than this on their long side, or than `KEEP_BYTES`, are shrunk to a JPEG before upload. */
 const MAX_SIDE = 2400;
 const KEEP_BYTES = 4 * 1024 * 1024;
+/** The preview's long side — the only copy of the photo kept on the page. */
+const PREVIEW_MAX = 704;
 
 type PreparedPhoto = { blob: Blob; name: string; bitmap: ImageBitmap };
 
@@ -54,27 +56,39 @@ type PreparedPhoto = { blob: Blob; name: string; bitmap: ImageBitmap };
  * when it can't be read or is still too big.
  */
 async function preparePhoto(file: File): Promise<PreparedPhoto | null> {
-  let bitmap: ImageBitmap;
+  let full: ImageBitmap;
   try {
-    bitmap = await createImageBitmap(file);
+    // Turned the way the camera says, so a shrunk portrait photo isn't sideways.
+    full = await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch {
     return null;
   }
-  const longSide = Math.max(bitmap.width, bitmap.height);
-  if (PHOTO_TYPES.includes(file.type) && file.size <= KEEP_BYTES && longSide <= MAX_SIDE) {
-    return { blob: file, name: file.name, bitmap };
+  try {
+    const longSide = Math.max(full.width, full.height);
+    let blob: Blob = file;
+    let name = file.name;
+    if (!PHOTO_TYPES.includes(file.type) || file.size > KEEP_BYTES || longSide > MAX_SIDE) {
+      const scale = Math.min(1, MAX_SIDE / longSide);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(full.width * scale));
+      canvas.height = Math.max(1, Math.round(full.height * scale));
+      canvas.getContext("2d")?.drawImage(full, 0, 0, canvas.width, canvas.height);
+      const shrunk = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+      if (!shrunk || shrunk.size > STUDENT_PHOTO_MAX_BYTES) return null;
+      blob = shrunk;
+      name = file.name.replace(/\.[^.]*$/, "") + ".jpg";
+    }
+    // Only a small copy is kept for the preview; the full-size one is let go now.
+    const fit = Math.min(1, PREVIEW_MAX / longSide);
+    const bitmap = await createImageBitmap(full, {
+      resizeWidth: Math.max(1, Math.round(full.width * fit)),
+      resizeHeight: Math.max(1, Math.round(full.height * fit)),
+      resizeQuality: "medium",
+    });
+    return { blob, name, bitmap };
+  } finally {
+    full.close();
   }
-  const scale = Math.min(1, MAX_SIDE / longSide);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-  if (!blob || blob.size > STUDENT_PHOTO_MAX_BYTES) {
-    bitmap.close();
-    return null;
-  }
-  return { blob, name: file.name.replace(/\.[^.]*$/, "") + ".jpg", bitmap };
 }
 
 /** The chosen photo, drawn on a canvas — the file never becomes markup or a URL on the page. */
