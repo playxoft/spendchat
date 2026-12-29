@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { mcpActivity, mcpConnections, users, workspaces } from "@/db/schema";
@@ -208,7 +208,7 @@ export async function regenerateConnection(userId: string, id: string, origin: s
   const [hash, sealed] = await Promise.all([secretHash(secret), sealConnectionSecret(secret)]);
   await getDb()
     .update(mcpConnections)
-    .set({ tokenHash: hash, tokenSealed: sealed, secretIssuedAt: new Date() })
+    .set({ tokenHash: hash, tokenSealed: sealed, secretIssuedAt: sql`now()` })
     .where(and(eq(mcpConnections.id, id), eq(mcpConnections.userId, userId)));
   return { url: connectionUrl(origin, secret) };
 }
@@ -229,12 +229,16 @@ export async function updateConnection(userId: string, id: string, input: unknow
     .where(and(eq(mcpConnections.id, id), eq(mcpConnections.userId, userId)));
 }
 
-/** Stop a connection for good. Its activity stays readable (for 30 days in the list, a year in the log). */
+/**
+ * Stop a connection for good. Its activity stays readable (for 30 days in the
+ * list, a year in the log); the sealed copy of its URL is wiped at once — it can
+ * never be shown again — and the row goes with the last of its log.
+ */
 export async function revokeConnection(userId: string, id: string): Promise<void> {
   await ownLive(userId, id);
   await getDb()
     .update(mcpConnections)
-    .set({ revokedAt: new Date() })
+    .set({ revokedAt: new Date(), tokenSealed: "" })
     .where(and(eq(mcpConnections.id, id), eq(mcpConnections.userId, userId), isNull(mcpConnections.revokedAt)));
 }
 

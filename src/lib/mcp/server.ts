@@ -32,7 +32,7 @@ import {
   type McpServerSpec,
   type ToolCallResult,
 } from "./protocol";
-import { describeTool, toToolResult, type AnyTool, type McpToolContext } from "./tool-kit";
+import { describeTool, toToolResult, type AnyTool, type McpToolContext, type ToolKind } from "./tool-kit";
 import { findTool, toolsFor } from "./tools";
 import { isConnectionSecret } from "./tokens";
 
@@ -227,6 +227,44 @@ class McpRequest {
     return found;
   }
 
+  /**
+   * The per-minute/hour limits (the same buckets the app counts), then the
+   * day's allowance. A refusal comes back as a tool result; a refused call
+   * isn't counted or logged. A failure in the checks themselves (the limiter
+   * or the database) is logged here, so it never reaches the client as a bare
+   * "Internal error" nobody can trace.
+   */
+  private async admit(name: string, kind: ToolKind): Promise<ToolCallResult | null> {
+    const { user, connection } = this.resolved;
+    try {
+      try {
+        await startRateLimit(user.id, kind === "read" ? "read" : "create").enforce(() => this.bestPlan());
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 429) return errorResult(err.message, "rate_limited");
+        throw err;
+      }
+      const plan = await this.bestPlan();
+      const cap = MCP_DAILY_CALLS[plan];
+      if ((await reserveDailyCall(user.id, cap)) === null) {
+        const next = plan === "free" ? " Plus raises it to 2,000 a day." : plan === "plus" ? " Pro raises it to 5,000 a day." : "";
+        return errorResult(
+          `You've used today's ${cap.toLocaleString("en-US")} SpendChat actions over MCP (${PLAN_NAMES[plan]}). They reset at 00:00 UTC.${next}`,
+          "mcp_daily_limit",
+        );
+      }
+      return null;
+    } catch (err) {
+      if (err instanceof ApiError) return errorResult(withDetails(err), err.code);
+      logger.error(`MCP tool ${name} couldn't be checked against its limits: ${describeError(err)}`, {
+        event: "mcp.admit_failed",
+        tool: name,
+        connectionId: connection.id,
+        error: err,
+      });
+      return errorResult("Something went wrong on SpendChat's side. Try again in a moment.", "internal_error");
+    }
+  }
+
   private async callTool(name: string, args: Record<string, unknown>): Promise<ToolCallResult> {
     const { connection, user } = this.resolved;
     const tool = findTool(name);
@@ -240,24 +278,8 @@ class McpRequest {
       );
     }
 
-    // Per-minute/hour limits first — the same buckets the app counts.
-    try {
-      await startRateLimit(user.id, tool.kind === "read" ? "read" : "create").enforce(() => this.bestPlan());
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 429) return errorResult(err.message, "rate_limited");
-      throw err;
-    }
-
-    // Then the day's allowance; a refused call isn't counted or logged.
-    const plan = await this.bestPlan();
-    const cap = MCP_DAILY_CALLS[plan];
-    if ((await reserveDailyCall(user.id, cap)) === null) {
-      const next = plan === "free" ? " Plus raises it to 2,000 a day." : plan === "plus" ? " Pro raises it to 5,000 a day." : "";
-      return errorResult(
-        `You've used today's ${cap.toLocaleString("en-US")} SpendChat actions over MCP (${PLAN_NAMES[plan]}). They reset at 00:00 UTC.${next}`,
-        "mcp_daily_limit",
-      );
-    }
+    const refused = await this.admit(name, tool.kind);
+    if (refused) return refused;
 
     const started = Date.now();
     const targets: string[] = [];
@@ -364,7 +386,7 @@ export function serverInstructions(access: "read" | "write", pinned: boolean): s
     "Amounts are in major units of the workspace currency (12.50, not 1250).",
     access === "read"
       ? "This connection is read-only."
-      : "Deleting moves things to the trash, restorable for 30 days. Confirm with the person before deleting or voiding anything.",
-    "Billing, members and sharing, emails, and deleting anything for good are done in the SpendChat app, not here.",
+      : "Deleted transactions, files and folders go to the trash, restorable for 30 days; deleting a budget, category or tag is permanent. Confirm with the person before deleting or voiding anything.",
+    "Billing, members and sharing, emails, emptying the trash and deleting spaces or profiles are done in the SpendChat app, not here.",
   ].join(" ");
 }

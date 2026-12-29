@@ -30,7 +30,7 @@ const faqs = [
   },
   {
     q: "Is my connection URL safe to share?",
-    a: "No — treat it like a password. Anyone with it can act as you within that connection. You can copy it again, regenerate it (the old one stops at once) or revoke it in Settings → AI connections, and a password change stops every connection until you regenerate it.",
+    a: "No — treat it like a password. Anyone with it can act as you within that connection. You can copy it again, regenerate it (the old one stops at once) or revoke it in Settings → AI connections, and a password change stops every connection (from your first sign-in with the new password) until you regenerate it. If the URL may have leaked, revoke or regenerate it straight away.",
   },
   {
     q: "What does SpendChat keep about what the app did?",

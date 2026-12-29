@@ -5,15 +5,17 @@ import { fromMinorUnits } from "@/lib/money";
 import {
   countTransactions,
   getCategoryBreakdown,
-  getMonthlyTrend,
+  getMonthlyTotals,
   getSummary,
   getTransactionById,
   listTransactions,
   type TxnFilters,
 } from "@/lib/queries";
 import { transactionInputSchema, txnTagIdsSchema } from "@/lib/validation";
+import { listCategories } from "@/services/categories";
+import { listTxnTags } from "@/services/tags";
 import {
-  createTransaction,
+  createTransactionId,
   deleteTransactions,
   updateTransaction,
   updateTransactions,
@@ -105,7 +107,7 @@ export const ADD_TRANSACTIONS_MAX = 50;
 export const addTransactionsTool = defineTool({
   name: "add_transactions",
   title: "Add transactions",
-  description: `Add 1–${ADD_TRANSACTIONS_MAX} income or expense entries. Amounts are in the workspace currency, in major units (12.50, not 1250). Use category, profile and tag ids from get_workspace_overview; without a profileId the entry goes to the workspace's first profile you can edit. Each item is added on its own: the result lists what was created and what failed and why.`,
+  description: `Add 1–${ADD_TRANSACTIONS_MAX} income or expense entries. Amounts are in the workspace currency, in major units (12.50, not 1250). Use category, profile and tag ids from get_workspace_overview; without a profileId the entry goes to the workspace's first profile you can edit; a profileId you can't add to fails that item. Each item is added on its own: the result lists what was created and what failed and why.`,
   kind: "write",
   input: z.object({
     workspaceId: workspaceIdArg,
@@ -115,12 +117,41 @@ export const addTransactionsTool = defineTool({
     const ws = await ctx.workspace(args.workspaceId);
     const created: ReturnType<typeof transactionView>[] = [];
     const failed: { index: number; error: string }[] = [];
+    // The app's create quietly drops a category or tag id from another
+    // workspace; a model that kept ids from the wrong one should hear about it.
+    const needsIds = args.items.some((i) => i.categoryId || i.tagIds?.length);
+    const [categoryIds, tagIds] = needsIds
+      ? await Promise.all([listCategories(ws.id), listTxnTags(ws.id)]).then(
+          ([cs, ts]) => [new Set(cs.map((c) => c.id)), new Set(ts.map((t) => t.id))] as const,
+        )
+      : [new Set<string>(), new Set<string>()];
     for (const [index, item] of args.items.entries()) {
+      if (item.categoryId && !categoryIds.has(item.categoryId)) {
+        failed.push({ index, error: "categoryId isn't a category of this workspace (see get_workspace_overview)" });
+        continue;
+      }
+      if (item.tagIds?.some((id) => !tagIds.has(id))) {
+        failed.push({ index, error: "A tagId isn't a tag of this workspace (see get_workspace_overview)" });
+        continue;
+      }
       try {
-        const row = await createTransaction(ctx.user.id, ws.id, item, { currency: ws.currency, locale: ws.locale });
-        created.push(transactionView(row, ws.currency));
-        ctx.touch(`txn:${row.id}`);
+        // A named profile is honoured or refused — never swapped for another one.
+        const { id } = await createTransactionId(
+          ctx.user.id,
+          ws.id,
+          item,
+          { currency: ws.currency, locale: ws.locale },
+          { strictProfile: Boolean(item.profileId) },
+        );
+        ctx.touch(`txn:${id}`);
+        const row = await getTransactionById(ctx.user.id, ws.id, id);
+        if (row) created.push(transactionView(row, ws.currency));
       } catch (err) {
+        // One profile the person can't add to fails that item only.
+        if (err instanceof ApiError && err.code === "forbidden" && item.profileId) {
+          failed.push({ index, error: `${err.message} (profileId ${item.profileId})` });
+          continue;
+        }
         // A plan or permission refusal applies to every item alike: stop rather than repeat it 50 times.
         if (err instanceof ApiError && (err.status === 403 || err.status === 429)) {
           if (created.length === 0) throw err;
@@ -299,12 +330,14 @@ export const spendingReportTool = defineTool({
   async run(ctx, args) {
     const ws = await ctx.workspace(args.workspaceId);
     const filters = toFilters(args);
+    // By month counts from 1 January when no start is given — the totals too, so the two agree.
+    if (args.groupBy === "month" && !filters.from) filters.from = `${new Date().getUTCFullYear()}-01-01`;
     const money = (minor: number) => amountText(minor, ws.currency);
     // The totals always show income and expense side by side; `type` only picks the breakdown.
     const summary = await getSummary(ctx.user.id, ws.id, { ...filters, type: undefined });
     const base = {
       currency: currencyInfo(ws.currency),
-      period: { from: args.from ?? null, to: args.to ?? null },
+      period: { from: filters.from ?? null, to: filters.to ?? null },
       income: money(summary.income),
       expense: money(summary.expense),
       balance: money(summary.balance),
@@ -321,18 +354,11 @@ export const spendingReportTool = defineTool({
       };
     }
     if (args.groupBy === "month") {
-      const from = args.from ?? `${new Date().getUTCFullYear()}-01-01`;
-      const rows = await getMonthlyTrend(ctx.user.id, ws.id, from, args.profileId);
-      const months = new Map<string, { month: string; income: number; expense: number }>();
-      for (const r of rows) {
-        if (args.to && r.month > args.to.slice(0, 7)) continue;
-        const m = months.get(r.month) ?? { month: r.month, income: 0, expense: 0 };
-        m[r.type] = r.total;
-        months.set(r.month, m);
-      }
+      // Every filter applies (category, tags, search, profile, exact dates), like the totals above.
+      const months = await getMonthlyTotals(ctx.user.id, ws.id, { ...filters, type: undefined });
       return {
         ...base,
-        byMonth: [...months.values()].map((m) => ({ month: m.month, income: money(m.income), expense: money(m.expense) })),
+        byMonth: months.map((m) => ({ month: m.month, income: money(m.income), expense: money(m.expense) })),
       };
     }
     return base;

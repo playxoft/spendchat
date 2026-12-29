@@ -27,17 +27,11 @@ function reply(body: Record<string, unknown>, status: number): Response {
   return Response.json(body, { status, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } });
 }
 
-async function readCapped(request: Request): Promise<{ bytes: ArrayBuffer; type: string | null; name: string | null } | "too_large" | "empty"> {
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > FILE_MAX_BYTES + 64 * 1024) return "too_large";
-  const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? null;
-  if (type === "multipart/form-data") {
-    const form = await request.formData();
-    const file = [...form.values()].find((v): v is File => typeof v === "object" && v !== null && "arrayBuffer" in v);
-    if (!file) return "empty";
-    if (file.size > FILE_MAX_BYTES) return "too_large";
-    return { bytes: await file.arrayBuffer(), type: file.type || null, name: file.name || null };
-  }
+/** Room for a multipart form's boundaries and part headers around the file. */
+const MULTIPART_OVERHEAD = 64 * 1024;
+
+/** The body's bytes, never more than `max` read — a missing or false Content-Length can't get past it. */
+async function streamCapped(request: Request, max: number): Promise<Uint8Array<ArrayBuffer> | "too_large" | "empty"> {
   if (!request.body) return "empty";
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -46,7 +40,7 @@ async function readCapped(request: Request): Promise<{ bytes: ArrayBuffer; type:
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > FILE_MAX_BYTES) {
+    if (total > max) {
       await reader.cancel().catch(() => {});
       return "too_large";
     }
@@ -59,7 +53,27 @@ async function readCapped(request: Request): Promise<{ bytes: ArrayBuffer; type:
     out.set(c, offset);
     offset += c.byteLength;
   }
-  return { bytes: out.buffer, type: type === "application/octet-stream" || type === "application/x-www-form-urlencoded" ? null : type, name: null };
+  return out;
+}
+
+async function readCapped(request: Request): Promise<{ bytes: ArrayBuffer; type: string | null; name: string | null } | "too_large" | "empty"> {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > FILE_MAX_BYTES + MULTIPART_OVERHEAD) return "too_large";
+  const contentType = request.headers.get("content-type");
+  const type = contentType?.split(";")[0]?.trim().toLowerCase() ?? null;
+  const multipart = type === "multipart/form-data";
+  const raw = await streamCapped(request, multipart ? FILE_MAX_BYTES + MULTIPART_OVERHEAD : FILE_MAX_BYTES);
+  if (typeof raw === "string") return raw;
+  if (multipart) {
+    // Parsed from the capped bytes, never from the open request stream.
+    const form = await new Response(raw, { headers: { "content-type": contentType! } }).formData().catch(() => null);
+    if (!form) return "empty";
+    const file = [...form.values()].find((v): v is File => typeof v === "object" && v !== null && "arrayBuffer" in v);
+    if (!file) return "empty";
+    if (file.size > FILE_MAX_BYTES) return "too_large";
+    return { bytes: await file.arrayBuffer(), type: file.type || null, name: file.name || null };
+  }
+  return { bytes: raw.buffer, type: type === "application/octet-stream" || type === "application/x-www-form-urlencoded" ? null : type, name: null };
 }
 
 async function handler(request: Request, ctx: Ctx): Promise<Response> {

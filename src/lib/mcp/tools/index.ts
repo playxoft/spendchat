@@ -15,11 +15,16 @@ import { WORKSPACE_TOOLS } from "./workspace";
  * for good (emptying the trash, "delete all", deleting a draft, a client, an
  * attachment, a split expense, or a Free plan's file), deleting spaces or
  * profiles, billing, plans and promo codes, members, roles, invites and who
- * can see a space or profile, public share links, anything that sends email
+ * can see a space or profile (`move_profile_to_space` refuses a move between
+ * spaces with different members), public share links, anything that sends email
  * (invoice send, split invites by email), changing a workspace's currency,
  * managing MCP connections themselves, the admin console, and SpendChat's own
  * AI features (the connected app is the AI). `tests/unit/mcp-tools.test.ts`
  * fails if a tool with such a name appears.
+ *
+ * The one permanent delete here is on the owner's list too: budgets,
+ * categories and tags ("create, rename and delete") have no trash, so their
+ * delete tools say they're permanent and tell the model to confirm first.
  */
 export const ALL_TOOLS: AnyTool[] = [
   ...WORKSPACE_TOOLS,

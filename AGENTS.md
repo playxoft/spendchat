@@ -349,9 +349,12 @@ Authentication, secrets via Doppler.
   contents**, shown only to its owner, swept after `MCP_ACTIVITY_RETENTION_DAYS` (365) by the
   daily message-retention cron. **Never add a sensitive tool** (the owner's rule: "almost all
   features, but no sensitive operations"): nothing that deletes for good (a Free plan's file
-  delete included — `delete_files` checks `keepsFileTrash`), deletes spaces/profiles, touches
-  billing/plans/codes, members/roles/access, share links, sends email (split people are added
-  by name only), changes currency, manages connections, or runs our own AI.
+  delete included — `delete_files` checks `keepsFileTrash`) — except budgets, categories and
+  tags, which have no trash and which the owner chose to allow (their tools say "permanent,
+  confirm first") — deletes spaces/profiles, touches billing/plans/codes, members/roles/access
+  (`move_profile_to_space` only between spaces with identical members, `spacesShareMembers`),
+  share links, sends email (split people are added by name only), changes currency, manages
+  connections, or runs our own AI.
   `tests/unit/mcp-tools.test.ts` pins the list, and `lib/mcp/capabilities.ts` (the public
   `/docs/mcp` guide) must name every tool. Uploads: inline text/base64 (≤ 1 MB), an https
   `sourceUrl` (`lib/mcp/remote-file.ts`), or a one-time 15-minute upload link

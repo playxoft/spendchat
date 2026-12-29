@@ -13,7 +13,7 @@ import { purgeStudentRecords } from "@/services/students";
  * feedback and its screenshots after `FEEDBACK_RETENTION_DAYS` — and the MCP
  * records that only need keeping a while (`purgeMcpRecords`: activity after
  * `MCP_ACTIVITY_RETENTION_DAYS`, idle sessions, spent upload links, old daily
- * counters). Reached only by
+ * counters, connections revoked over a retention period ago). Reached only by
  * the Worker's own cron, in-process (`lib/cron-dispatch.ts`); like the trash
  * purge it answers **404 to everything** without the token of a cron run in
  * flight in this isolate. Each sweep runs even when another fails.

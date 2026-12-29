@@ -234,14 +234,27 @@ export async function claimUploadTicket(secret: string): Promise<UploadTicket | 
     )
     .returning();
   if (!ticket) return null;
-  // Checked after the claim (a revoked connection's link stays spent): a
-  // revoke between making the link and using it must stop the upload.
+  // Checked after the claim (a dead connection's link stays spent): whatever
+  // changed between making the link and using it must stop the upload, as it
+  // stops the connection itself — a revoke, a regenerated URL, a password
+  // change, a switch to read-only, or a pin to another workspace.
   const [live] = await db
-    .select({ id: mcpConnections.id })
+    .select({
+      access: mcpConnections.access,
+      workspaceId: mcpConnections.workspaceId,
+      secretIssuedAt: mcpConnections.secretIssuedAt,
+      sessionsValidFrom: users.sessionsValidFrom,
+    })
     .from(mcpConnections)
+    .innerJoin(users, eq(users.id, mcpConnections.userId))
     .where(and(eq(mcpConnections.id, ticket.connectionId), isNull(mcpConnections.revokedAt)))
     .limit(1);
-  return live ? ticket : null;
+  if (!live) return null;
+  if (live.access !== "write") return null;
+  if (live.workspaceId !== null && live.workspaceId !== ticket.workspaceId) return null;
+  if (ticket.createdAt.getTime() < live.secretIssuedAt.getTime()) return null;
+  if (live.sessionsValidFrom && live.secretIssuedAt.getTime() < live.sessionsValidFrom.getTime()) return null;
+  return ticket;
 }
 
 /** Give a claimed link back when the upload failed before storing anything, so the agent can retry. */
@@ -261,30 +274,35 @@ const DAILY_USAGE_KEEP_DAYS = 7;
 /**
  * The daily sweep (run by the message-retention cron): activity past
  * `MCP_ACTIVITY_RETENTION_DAYS`, idle sessions, spent or expired upload links,
- * and old daily counters.
+ * old daily counters, and connections revoked longer ago than the activity
+ * retention — a revoked one logs nothing new, so by then its log is all past
+ * keeping (the activity rows cascade with it).
  */
 export async function purgeMcpRecords(now: Date = new Date()): Promise<{
   activity: number;
   sessions: number;
   uploadTickets: number;
   dailyUsage: number;
+  connections: number;
 }> {
   const db = getDb();
   const activityCutoff = new Date(now.getTime() - MCP_ACTIVITY_RETENTION_DAYS * DAY_MS);
   const sessionCutoff = new Date(now.getTime() - SESSION_IDLE_DAYS * DAY_MS);
   const ticketCutoff = new Date(now.getTime() - DAY_MS);
   const usageCutoff = utcDay(new Date(now.getTime() - DAILY_USAGE_KEEP_DAYS * DAY_MS));
-  const [activity, sessions, uploadTickets, dailyUsage] = await Promise.all([
+  const [activity, sessions, uploadTickets, dailyUsage, connections] = await Promise.all([
     db.delete(mcpActivity).where(lt(mcpActivity.createdAt, activityCutoff)),
     db.delete(mcpSessions).where(lt(mcpSessions.updatedAt, sessionCutoff)),
     db.delete(mcpUploadTickets).where(lt(mcpUploadTickets.expiresAt, ticketCutoff)),
     db.delete(mcpDailyUsage).where(lt(mcpDailyUsage.day, usageCutoff)),
+    db.delete(mcpConnections).where(lt(mcpConnections.revokedAt, activityCutoff)),
   ]);
   return {
     activity: activity.rowCount ?? 0,
     sessions: sessions.rowCount ?? 0,
     uploadTickets: uploadTickets.rowCount ?? 0,
     dailyUsage: dailyUsage.rowCount ?? 0,
+    connections: connections.rowCount ?? 0,
   };
 }
 

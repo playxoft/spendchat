@@ -520,7 +520,7 @@ function CountryPicker({
               {on && (
                 <span
                   aria-hidden
-                  className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-background tabular-nums"
+                  className="absolute top-1 right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1 text-sm leading-none font-semibold text-background tabular-nums"
                 >
                   {place + 1}
                 </span>

@@ -26,7 +26,7 @@ function Avatar({ initial }: { initial: string }) {
   return (
     <span
       className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-full text-sm font-bold",
+        "flex size-5 shrink-0 items-center justify-center rounded-full text-sm leading-none font-bold",
         PEOPLE[initial],
       )}
     >

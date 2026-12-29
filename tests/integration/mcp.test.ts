@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { ConnectionsPanel } from "@/components/app/connections/connections-panel";
 import McpDocsPage from "@/app/(marketing)/docs/mcp/page";
 import { and, eq } from "drizzle-orm";
-import { mcpActivity, mcpDailyUsage, transactions, users } from "@/db/schema";
+import { mcpActivity, mcpConnections, mcpDailyUsage, profiles, spaceMembers, transactions, users } from "@/db/schema";
+import { newUploadSecret, secretHash } from "@/lib/mcp/tokens";
 import { settleDeferred } from "@/lib/defer";
 import { handleMcpHttp } from "@/lib/mcp/server";
 import { ALL_TOOLS } from "@/lib/mcp/tools";
@@ -18,7 +19,7 @@ import {
   revealConnectionUrl,
   revokeConnection,
 } from "@/services/mcp-connections";
-import { utcDay } from "@/services/mcp-runtime";
+import { claimUploadTicket, createUploadTicket, purgeMcpRecords, utcDay } from "@/services/mcp-runtime";
 import { createWorkspace } from "@/services/workspaces";
 import { bootstrapUser, setWorkspacePlan, workspaceIdOf } from "./helpers/seed";
 import { signInAs, uid } from "./helpers/session";
@@ -305,5 +306,128 @@ describe("MCP endpoint", () => {
     expect(guide).toContain("What it can never do");
     expect(guide).toContain("claude mcp add");
     expect(guide).toContain("&lt;your connection URL&gt;");
+  });
+});
+
+describe("MCP review fixes", () => {
+  it("moves a profile only between spaces shared with the same people", async () => {
+    const { secret, workspaceId } = await setup("mcpq");
+    await setWorkspacePlan(workspaceId, "pro");
+    const home = await call(secret, "create_space", { name: "Home" });
+    const family = await call(secret, "create_space", { name: "Family" });
+    const homeId = home.data.id as string;
+    const familyId = family.data.id as string;
+
+    const first = await call(secret, "create_profile", { name: "Rent", spaceId: homeId });
+    const moved = await call(secret, "move_profile_to_space", { profileId: first.data.id, spaceId: familyId });
+    expect(moved.isError).toBe(false);
+    expect(moved.data.spaceId).toBe(familyId);
+
+    // Family is now shared with someone Home isn't: the move would change who sees the profile.
+    await getTestDb().insert(spaceMembers).values({ spaceId: familyId, userId: uid("mcpqo"), role: "viewer" });
+    const second = await call(secret, "create_profile", { name: "Savings", spaceId: homeId });
+    const refused = await call(secret, "move_profile_to_space", { profileId: second.data.id, spaceId: familyId });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("access_would_change");
+    const [row] = await getTestDb().select({ spaceId: profiles.spaceId }).from(profiles).where(eq(profiles.id, second.data.id as string));
+    expect(row!.spaceId).toBe(homeId);
+  });
+
+  it("refuses ids from elsewhere in add_transactions instead of swapping them", async () => {
+    const { secret, userId } = await setup("mcpr");
+    const elsewhere = "0190a000-0000-7000-8000-000000000001";
+    const added = await call(secret, "add_transactions", {
+      items: [
+        { type: "expense", amount: 5, occurredOn: "2026-12-20", title: "Wrong profile", profileId: elsewhere },
+        { type: "expense", amount: 6, occurredOn: "2026-12-20", title: "Wrong category", categoryId: elsewhere },
+        { type: "expense", amount: 7, occurredOn: "2026-12-20", title: "Wrong tag", tagIds: [elsewhere] },
+        { type: "expense", amount: 8, occurredOn: "2026-12-20", title: "Fine" },
+      ],
+    });
+    expect(added.isError).toBe(false);
+    expect((added.data.created as { title: string }[]).map((t) => t.title)).toEqual(["Fine"]);
+    expect((added.data.failed as { index: number }[]).map((f) => f.index)).toEqual([0, 1, 2]);
+    const rows = await getTestDb().select().from(transactions).where(eq(transactions.userId, userId));
+    expect(rows).toHaveLength(1);
+  });
+
+  it("applies every filter to the monthly report", async () => {
+    const { secret } = await setup("mcps");
+    const overview = await call(secret, "get_workspace_overview");
+    const expense = (overview.data.categories as { id: string; type: string }[]).filter((c) => c.type === "expense");
+    await call(secret, "add_transactions", {
+      items: [
+        { type: "expense", amount: 10, occurredOn: "2026-11-03", title: "A", categoryId: expense[0]!.id },
+        { type: "expense", amount: 99, occurredOn: "2026-11-04", title: "B", categoryId: expense[1]!.id },
+      ],
+    });
+    const report = await call(secret, "get_spending_report", {
+      groupBy: "month",
+      from: "2026-01-01",
+      categoryId: expense[0]!.id,
+    });
+    expect(report.isError).toBe(false);
+    expect(report.data.expense).toBe("10.00");
+    expect(report.data.byMonth).toEqual([{ month: "2026-11", income: "0.00", expense: "10.00" }]);
+  });
+
+  it("stops an upload link when its connection turns read-only, is re-pinned, regenerated or signed out", async () => {
+    const { userId, workspaceId, connectionId } = await setup("mcpt");
+    const ticket = async () => {
+      const secret = newUploadSecret();
+      await createUploadTicket(await secretHash(secret), {
+        connectionId,
+        userId,
+        workspaceId,
+        target: "vault",
+        profileId: null,
+        folderId: null,
+        transactionId: null,
+        fileName: "receipt.pdf",
+        contentType: null,
+        description: null,
+      });
+      return secret;
+    };
+    const db = getTestDb();
+    const live = await ticket();
+    expect(await claimUploadTicket(live)).not.toBeNull();
+
+    await db.update(mcpConnections).set({ access: "read" }).where(eq(mcpConnections.id, connectionId));
+    expect(await claimUploadTicket(await ticket())).toBeNull();
+    await db.update(mcpConnections).set({ access: "write" }).where(eq(mcpConnections.id, connectionId));
+
+    await setWorkspacePlan(workspaceId, "plus");
+    const other = await createWorkspace(userId, { name: "Other" });
+    await db.update(mcpConnections).set({ workspaceId: other.id }).where(eq(mcpConnections.id, connectionId));
+    expect(await claimUploadTicket(await ticket())).toBeNull();
+    await db.update(mcpConnections).set({ workspaceId: null }).where(eq(mcpConnections.id, connectionId));
+
+    const beforeRegenerate = await ticket();
+    await db
+      .update(mcpConnections)
+      .set({ secretIssuedAt: new Date(Date.now() + 1000) })
+      .where(eq(mcpConnections.id, connectionId));
+    expect(await claimUploadTicket(beforeRegenerate)).toBeNull();
+    await db.update(mcpConnections).set({ secretIssuedAt: new Date(0) }).where(eq(mcpConnections.id, connectionId));
+
+    await db.update(users).set({ sessionsValidFrom: new Date(Date.now() + 1000) }).where(eq(users.id, userId));
+    expect(await claimUploadTicket(await ticket())).toBeNull();
+  });
+
+  it("wipes a revoked connection's sealed URL and deletes the row with the last of its log", async () => {
+    const { userId, connectionId } = await setup("mcpu");
+    await revokeConnection(userId, connectionId);
+    const db = getTestDb();
+    const [row] = await db.select().from(mcpConnections).where(eq(mcpConnections.id, connectionId));
+    expect(row!.tokenSealed).toBe("");
+
+    expect((await purgeMcpRecords()).connections).toBe(0);
+    await db
+      .update(mcpConnections)
+      .set({ revokedAt: new Date(Date.now() - 400 * 24 * 60 * 60 * 1000) })
+      .where(eq(mcpConnections.id, connectionId));
+    expect((await purgeMcpRecords()).connections).toBe(1);
+    expect(await db.select().from(mcpConnections).where(eq(mcpConnections.id, connectionId))).toHaveLength(0);
   });
 });

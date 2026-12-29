@@ -31,8 +31,10 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
   revoke it; every action an app takes is listed in the connection's activity.
   On every plan, with a daily allowance of 500 actions on Free, 2,000 on Plus
   and 5,000 on Pro. Apps can never touch billing, members or sharing, send
-  email, or delete anything for good — deleting moves things to the trash. A
-  guide to setting it up is at /docs/mcp.
+  email, delete spaces or profiles, or empty the trash — transactions and files
+  they delete go to the trash. (Budgets, categories and tags have no trash, so
+  deleting one is final, and apps are told to ask you first.) A guide to
+  setting it up is at /docs/mcp.
 - **A two-minute product tour on the home page.** The video plays muted when
   you scroll to it, with captions, YouTube's controls and a "Turn sound on"
   button, and pauses when you scroll away. If you declined cookies (or your

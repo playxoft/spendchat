@@ -29,12 +29,14 @@ export const MCP_CAPABILITIES: { title: string; summary: string; tools: string[]
   },
   {
     title: "Reports and budgets",
-    summary: "Totals by period, category or month, and monthly budgets for the workspace, a space, a profile or a category.",
+    summary:
+      "Totals by period, category or month, and monthly budgets for the workspace, a space, a profile or a category. Deleting a budget is permanent.",
     tools: ["get_spending_report", "list_budgets", "create_budget", "update_budget", "delete_budget"],
   },
   {
     title: "Organising",
-    summary: "Create and rename categories, tags, spaces and profiles, and move profiles between spaces.",
+    summary:
+      "Create, rename and delete categories and tags (deleting one is permanent: there is no trash for them), create and rename spaces and profiles, and move a profile between spaces shared with the same people.",
     tools: [
       "create_category",
       "update_category",
@@ -90,7 +92,7 @@ export const MCP_CAPABILITIES: { title: string; summary: string; tools: string[]
 
 /** What no connection can ever do — the sensitive actions stay in the app. */
 export const MCP_NEVER: string[] = [
-  "Delete your account, or delete anything for good (deletes go to the trash for 30 days)",
+  "Delete your account, or delete transactions or files for good (they go to the trash for 30 days)",
   "Delete spaces or profiles",
   "Buy, change or cancel a plan, or redeem a code",
   "Invite, remove or change the role of anyone, or change who can see a space",

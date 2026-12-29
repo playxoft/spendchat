@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { utcMonthKey } from "@/lib/budgets";
-import { notFound } from "@/lib/errors";
+import { ApiError, notFound } from "@/lib/errors";
 import { TAG_COLORS } from "@/lib/tags";
 import {
   budgetDescriptionSchema,
@@ -15,7 +15,7 @@ import { getEffectiveProfileRole, requireSpaceInWorkspace } from "@/lib/workspac
 import { createBudget, deleteBudget, getBudget, listBudgets, updateBudget } from "@/services/budgets";
 import { createCategory, deleteCategory, updateCategory } from "@/services/categories";
 import { createProfile, listProfiles, updateProfile } from "@/services/profiles";
-import { createSpace, listSpaces, moveProfileToSpace, updateSpace } from "@/services/spaces";
+import { createSpace, listSpaces, moveProfileToSpace, spacesShareMembers, updateSpace } from "@/services/spaces";
 import { createTxnTag, deleteTxnTag, updateTxnTag } from "@/services/tags";
 import type { BudgetView } from "@/services/budgets";
 import { amountText, currencyInfo } from "../views";
@@ -119,7 +119,8 @@ export const updateBudgetTool = defineTool({
 export const deleteBudgetTool = defineTool({
   name: "delete_budget",
   title: "Delete a budget",
-  description: "Remove a budget (the limit only — no transactions are touched).",
+  description:
+    "Remove a budget (the limit only — no transactions are touched). Permanent: budgets have no trash, so confirm with the person first.",
   kind: "write",
   destructive: true,
   input: z.object({ workspaceId: workspaceIdArg, budgetId: idArg("budget") }),
@@ -171,7 +172,8 @@ export const updateCategoryTool = defineTool({
 export const deleteCategoryTool = defineTool({
   name: "delete_category",
   title: "Delete a category",
-  description: "Remove a category. Its transactions stay, uncategorised; a budget on it is removed.",
+  description:
+    "Remove a category. Its transactions stay, uncategorised; a budget on it is removed. Permanent: categories have no trash and restore_from_trash can't bring it back, so confirm with the person first.",
   kind: "write",
   destructive: true,
   input: z.object({ workspaceId: workspaceIdArg, categoryId: idArg("category") }),
@@ -230,7 +232,8 @@ export const updateTagTool = defineTool({
 export const deleteTagTool = defineTool({
   name: "delete_tag",
   title: "Delete a tag",
-  description: "Remove a tag from the workspace and from every transaction carrying it. The transactions stay.",
+  description:
+    "Remove a tag from the workspace and from every transaction carrying it. The transactions stay. Permanent: tags have no trash, so confirm with the person first.",
   kind: "write",
   destructive: true,
   input: z.object({ workspaceId: workspaceIdArg, tagId: idArg("tag") }),
@@ -336,7 +339,7 @@ export const moveProfileTool = defineTool({
   name: "move_profile_to_space",
   title: "Move a profile to another space",
   description:
-    "Move a profile (with all its transactions and files) into another space of the same workspace. Who can see it then follows that space.",
+    "Move a profile (with all its transactions and files) into another space of the same workspace. Only between spaces shared with exactly the same people, so nobody gains or loses access; any other move is done in the SpendChat app.",
   kind: "write",
   idempotent: true,
   input: z.object({ workspaceId: workspaceIdArg, profileId: idArg("profile"), spaceId: idArg("destination space") }),
@@ -344,6 +347,17 @@ export const moveProfileTool = defineTool({
     const ws = await ctx.workspace(args.workspaceId);
     await profileInWorkspace(ctx, ws.id, args.profileId);
     await requireSpaceInWorkspace(ws.id, args.spaceId);
+    const current = (await listProfiles(ctx.user.id, ws.id)).find((x) => x.id === args.profileId);
+    if (!current) throw notFound("Profile not found");
+    // A connected app never changes who can see something (the owner's rule):
+    // moving into a space shared with different people would.
+    if (current.spaceId && !(await spacesShareMembers(current.spaceId, args.spaceId))) {
+      throw new ApiError(
+        409,
+        "access_would_change",
+        "That space is shared with different people, so moving the profile would change who can see it. Move it in the SpendChat app.",
+      );
+    }
     await moveProfileToSpace(ctx.user.id, args.profileId, { spaceId: args.spaceId });
     ctx.touch(`profile:${args.profileId}`, `space:${args.spaceId}`);
     const p = (await listProfiles(ctx.user.id, ws.id)).find((x) => x.id === args.profileId);

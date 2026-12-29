@@ -11,6 +11,7 @@ import { badRequest } from "@/lib/errors";
  */
 
 const FETCH_TIMEOUT_MS = 15_000;
+const MAX_REDIRECTS = 5;
 
 /** Hostnames that are never a public file host. */
 function isPrivateHost(host: string): boolean {
@@ -38,19 +39,27 @@ export async function readRemoteFile(
   raw: string,
   maxBytes: number,
 ): Promise<{ bytes: ArrayBuffer; contentType: string | null }> {
-  const url = checkRemoteUrl(raw);
+  let url = checkRemoteUrl(raw);
+  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
   let res: Response;
-  try {
-    res = await fetch(url, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { accept: "*/*", "user-agent": "SpendChat-MCP/1.0 (+https://spendchat.app/docs/mcp)" },
-    });
-  } catch {
-    throw badRequest("Couldn't download sourceUrl (it didn't answer in time)");
+  // Redirects are followed by hand so every hop passes the same check before
+  // it is fetched, not just where the chain ends.
+  for (let hop = 0; ; hop++) {
+    try {
+      res = await fetch(url, {
+        redirect: "manual",
+        signal,
+        headers: { accept: "*/*", "user-agent": "SpendChat-MCP/1.0 (+https://spendchat.app/docs/mcp)" },
+      });
+    } catch {
+      throw badRequest("Couldn't download sourceUrl (it didn't answer in time)");
+    }
+    const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!location) break;
+    await res.body?.cancel().catch(() => {});
+    if (hop >= MAX_REDIRECTS) throw badRequest("Couldn't download sourceUrl (too many redirects)");
+    url = checkRemoteUrl(new URL(location, url).toString());
   }
-  // A redirect may not land somewhere the first check would have refused.
-  if (res.url) checkRemoteUrl(res.url);
   if (!res.ok) throw badRequest(`Couldn't download sourceUrl (it answered ${res.status})`);
   const declared = Number(res.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) throw badRequest("The file at sourceUrl is over 5 MB");

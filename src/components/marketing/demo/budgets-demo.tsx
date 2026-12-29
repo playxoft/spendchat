@@ -145,7 +145,7 @@ export function BudgetsDemo() {
               <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                 <span
                   className={cn(
-                    "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-sm font-semibold tabular-nums text-white",
+                    "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-sm leading-none font-semibold tabular-nums text-white",
                     alerts.over > 0 ? "bg-destructive" : "bg-amber-500",
                   )}
                 >

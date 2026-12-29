@@ -520,11 +520,11 @@ export default function PrivacyPage() {
             connections (the Model Context Protocol, or MCP). That app then reads and changes your
             data as you direct it, with your access, within what the connection allows (all your
             workspaces or one; read only, or read and write — never billing, members, sharing,
-            email or deleting anything for good). What it reads goes to that app and its provider
+            email, deleting spaces or profiles, or emptying the trash). What it reads goes to that app and its provider
             and is handled under their terms and privacy policy, not ours, so connect only apps you
             trust. Each connection&rsquo;s URL is a secret: we store it encrypted so that only you
             can copy it again, and you can regenerate or revoke it at any time; changing your
-            password stops every connection. We record each action a connection takes — which tool,
+            password stops every connection once you sign in with the new one. We record each action a connection takes — which tool,
             in which workspace, the ids it touched, whether it worked and when, but never amounts,
             notes or file contents — and show that log only to you.
           </li>
@@ -765,7 +765,7 @@ export default function PrivacyPage() {
             ],
             ["SpendChat AI chats", "Until you delete the chat, leave or are removed from the workspace, or delete your account."],
             ["Voice recordings", "Not stored — discarded once transcribed."],
-            ["AI app connections (MCP)", "Until you revoke the connection or delete your account; a revoked connection stays listed for 30 days. Its activity log is kept for 12 months, then deleted."],
+            ["AI app connections (MCP)", "Until you revoke the connection or delete your account. A revoked connection stays listed for 30 days, and its record is deleted 12 months after you revoked it, with the last of its activity log. Each logged action is kept for 12 months, then deleted."],
             ["AI usage counts", "About two months (they count your workspace’s monthly allowance), then deleted."],
             ["Server logs, email-sending and billing-request records", "Up to about 30 days."],
             ["Rate-limit counters", "A rolling window of up to one hour."],

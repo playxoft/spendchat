@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { seal, unseal } from "@/lib/secret-box";
 import {
   connectionUrl,
@@ -10,7 +10,7 @@ import {
   secretHash,
   unsealConnectionSecret,
 } from "@/lib/mcp/tokens";
-import { checkRemoteUrl } from "@/lib/mcp/remote-file";
+import { checkRemoteUrl, readRemoteFile } from "@/lib/mcp/remote-file";
 import { sealPromoCode, unsealPromoCode } from "@/lib/promo-codes";
 
 const KEY = "a-server-secret-of-some-length";
@@ -80,6 +80,38 @@ describe("remote file URLs", () => {
       "not a url",
     ]) {
       expect(() => checkRemoteUrl(bad), bad).toThrow();
+    }
+  });
+});
+
+describe("remote file redirects", () => {
+  it("checks every hop before fetching it, and follows good ones", async () => {
+    const seen: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      seen.push(url);
+      if (url === "https://files.example.com/a") {
+        return new Response(null, { status: 302, headers: { location: "/b" } });
+      }
+      if (url === "https://files.example.com/b") {
+        return new Response(null, { status: 302, headers: { location: "https://127.0.0.1/secret" } });
+      }
+      if (url === "https://files.example.com/ok") {
+        return new Response(null, { status: 301, headers: { location: "https://cdn.example.com/file.pdf" } });
+      }
+      return new Response("PDF", { status: 200, headers: { "content-type": "application/pdf" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await expect(readRemoteFile("https://files.example.com/a", 1024)).rejects.toThrow(/public website/);
+      // The private hop was refused before anything fetched it.
+      expect(seen).toEqual(["https://files.example.com/a", "https://files.example.com/b"]);
+
+      const ok = await readRemoteFile("https://files.example.com/ok", 1024);
+      expect(new TextDecoder().decode(ok.bytes)).toBe("PDF");
+      expect(ok.contentType).toBe("application/pdf");
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

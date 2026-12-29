@@ -115,6 +115,7 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_arguments: "invalid input",
   billing_hold: "workspace on hold",
   permanent_delete_blocked: "would delete for good",
+  access_would_change: "would change who can see it",
   conflict: "conflict",
   rate_limited: "rate limited",
   internal_error: "server error",
@@ -182,7 +183,7 @@ export function ConnectionsPanel({
           ) : null}
           <p className="flex gap-1.5">
             <ShieldCheck aria-hidden className="mt-px size-3.5 shrink-0" />
-            Apps act as you, but can&apos;t delete anything for good, change billing, members or sharing, or send email.
+            Apps act as you, but can&apos;t empty the trash, change billing, members or sharing, or send email.
           </p>
         </div>
       </CardContent>
@@ -398,7 +399,7 @@ function ConnectionRow({
               <dd>
                 <p>{c.access === "write" ? "Read & write" : "Read only"}</p>
                 <p className="text-xs text-muted-foreground">
-                  {c.access === "write" ? "Adds, changes and organises. Deletes go to the trash." : "Looks things up. Changes nothing."}
+                  {c.access === "write" ? "Adds, changes and organises. Deleted entries and files go to the trash." : "Looks things up. Changes nothing."}
                 </p>
               </dd>
               <dt className="text-muted-foreground">Last used</dt>
@@ -1084,7 +1085,7 @@ function CreateConnectionForm({ workspaces, onClose }: { workspaces: WorkspaceCh
         label="Access"
         hint={
           access === "write"
-            ? "The app can add, change and organise things. Deletes go to the trash."
+            ? "The app can add, change and organise things. Deleted entries and files go to the trash."
             : "The app can look things up, but can't change anything."
         }
       >
