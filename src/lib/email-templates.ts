@@ -1242,8 +1242,8 @@ function hello(name: string | null): Block {
 }
 
 export type StudentConfirmEmailInput = {
-  name: string | null;
-  institution: string;
+  /** The SpendChat account asking, masked (`maskEmail`) — so a student can tell it's theirs. */
+  accountHint: string;
   /** Absolute `/student/confirm/<token>` link. */
   confirmUrl: string;
   hours: number;
@@ -1257,17 +1257,19 @@ export type StudentConfirmEmailInput = {
  * "Confirm your email" for a student discount application — sent to the
  * address they gave, so the link proves they read it. Nothing happens until
  * it's clicked; the page it opens asks for one more click (a mail scanner
- * following links can't confirm on someone's behalf).
+ * following links can't confirm on someone's behalf). It carries nothing the
+ * applicant typed (the address isn't confirmed yet — it could be anyone's),
+ * only our words and which account is asking, masked.
  */
 export function studentConfirmEmail(input: StudentConfirmEmailInput): RenderedEmail {
   const subject = `Confirm your email for the ${siteConfig.name} student discount`;
-  const asked = `You asked for the ${siteConfig.name} student discount with this address, for ${input.institution}. Confirm it's yours:`;
+  const asked = `Someone asked for the ${siteConfig.name} student discount with this address, for the ${siteConfig.name} account ${input.accountHint}. If that's you, confirm it:`;
   return render({
     subject,
     preheader: "One click and your application is on its way.",
     title: "Confirm your student email",
     blocks: [
-      hello(input.name),
+      hello(null),
       richParagraph(escapeHtml(asked), asked),
       button("Confirm my email", input.confirmUrl),
       paragraph(
@@ -1276,7 +1278,7 @@ export function studentConfirmEmail(input: StudentConfirmEmailInput): RenderedEm
           : "As soon as you confirm, your code is ready: we show it on the page and email it to your SpendChat address.",
       ),
       paragraph(
-        `The link works for ${input.hours} hours, once. It never asks for a password or payment details. Didn't ask for this? Ignore this email and nothing happens.`,
+        `The link works for ${input.hours} hours, once. It never asks for a password or payment details. Not your account, or didn't ask for this? Ignore this email and nothing happens.`,
         { muted: true },
       ),
     ],

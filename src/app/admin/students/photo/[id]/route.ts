@@ -1,5 +1,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin";
+import { getBestPlanForUser } from "@/lib/entitlements";
+import { rateLimitedResponse } from "@/lib/rate-limit";
 import { describeError, logger } from "@/lib/logger";
 import { withRequestContext } from "@/lib/request-context";
 import { readStudentPhoto } from "@/services/student-applications";
@@ -21,6 +23,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   return withRequestContext("web", async () => {
     const user = await getCurrentUser();
     if (!user || !isAdminEmail(user.email)) return notFound();
+    // A cookie-session route outside the two seams counts itself (AGENTS.md, C8).
+    const limited = await rateLimitedResponse(user.id, "read", () => getBestPlanForUser(user.id));
+    if (limited) return limited;
     const { id } = await params;
     try {
       const photo = await readStudentPhoto(user, id);

@@ -23,6 +23,11 @@ export const STUDENT_RECORD_YEARS = 5;
  */
 export const STUDENT_PHOTO_MAX_DAYS = 7;
 
+/** When the daily sweep expires a photo application nobody checked: `STUDENT_PHOTO_MAX_DAYS - 1` days after it was sent. */
+export function studentPhotoExpiresAt(sentAt: string | Date): Date {
+  return new Date(new Date(sentAt).getTime() + (STUDENT_PHOTO_MAX_DAYS - 1) * 86_400_000);
+}
+
 /** We check a student ID photo within this many working days (the owner's promise, 2026-12-29). */
 export const STUDENT_REPLY_WORKING_DAYS = 3;
 
@@ -35,11 +40,21 @@ export const STUDENT_APPLICATION_KEEP_DAYS = 90;
 /** A student's code must be used at checkout within this many days. */
 export const STUDENT_CODE_VALID_DAYS = 90;
 
-/** Applications one person may send in 24 hours — each sends a confirmation email. */
-export const STUDENT_APPLICATIONS_PER_DAY = 3;
+/** Applications one person may send in 24 hours — each sends a confirmation email. Generous on purpose. */
+export const STUDENT_APPLICATIONS_PER_DAY = 5;
 
-/** Confirmation emails one address may get in 24 hours, from anyone. */
-export const STUDENT_EMAILS_PER_ADDRESS_PER_DAY = 2;
+/** Confirmation emails one person may ask for to the same address in 24 hours (a filtered first email gets resends). */
+export const STUDENT_EMAILS_PER_ADDRESS_PER_DAY = 3;
+
+/**
+ * Confirmation emails one inbox gets in 24 hours from every account together.
+ * Past it the application is still saved but no email goes — the answer never
+ * says why, so it can't tell anyone that someone else used that address.
+ */
+export const STUDENT_EMAILS_PER_INBOX_PER_DAY = 5;
+
+/** The daily job retries a confirmed college email whose code couldn't be made, this many at a time. */
+export const STUDENT_CODE_RETRIES_PER_RUN = 25;
 
 /** The largest ID photo the form takes. */
 export const STUDENT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;

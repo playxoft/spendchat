@@ -12,8 +12,11 @@ export const dynamic = "force-dynamic";
 /** A token in JSON is under 100 bytes; anything near this is not a confirmation. */
 const MAX_BODY_BYTES = 2 * 1024;
 
-/** Tokens are 256-bit, so this only stops a script hammering the route. */
-const throttle = createIpThrottle({ limit: 20, windowMs: 10 * 60_000 });
+/**
+ * Tokens are 256-bit, so this only stops a script hammering the route — set
+ * high, because a whole campus can share one address.
+ */
+const throttle = createIpThrottle({ limit: 120, windowMs: 10 * 60_000 });
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 

@@ -1,6 +1,6 @@
 import { classifyStudentEmail } from "@/lib/academic-domains";
 import { shortId } from "@/lib/privacy-mask";
-import { STUDENT_PHOTO_MAX_DAYS, STUDENT_PROOF_LABEL, STUDENT_REJECT_REASONS } from "@/lib/students";
+import { STUDENT_PROOF_LABEL, STUDENT_REJECT_REASONS, studentPhotoExpiresAt } from "@/lib/students";
 import { getStudentApplication } from "@/services/student-applications";
 import { AdminDetailRows, AdminSection, formatBytes, formatDateTime, personEmail, personName } from "../admin-ui";
 import { CopyId } from "../copy-id";
@@ -57,6 +57,9 @@ export async function StudentDetail({ admin, id }: { admin: PanelAdmin; id: stri
             { label: "Proof", value: STUDENT_PROOF_LABEL[app.proof] },
             { label: "Billing", value: STUDENT_PERIOD_LABEL[app.period] },
             { label: "Sent", value: formatDateTime(app.createdAt) },
+            ...(app.status === "in_review" && app.hasPhoto
+              ? [{ label: "Decide by", value: `${formatDateTime(studentPhotoExpiresAt(app.createdAt).toISOString())} (then it expires)` }]
+              : []),
             ...(app.confirmedAt ? [{ label: "Confirmed", value: formatDateTime(app.confirmedAt) }] : []),
             ...(app.decidedAt
               ? [
@@ -87,9 +90,9 @@ export async function StudentDetail({ admin, id }: { admin: PanelAdmin; id: stri
             />
           </a>
           <p className="text-xs text-muted-foreground">
-            {app.photoBytes != null ? `${formatBytes(app.photoBytes)} · ` : ""}Check the name matches, the college is a
-            college or university, and a date is still valid. It&apos;s deleted when you decide, or after{" "}
-            {STUDENT_PHOTO_MAX_DAYS} days.
+            {app.photoBytes != null ? `${formatBytes(app.photoBytes)} · ` : ""}Check it looks like a current student ID
+            from a college or university. Be generous: the name only needs to be plausibly theirs. It&apos;s deleted when
+            you decide, or on {formatDateTime(studentPhotoExpiresAt(app.createdAt).toISOString())} if nobody has.
           </p>
         </AdminSection>
       ) : app.status === "in_review" && app.proof === "student_id" ? (

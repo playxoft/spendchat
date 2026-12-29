@@ -3,8 +3,8 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, CheckCircle2, ImagePlus, Loader2, Mail, ShieldCheck, X } from "lucide-react";
-import { checkStudentEmail } from "@/actions/students";
+import { Check, CheckCircle2, ImagePlus, Loader2, Mail, ShieldCheck, Undo2, X } from "lucide-react";
+import { changeStudentCodePeriodAction, checkStudentEmail, withdrawStudentApplicationAction } from "@/actions/students";
 import type { StudentEmailKind } from "@/lib/academic-domains";
 import { PERIODS, type Period } from "@/lib/pricing";
 import {
@@ -15,6 +15,17 @@ import {
   STUDENT_PHOTO_MAX_BYTES,
   STUDENT_PHOTO_MAX_DAYS,
 } from "@/lib/students";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -29,6 +40,56 @@ const PERIOD_CHOICE: Record<Period, { title: string; note: string }> = {
 
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const EMAIL_LIKE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Photos larger than this on their long side, or than `KEEP_BYTES`, are shrunk to a JPEG before upload. */
+const MAX_SIDE = 2400;
+const KEEP_BYTES = 4 * 1024 * 1024;
+
+type PreparedPhoto = { blob: Blob; name: string; bitmap: ImageBitmap };
+
+/**
+ * Read an ID photo the browser can decode — JPEG, PNG, WebP, and HEIC where
+ * the browser can — and shrink anything big to a JPEG at most `MAX_SIDE` on its
+ * long side, so a 50-megapixel phone photo isn't refused for its size. Null
+ * when it can't be read or is still too big.
+ */
+async function preparePhoto(file: File): Promise<PreparedPhoto | null> {
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return null;
+  }
+  const longSide = Math.max(bitmap.width, bitmap.height);
+  if (PHOTO_TYPES.includes(file.type) && file.size <= KEEP_BYTES && longSide <= MAX_SIDE) {
+    return { blob: file, name: file.name, bitmap };
+  }
+  const scale = Math.min(1, MAX_SIDE / longSide);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  if (!blob || blob.size > STUDENT_PHOTO_MAX_BYTES) {
+    bitmap.close();
+    return null;
+  }
+  return { blob, name: file.name.replace(/\.[^.]*$/, "") + ".jpg", bitmap };
+}
+
+/** The chosen photo, drawn on a canvas — the file never becomes markup or a URL on the page. */
+function PhotoPreview({ bitmap }: { bitmap: ImageBitmap }) {
+  const ref = React.useRef<HTMLCanvasElement>(null);
+  React.useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const scale = Math.min(1, 352 / bitmap.width, 224 / bitmap.height);
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  }, [bitmap]);
+  return <canvas ref={ref} role="img" aria-label="Your student ID photo" className="h-28 w-44 rounded-md border object-contain" />;
+}
 
 /** What we say under the email box, once we know what kind of address it is. */
 function EmailHint({ kind }: { kind: StudentEmailKind | null }) {
@@ -64,7 +125,8 @@ export function StudentApplyForm({ defaultName, defaultEmail }: { defaultName: s
   const [adult, setAdult] = React.useState(false);
   /** What the server said this address is — kept with the address it was asked about. */
   const [answer, setAnswer] = React.useState<{ email: string; kind: StudentEmailKind } | null>(null);
-  const [photo, setPhoto] = React.useState<{ file: File; preview: string } | null>(null);
+  const [photo, setPhoto] = React.useState<PreparedPhoto | null>(null);
+  const [reading, setReading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -83,23 +145,20 @@ export function StudentApplyForm({ defaultName, defaultEmail }: { defaultName: s
     return () => window.clearTimeout(t);
   }, [typed, answer]);
 
-  // The preview's object URL is let go when the photo changes or the form goes away.
-  const previewUrl = photo?.preview;
-  React.useEffect(() => () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
+  // A decoded photo holds memory until it's closed: when it's replaced, removed, or the form goes away.
+  const bitmap = photo?.bitmap;
+  React.useEffect(() => () => bitmap?.close(), [bitmap]);
 
-  function pickPhoto(file: File | undefined) {
+  async function pickPhoto(file: File | undefined) {
     if (!file) return;
-    if (!PHOTO_TYPES.includes(file.type)) {
-      toast.error("Your ID photo can be a JPEG, PNG or WebP image.");
+    setReading(true);
+    const prepared = await preparePhoto(file).finally(() => setReading(false));
+    if (!prepared) {
+      toast.error("We couldn't read that photo. Try a JPEG or PNG, or take the photo again.");
+      if (fileRef.current) fileRef.current.value = "";
       return;
     }
-    if (file.size > STUDENT_PHOTO_MAX_BYTES) {
-      toast.error("Your ID photo must be 5 MB or smaller.");
-      return;
-    }
-    setPhoto({ file, preview: URL.createObjectURL(file) });
+    setPhoto(prepared);
   }
 
   function clearPhoto() {
@@ -120,7 +179,7 @@ export function StudentApplyForm({ defaultName, defaultEmail }: { defaultName: s
     body.set("institution", institution);
     body.set("period", period);
     body.set("adult", adult ? "true" : "false");
-    if (photo && needsPhoto) body.set("photo", photo.file);
+    if (photo && needsPhoto) body.set("photo", photo.blob, photo.name);
     setPending(true);
     try {
       const res = await fetch("/api/student/apply", { method: "POST", body });
@@ -225,11 +284,10 @@ export function StudentApplyForm({ defaultName, defaultEmail }: { defaultName: s
           <Label htmlFor="student-photo">Photo of your current student ID</Label>
           {photo ? (
             <div className="flex items-start gap-4 rounded-lg border p-3">
-              {/* eslint-disable-next-line @next/next/no-img-element -- a local preview (blob URL); nothing to optimise */}
-              <img src={photo.preview} alt="Your student ID photo" className="h-28 w-44 rounded-md border object-cover" />
+              <PhotoPreview bitmap={photo.bitmap} />
               <div className="min-w-0 flex-1 space-y-2 text-sm">
-                <p className="break-all font-medium">{photo.file.name}</p>
-                <p className="text-muted-foreground">{(photo.file.size / 1024 / 1024).toFixed(1)} MB</p>
+                <p className="break-all font-medium">{photo.name}</p>
+                <p className="text-muted-foreground">{(photo.blob.size / 1024 / 1024).toFixed(1)} MB</p>
                 <Button type="button" variant="outline" size="sm" onClick={clearPhoto}>
                   <X aria-hidden className="size-4" /> Remove
                 </Button>
@@ -240,16 +298,16 @@ export function StudentApplyForm({ defaultName, defaultEmail }: { defaultName: s
               htmlFor="student-photo"
               className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground transition-colors hover:bg-muted/30 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50"
             >
-              <ImagePlus aria-hidden className="size-6" />
-              <span className="font-medium text-foreground">Choose a photo</span>
-              <span>JPEG, PNG or WebP, up to 5 MB</span>
+              {reading ? <Loader2 aria-hidden className="size-6 animate-spin" /> : <ImagePlus aria-hidden className="size-6" />}
+              <span className="font-medium text-foreground">{reading ? "Reading the photo…" : "Choose or take a photo"}</span>
+              <span>Any phone photo works — big ones are shrunk before they&apos;re sent</span>
             </label>
           )}
           <input
             ref={fileRef}
             id="student-photo"
             type="file"
-            accept={PHOTO_TYPES.join(",")}
+            accept="image/*"
             className="sr-only"
             onChange={(e) => pickPhoto(e.target.files?.[0])}
           />
@@ -287,5 +345,83 @@ export function StudentApplyForm({ defaultName, defaultEmail }: { defaultName: s
         </p>
       </div>
     </form>
+  );
+}
+
+/** Withdraw the application that's waiting, after a confirm. Its photo is deleted. */
+export function WithdrawButton() {
+  const router = useRouter();
+  const [pending, startTransition] = React.useTransition();
+  function withdraw() {
+    startTransition(async () => {
+      const res = await withdrawStudentApplicationAction();
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("Withdrawn — you can send a new application");
+      router.refresh();
+    });
+  }
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button type="button" variant="outline" size="sm" disabled={pending}>
+          {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Undo2 aria-hidden className="size-4" />}
+          Withdraw
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Withdraw this application?</AlertDialogTitle>
+          <AlertDialogDescription>
+            It stops here, and any photo you sent is deleted. You can apply again straight away.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep it</AlertDialogCancel>
+          <AlertDialogAction onClick={withdraw}>Withdraw</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/**
+ * Picked the wrong billing period? Swap an unused code for one on another
+ * period — the server checks it hasn't been used yet.
+ */
+export function ChangeCodePeriod({ current }: { current: Period }) {
+  const router = useRouter();
+  const [pending, startTransition] = React.useTransition();
+  function change(period: Period) {
+    startTransition(async () => {
+      const res = await changeStudentCodePeriodAction(period);
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(`Your new code is for ${PERIOD_CHOICE[period].title.toLowerCase()} billing — we've emailed it too`);
+      router.refresh();
+    });
+  }
+  return (
+    <details className="mt-5 border-t pt-4 text-sm">
+      <summary className="cursor-pointer font-medium [&::-webkit-details-marker]:hidden">
+        Picked the wrong billing period?
+      </summary>
+      <p className="mt-2 text-muted-foreground">
+        Switch your code to another one before you use it. Your old code stops working and you get a new one here and by
+        email.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {PERIODS.filter((p) => p !== current).map((p) => (
+          <Button key={p} type="button" variant="outline" size="sm" disabled={pending} onClick={() => change(p)}>
+            {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+            Switch to {PERIOD_CHOICE[p].title.toLowerCase()}
+          </Button>
+        ))}
+      </div>
+    </details>
   );
 }

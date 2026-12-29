@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/dodo", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/dodo")>();
-  return { ...actual, createDiscount: vi.fn(), deleteDiscount: vi.fn(async () => {}) };
+  return { ...actual, createDiscount: vi.fn(), getDiscount: vi.fn(), deleteDiscount: vi.fn(async () => {}) };
 });
 
 // Storage is a map in memory: what was uploaded is what reads back.
@@ -22,6 +22,11 @@ vi.mock("@/lib/r2", async (importOriginal) => {
     deleteObjects: vi.fn(async (keys: readonly (string | null | undefined)[]) => {
       for (const k of keys) if (k) stored.delete(k);
     }),
+    deleteObjectsUnderPrefix: vi.fn(async (prefix: string) => {
+      let n = 0;
+      for (const k of [...stored.keys()]) if (k.startsWith(prefix)) n += Number(stored.delete(k));
+      return n;
+    }),
   };
 });
 
@@ -38,6 +43,7 @@ import { deleteObjects, uploadObject } from "@/lib/r2";
 import { deleteAccount } from "@/services/settings";
 import {
   approveStudentApplication,
+  changeStudentCodePeriod,
   collectStudentPhotoKeys,
   confirmStudentApplication,
   getStudentLinkState,
@@ -45,8 +51,10 @@ import {
   listStudentApplications,
   readStudentPhoto,
   rejectStudentApplication,
+  retryWaitingStudentCodes,
   submitStudentApplication,
   sweepStudentApplications,
+  withdrawStudentApplication,
   type StudentPhoto,
 } from "@/services/student-applications";
 import { countWaiting } from "@/services/attention-counts";
@@ -147,7 +155,11 @@ describe("a recognised college email", () => {
     expect(uploadObject).not.toHaveBeenCalled(); // no photo needed, none kept
 
     const token = tokenSentTo("asha@iitb.ac.in");
-    expect(await getStudentLinkState(token)).toMatchObject({ status: "ok", institution: "IIT Bombay" });
+    // The page and the email say which account is asking (masked), never what the applicant typed.
+    expect(await getStudentLinkState(token)).toMatchObject({ status: "ok", email: "asha@iitb.ac.in", account: "a•••@e•••.com" });
+    const confirmMail = vi.mocked(sendEmail).mock.calls.find(([m]) => m.to === "asha@iitb.ac.in")![0];
+    expect(confirmMail.text).toContain("a•••@e•••.com");
+    expect(confirmMail.text).not.toMatch(/IIT Bombay|Asha Rao/);
     // Opening the page confirms nothing.
     expect((await appOf("asha")).status).toBe("awaiting_email");
 
@@ -177,6 +189,29 @@ describe("a recognised college email", () => {
     );
   });
 
+  it("lets an unused code switch to another billing period, and refuses once it's used", async () => {
+    await registerUser("vic");
+    vi.mocked(dodo.createDiscount).mockResolvedValueOnce(discount("dsc_vic_m", "STUVICM1"));
+    await submitStudentApplication(uid("vic"), form({ email: "vic@mit.edu" }), null);
+    await confirmStudentApplication(tokenSentTo("vic@mit.edu"));
+
+    vi.mocked(dodo.getDiscount).mockResolvedValueOnce(discount("dsc_vic_m", "STUVICM1"));
+    vi.mocked(dodo.createDiscount).mockResolvedValueOnce(discount("dsc_vic_y", "STUVICY1", "yearly"));
+    const after = await changeStudentCodePeriod(uid("vic"), { period: "yearly" });
+    expect(after.application).toMatchObject({ status: "approved", period: "yearly", code: "STUVICY1" });
+    const [, request] = vi.mocked(dodo.createDiscount).mock.calls.at(-1)!;
+    expect(request).toMatchObject({ subscription_cycles: 1, preserve_on_plan_change: true });
+    expect(new Set(request.restricted_to)).toEqual(new Set([PRODUCTS.plus_yearly, PRODUCTS.pro_yearly]));
+    expect(vi.mocked(dodo.deleteDiscount)).toHaveBeenCalledWith(expect.anything(), "dsc_vic_m");
+    const [record] = await db().select().from(studentVerifications).where(eq(studentVerifications.userId, uid("vic")));
+    expect(record!.discountId).toBe("dsc_vic_y");
+    expect(vi.mocked(sendEmail).mock.calls.some(([m]) => m.to === "vic@example.com" && m.text?.includes("STUVICY1"))).toBe(true);
+
+    expect(await codeOf(changeStudentCodePeriod(uid("vic"), { period: "yearly" }))).toBe("bad_request");
+    vi.mocked(dodo.getDiscount).mockResolvedValueOnce({ ...discount("dsc_vic_y", "STUVICY1", "yearly"), times_used: 1 });
+    expect(await codeOf(changeStudentCodePeriod(uid("vic"), { period: "monthly" }))).toBe("conflict");
+  });
+
   it("waits for an admin when the code can't be made on its own", async () => {
     await registerUser("bina");
     unconfigureBilling();
@@ -202,7 +237,7 @@ describe("a student ID photo", () => {
 
     await submitStudentApplication(uid("chen"), form({ email: "chen@gmail.com", name: "Chen Li", institution: "Small College" }), photo());
     const [key, body, type] = vi.mocked(uploadObject).mock.calls[0]!;
-    expect(key).toMatch(/^student-ids\/[0-9a-f-]{36}$/);
+    expect(key).toMatch(/^student-ids\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}$/);
     expect(type).toBe("application/octet-stream");
     expect(Array.from(new Uint8Array(body).slice(0, 4))).not.toEqual([0xff, 0xd8, 0xff, 0xe0]); // not the JPEG
 
@@ -276,7 +311,7 @@ describe("rules around applying", () => {
     expect(vi.mocked(dodo.createDiscount)).toHaveBeenCalledTimes(1);
   });
 
-  it("replaces one waiting for its link, blocks a new one while being checked, and caps the emails", async () => {
+  it("replaces one waiting for its link, blocks a new one while being checked (until withdrawn), and caps the emails generously", async () => {
     await registerUser("gus");
     await submitStudentApplication(uid("gus"), form({ email: "gus@gmail.com" }), photo());
     const first = await appOf("gus");
@@ -290,20 +325,30 @@ describe("rules around applying", () => {
     expect(await codeOf(submitStudentApplication(uid("gus"), form({ email: "gus@mit.edu" }), null))).toBe(
       "student_application_open",
     );
+    // Found their college email after all: withdraw, and the instant path is open.
+    const withdrawn = await withdrawStudentApplication(uid("gus"));
+    expect(withdrawn.application).toMatchObject({ status: "withdrawn" });
+    expect(stored.size).toBe(0);
+    await submitStudentApplication(uid("gus"), form({ email: "gus@mit.edu" }), null);
 
+    // Five applications a day per person.
     await registerUser("hal");
-    await submitStudentApplication(uid("hal"), form({ email: "hal@mit.edu" }), null);
-    await submitStudentApplication(uid("hal"), form({ email: "hal2@mit.edu" }), null);
-    await submitStudentApplication(uid("hal"), form({ email: "hal3@mit.edu" }), null);
-    expect(await codeOf(submitStudentApplication(uid("hal"), form({ email: "hal4@mit.edu" }), null))).toBe("rate_limited");
+    for (const n of [1, 2, 3, 4, 5]) await submitStudentApplication(uid("hal"), form({ email: `hal${n}@mit.edu` }), null);
+    expect(await codeOf(submitStudentApplication(uid("hal"), form({ email: "hal6@mit.edu" }), null))).toBe("rate_limited");
 
-    // One address, from several accounts: two confirmation emails a day.
-    await registerUser("ivy");
-    await registerUser("jon");
-    await submitStudentApplication(uid("ivy"), form({ email: "same@mit.edu" }), null);
-    await submitStudentApplication(uid("jon"), form({ email: "same@mit.edu" }), null);
-    await registerUser("kim");
-    expect(await codeOf(submitStudentApplication(uid("kim"), form({ email: "same@mit.edu" }), null))).toBe("rate_limited");
+    // Three emails a day to one address from one person (a filtered first email gets resends).
+    await registerUser("jo");
+    for (let i = 0; i < 3; i++) await submitStudentApplication(uid("jo"), form({ email: "jo@mit.edu" }), null);
+    expect(await codeOf(submitStudentApplication(uid("jo"), form({ email: "jo@mit.edu" }), null))).toBe("rate_limited");
+
+    // One inbox, from several accounts: never a refusal (that would say someone
+    // else used it); past five a day the email is just held back.
+    for (const a of ["i1", "i2", "i3", "i4", "i5", "i6"]) {
+      await registerUser(a);
+      await submitStudentApplication(uid(a), form({ email: "same@mit.edu" }), null);
+    }
+    expect(vi.mocked(sendEmail).mock.calls.filter(([m]) => m.to === "same@mit.edu")).toHaveLength(5);
+    expect(await appOf("i6")).toMatchObject({ status: "awaiting_email" });
   });
 
   it("refuses under-18s, throwaway inboxes and a missing tick", async () => {
@@ -319,11 +364,12 @@ describe("rules around applying", () => {
 });
 
 describe("keeping nothing longer than promised", () => {
-  it("expires unclicked links, photos nobody checked in time, and deletes ended applications later", async () => {
+  it("deletes unconfirmed applications, expires photos nobody checked, keeps college emails waiting, and clears leftovers", async () => {
     const now = Date.now();
     await registerUser("ned");
     await registerUser("oli");
     await registerUser("pat");
+    await registerUser("ros");
     // A link sent 3 days ago, never clicked.
     await submitStudentApplication(uid("ned"), form({ email: "ned@gmail.com" }), photo(), new Date(now - 3 * DAY));
     // A photo confirmed 6½ days ago and never checked.
@@ -331,17 +377,45 @@ describe("keeping nothing longer than promised", () => {
     await confirmStudentApplication(tokenSentTo("oli@gmail.com"), new Date(now - 6.5 * DAY + 60_000));
     // An application that ended 100 days ago.
     await submitStudentApplication(uid("pat"), form({ email: "pat@gmail.com" }), photo(), new Date(now - 101 * DAY));
-    await db().update(studentApplications).set({ status: "rejected", photoKey: null, updatedAt: new Date(now - 100 * DAY) }).where(eq(studentApplications.userId, uid("pat")));
+    await db()
+      .update(studentApplications)
+      .set({ status: "rejected", confirmedAt: new Date(now - 101 * DAY), photoKey: null, updatedAt: new Date(now - 100 * DAY) })
+      .where(eq(studentApplications.userId, uid("pat")));
+    // A college email confirmed 8 days ago whose code couldn't be made: it waits, it never expires.
+    unconfigureBilling();
+    await submitStudentApplication(uid("ros"), form({ email: "ros@mit.edu" }), null, new Date(now - 8 * DAY));
+    await confirmStudentApplication(tokenSentTo("ros@mit.edu"), new Date(now - 8 * DAY + 60_000));
+    configureBilling();
+    // A photo a failed delete left behind, 8 days ago.
+    const day8 = new Date(now - 8 * DAY).toISOString().slice(0, 10);
+    stored.set(`student-ids/${day8}/left-behind`, new Uint8Array([1]));
 
     const swept = await sweepStudentApplications(new Date(now));
-    expect(swept).toEqual({ expired: 2, photos: 2, deleted: 1 });
-    expect(await appOf("ned")).toMatchObject({ status: "expired", photoKey: null, tokenHash: null });
+    expect(swept).toEqual({ expired: 1, photos: 3, deleted: 2 });
+    // Never confirmed: gone, row and photo — what the Privacy Policy promises.
+    expect(await db().select().from(studentApplications).where(eq(studentApplications.userId, uid("ned")))).toEqual([]);
     expect(await appOf("oli")).toMatchObject({ status: "expired", photoKey: null });
     expect(await db().select().from(studentApplications).where(eq(studentApplications.userId, uid("pat")))).toEqual([]);
-    expect(stored.size).toBe(1); // pat's object was never deleted by this test's direct update — only rows are swept
+    expect(await appOf("ros")).toMatchObject({ status: "in_review", proof: "college_email" });
+    expect(stored.has(`student-ids/${day8}/left-behind`)).toBe(false);
+    expect(stored.size).toBe(1); // pat's photo: its key was cleared by the direct update above, and it's older than the backstop looks
 
     const status = await getStudentStatus(uid("oli"));
     expect(status.application).toMatchObject({ status: "expired", confirmed: true });
+  });
+
+  it("retries a confirmed college email's code every day until it's made", async () => {
+    await registerUser("una");
+    unconfigureBilling();
+    await submitStudentApplication(uid("una"), form({ email: "una@mit.edu" }), null);
+    await confirmStudentApplication(tokenSentTo("una@mit.edu"));
+    expect(await retryWaitingStudentCodes()).toEqual({ tried: 1, approved: 0 });
+
+    configureBilling();
+    vi.mocked(dodo.createDiscount).mockResolvedValueOnce(discount("dsc_una", "STUUNA01"));
+    expect(await retryWaitingStudentCodes()).toEqual({ tried: 1, approved: 1 });
+    expect(await appOf("una")).toMatchObject({ status: "approved", decidedBy: null });
+    expect(vi.mocked(sendEmail).mock.calls.some(([m]) => m.to === "una@example.com" && m.text?.includes("STUUNA01"))).toBe(true);
   });
 
   it("deletes a waiting photo with the account", async () => {

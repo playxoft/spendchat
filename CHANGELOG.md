@@ -35,12 +35,19 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
 - **A student's 40% moves with them between Plus and Pro.** Student codes (from the form or the admin's Student
   preset) are made with the provider's `preserve_on_plan_change`, so switching plans mid-year keeps the discount
   instead of dropping it.
+- **Room to change your mind.** A waiting application can be withdrawn (its photo is deleted), and an unused code
+  can be switched to another billing period. Big phone photos are shrunk in the browser instead of refused.
 
 ### Security
 - Student ID photos are encrypted before they're stored, have no link of their own (site admins open them through
   the console), and are deleted the moment an application is decided — and never kept longer than 7 days: the
   daily sweep expires anything still unchecked. Unconfirmed applications go after 48 hours, and every
-  application 90 days after it ends; the once-per-person record is unchanged.
+  application 90 days after it ends; the once-per-person record is unchanged. Unconfirmed applications are
+  deleted outright by the daily clean-up after their 48-hour link runs out, photos sit in dated folders so the
+  sweep also clears anything a failed delete left behind, and the confirmation email (to an address nobody has
+  confirmed yet) carries only our words and the masked account asking, never what the applicant typed.
+- A confirmed college email whose code couldn't be made at the time is retried by the daily job instead of
+  expiring.
 
 ### Changed
 - The `/student` page, pricing FAQ, billing policy and Privacy Policy describe the form instead of emailing

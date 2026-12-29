@@ -383,7 +383,12 @@ Authentication, secrets via Doppler.
   code — this form or the admin's Student preset (`createDiscount` with `student`) — is recorded in
   `student_verifications` (proof or account email, lowercased); rows outlive the account (`user_id` set
   null) and are swept after `STUDENT_RECORD_YEARS` (5) by the message-retention cron, which also sweeps
-  applications (unclicked links after 48 h, ended ones after 90 days).
+  applications (unconfirmed ones deleted after 48 h, ended ones after 90 days, dated `student-ids/<day>/`
+  folders past 7 days as a backstop) and retries confirmed college emails whose code couldn't be made
+  (`retryWaitingStudentCodes`). The owner wants this **generous and flexible** (2026-12-30): students can
+  withdraw a waiting application and switch an unused code to another period; limits refuse only on the
+  person's own sends (an inbox cap across accounts silently holds the email instead). The confirmation
+  email goes to an unconfirmed address, so it never carries what the applicant typed.
 - **Trash: every read excludes trashed rows.** `transactions`, `files`, `folders` and `profiles`
   carry `deleted_at` (`timestamptz(3)`): deleting a transaction, a profile, or (Plus/Pro) a file or
   folder moves it to the trash for `TRASH_DAYS` (30), and a daily cron purges it (`lib/trash-purge.ts`).

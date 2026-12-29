@@ -19,12 +19,13 @@ const UPGRADE_HREF = `/sign-in?next=${encodeURIComponent("/app/upgrade")}`;
 export function ConfirmStudentEmail({
   token,
   email,
-  institution,
+  account,
   proof,
 }: {
   token: string;
   email: string;
-  institution: string;
+  /** The SpendChat account asking, masked. */
+  account: string;
   proof: StudentProof;
 }) {
   const [pending, setPending] = React.useState(false);
@@ -122,9 +123,10 @@ export function ConfirmStudentEmail({
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Confirm your student email</h1>
         <p className="text-sm text-muted-foreground">
-          Confirm that <strong className="break-all font-medium text-foreground">{email}</strong> is yours, for your
-          student discount application from <span className="font-medium text-foreground">{institution}</span>.
+          Confirm that <strong className="break-all font-medium text-foreground">{email}</strong> is yours, for the
+          student discount on the SpendChat account <span className="font-medium text-foreground">{account}</span>.
         </p>
+        <p className="text-sm text-muted-foreground">Not your account? Close this page and nothing happens.</p>
       </div>
       {error ? (
         <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">

@@ -85,10 +85,9 @@ describe("photo encryption", () => {
 });
 
 describe("student emails", () => {
-  it("asks to confirm, escaping what the student typed, with a plain-text twin", () => {
+  it("asks to confirm, naming only the masked account (nothing the applicant typed), with a plain-text twin", () => {
     const mail = studentConfirmEmail({
-      name: "Asha <b>",
-      institution: 'IIT "Bombay" <script>',
+      accountHint: "a•••@g•••.com",
       confirmUrl: "https://spendchat.app/student/confirm/scs_abc",
       hours: 48,
       needsReview: true,
@@ -97,8 +96,9 @@ describe("student emails", () => {
     });
     expect(mail.subject).toContain("student discount");
     expect(mail.html).toContain("https://spendchat.app/student/confirm/scs_abc");
-    expect(mail.html).not.toContain("<script>");
-    expect(mail.html).toContain("&lt;script&gt;");
+    // Which account is asking, so a student can tell it isn't theirs.
+    expect(mail.text).toContain("a•••@g•••.com");
+    expect(mail.text).toContain("Not your account");
     expect(mail.text).toContain("Confirm my email: https://spendchat.app/student/confirm/scs_abc");
     expect(mail.text).toContain("within 3 working days");
   });

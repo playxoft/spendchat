@@ -1,5 +1,5 @@
 import type { AdminStudentApplication } from "@/services/student-applications";
-import { STUDENT_PROOF_LABEL } from "@/lib/students";
+import { STUDENT_PROOF_LABEL, studentPhotoExpiresAt } from "@/lib/students";
 import { formatDateTime, formatRelative, personEmail } from "./admin-ui";
 import { ClickableRow } from "./clickable-row";
 import { AdminViewLink } from "./view-link";
@@ -43,6 +43,11 @@ export function StudentList({ rows }: { rows: AdminStudentApplication[] }) {
               </td>
               <td className="px-3 py-2.5">
                 <StudentStatusBadge status={r.status} automatic={r.automatic} />
+                {r.status === "in_review" && r.hasPhoto ? (
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    Decide by {formatDateTime(studentPhotoExpiresAt(r.createdAt).toISOString())}
+                  </span>
+                ) : null}
               </td>
               <td className="px-3 py-2.5">
                 <AdminViewLink kind="user" id={r.userId} className="break-all underline-offset-4 hover:underline" title="Open this account">

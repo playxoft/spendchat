@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, gte, inArray, isNotNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { getDb } from "@/db";
@@ -15,6 +15,7 @@ import { siteUrl, studentCodeEmail, studentConfirmEmail, studentRejectedEmail } 
 import { ApiError, badRequest, conflict, isUniqueViolation, notFound, tooManyRequests } from "@/lib/errors";
 import { sniffImageType, type SniffedImageType } from "@/lib/image-sniff";
 import { describeError, logger } from "@/lib/logger";
+import { maskEmail } from "@/lib/privacy-mask";
 import {
   PERIOD_LABEL,
   PERIODS,
@@ -24,11 +25,13 @@ import {
   studentOffer,
   type Period,
 } from "@/lib/pricing";
-import { deleteObjects, isR2Configured, readObject, uploadObject } from "@/lib/r2";
+import { deleteObjects, deleteObjectsUnderPrefix, isR2Configured, readObject, uploadObject } from "@/lib/r2";
 import { seal, sealBytes, unseal, unsealBytes } from "@/lib/secret-box";
 import {
   STUDENT_ADMIN_REJECT_REASONS,
   STUDENT_APPLICATIONS_PER_DAY,
+  STUDENT_CODE_RETRIES_PER_RUN,
+  STUDENT_EMAILS_PER_INBOX_PER_DAY,
   STUDENT_APPLICATION_KEEP_DAYS,
   STUDENT_APPLY_PATH,
   STUDENT_CODE_VALID_DAYS,
@@ -306,39 +309,39 @@ export async function submitStudentApplication(
 
   const db = getDb();
   const since = new Date(now.getTime() - DAY_MS);
+  const sameAddress = eq(sql`lower(${studentApplications.email})`, data.email);
   // Cheap early refusals before anything is uploaded; re-checked under the lock below.
+  // Only ever about this person's own sends: what other accounts did with an
+  // address is never the reason for a refusal (see the inbox cap below).
   const overCaps = async (tx: Reader) => {
-    if (
-      (await sentSince(tx, and(eq(studentApplications.userId, userId), gte(studentApplications.createdAt, since))!)) >=
-      STUDENT_APPLICATIONS_PER_DAY
-    ) {
+    const mine = eq(studentApplications.userId, userId);
+    if ((await sentSince(tx, and(mine, gte(studentApplications.createdAt, since))!)) >= STUDENT_APPLICATIONS_PER_DAY) {
       throw tooManyRequests(`You've sent ${STUDENT_APPLICATIONS_PER_DAY} applications today. Try again tomorrow.`);
     }
     if (
-      (await sentSince(
-        tx,
-        and(eq(sql`lower(${studentApplications.email})`, data.email), gte(studentApplications.createdAt, since))!,
-      )) >= STUDENT_EMAILS_PER_ADDRESS_PER_DAY
+      (await sentSince(tx, and(mine, sameAddress, gte(studentApplications.createdAt, since))!)) >=
+      STUDENT_EMAILS_PER_ADDRESS_PER_DAY
     ) {
-      throw tooManyRequests("That address has had enough confirmation emails for today. Try again tomorrow.");
+      throw tooManyRequests("You've asked for a few emails to that address today. Check your spam folder, or try again tomorrow.");
     }
     const [open] = await tx
       .select({ id: studentApplications.id })
       .from(studentApplications)
-      .where(and(eq(studentApplications.userId, userId), eq(studentApplications.status, "in_review")))
+      .where(and(mine, eq(studentApplications.status, "in_review")))
       .limit(1);
     if (open) {
       throw new ApiError(
         409,
         "student_application_open",
-        `We're still checking your last application — you'll hear from us within ${STUDENT_REPLY_WORKING_DAYS} working days.`,
+        "We're still checking your last application. Withdraw it on this page if you'd like to send a new one.",
       );
     }
   };
   await overCaps(db);
 
   if (keptPhoto) {
-    const key = `${PHOTO_PREFIX}${crypto.randomUUID()}`;
+    // Dated folders, so the daily sweep can also clear anything a failed delete left behind.
+    const key = `${PHOTO_PREFIX}${now.toISOString().slice(0, 10)}/${crypto.randomUUID()}`;
     const sealed = await sealBytes(keptPhoto.bytes, PHOTO_PURPOSE, studentSealSecret());
     // Stored as opaque bytes: without the server's key it isn't an image at all.
     await uploadObject(key, sealed.buffer, "application/octet-stream");
@@ -348,10 +351,16 @@ export async function submitStudentApplication(
   const token = newConfirmToken();
   const tokenHash = await sha256Hex(token);
   let replacedKeys: (string | null)[] = [];
+  let inboxFull = false;
   try {
     await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_NAMESPACE}, hashtext(${userId}))`);
       await overCaps(tx);
+      // Every account together: past the cap the application is saved, but this
+      // inbox gets no more emails today — and nobody is told why.
+      inboxFull =
+        (await sentSince(tx, and(sameAddress, gte(studentApplications.createdAt, since))!)) >=
+        STUDENT_EMAILS_PER_INBOX_PER_DAY;
       // One still waiting for its link is replaced (a typo fixed, a lost email).
       const waiting = await tx
         .select({ id: studentApplications.id, photoKey: studentApplications.photoKey })
@@ -388,18 +397,26 @@ export async function submitStudentApplication(
   }
   await deleteObjects(replacedKeys);
 
-  sendEmail({
-    to: data.email,
-    ...studentConfirmEmail({
-      name: data.name,
-      institution: data.institution,
-      confirmUrl: siteUrl(`/student/confirm/${token}`),
-      hours: STUDENT_CONFIRM_HOURS,
-      needsReview: proof === "student_id",
-      reviewWorkingDays: STUDENT_REPLY_WORKING_DAYS,
-      recipientEmail: data.email,
-    }),
-  });
+  if (inboxFull) {
+    logger.warn("A student application's confirmation email was held back: that inbox had enough today", {
+      event: "student.confirm_email_held",
+      to: redactEmail(data.email),
+    });
+  } else {
+    // Nothing the applicant typed goes to an address nobody has confirmed yet —
+    // only our words, and which account (masked) is asking.
+    sendEmail({
+      to: data.email,
+      ...studentConfirmEmail({
+        accountHint: maskEmail(account.email),
+        confirmUrl: siteUrl(`/student/confirm/${token}`),
+        hours: STUDENT_CONFIRM_HOURS,
+        needsReview: proof === "student_id",
+        reviewWorkingDays: STUDENT_REPLY_WORKING_DAYS,
+        recipientEmail: data.email,
+      }),
+    });
+  }
   logger.info(`Student discount application sent (${proof === "college_email" ? "college email" : "ID photo"})`, {
     event: "student.applied",
     proof,
@@ -412,7 +429,8 @@ export async function submitStudentApplication(
 // ── Confirming ─────────────────────────────────────────────────────────────
 
 export type StudentLinkState =
-  | { status: "ok"; email: string; institution: string; proof: StudentProof }
+  /** `account`: the SpendChat account asking, masked — so nobody confirms their address for someone else's account. */
+  | { status: "ok"; email: string; account: string; proof: StudentProof }
   | { status: "expired" | "invalid" };
 
 /** What the confirm page shows before the click — reads, never confirms (a mail scanner may open it). */
@@ -425,7 +443,8 @@ export async function getStudentLinkState(token: string, now: Date = new Date())
     .limit(1);
   if (!row || row.status !== "awaiting_email") return { status: "invalid" };
   if (!row.tokenExpiresAt || row.tokenExpiresAt <= now) return { status: "expired" };
-  return { status: "ok", email: row.email, institution: row.institution, proof: row.proof };
+  const account = await accountOf(row.userId);
+  return { status: "ok", email: row.email, account: maskEmail(account?.email), proof: row.proof };
 }
 
 export type StudentConfirmResult =
@@ -498,6 +517,62 @@ export async function confirmStudentApplication(token: string, now: Date = new D
 
 // ── Making the code ────────────────────────────────────────────────────────
 
+type BillingConfig = ReturnType<typeof requireBillingConfig>;
+
+/** One student code at the provider: 40%, a year of `period` bills on Plus and Pro, one use, until `lastDay`. */
+async function makeStudentDiscount(config: BillingConfig, period: Period, lastDay: string, createdBy: string) {
+  const raw = await dodo.createDiscount(
+    config,
+    discountRequest(
+      {
+        code: null,
+        percent: Math.round(STUDENT_DISCOUNT * 100),
+        cycles: studentDiscountCycles(period),
+        plans: ["plus", "pro"],
+        periods: [period],
+        usageLimit: 1,
+        lastDay,
+        name: "Student",
+        // Switching between Plus and Pro keeps the 40% (both are covered, for their period).
+        preserveOnPlanChange: true,
+      },
+      config.products,
+      createdBy,
+    ),
+  );
+  const discount = parseDiscount(raw, config.products);
+  if (!discount) throw new Error("The payment provider made a student code but sent back something unreadable");
+  return { discount, codeSealed: await seal(discount.code, CODE_PURPOSE, studentSealSecret()) };
+}
+
+/** Retire a code nothing points at any more. Best effort: a stray one-use code harms nobody. */
+async function retireDiscount(config: BillingConfig, discountId: string): Promise<void> {
+  await dodo.deleteDiscount(config, discountId).catch((e: unknown) =>
+    logger.warn(`Couldn't retire a student code at the provider: ${describeError(e)}`, {
+      event: "student.code_retire_failed",
+      discountId,
+      error: e,
+    }),
+  );
+}
+
+/** The code, to the account's own address (the owner's choice, 2026-12-29). */
+function emailStudentCode(to: string | null, name: string | null, code: string, period: Period, lastDay: string): void {
+  if (!to) return;
+  sendEmail({
+    to,
+    ...studentCodeEmail({
+      name,
+      code,
+      billed: PERIOD_LABEL[period].billed,
+      offer: studentOffer(),
+      months: STUDENT_DISCOUNT_MONTHS,
+      validUntil: LONG_DATE.format(endOfDay(lastDay).getTime() - 1),
+      recipientEmail: to,
+    }),
+  });
+}
+
 /**
  * Make the student's code at the provider — 40%, a year of billing periods on
  * Plus and Pro for the period they chose, one use, usable for
@@ -521,28 +596,7 @@ async function issueStudentCode(
   await reserveBillingCall(admin?.id ?? row.userId, "createDiscount");
   const percent = Math.round(STUDENT_DISCOUNT * 100);
   const lastDay = dayAfter(now, STUDENT_CODE_VALID_DAYS);
-  const raw = await dodo.createDiscount(
-    config,
-    discountRequest(
-      {
-        code: null,
-        percent,
-        cycles: studentDiscountCycles(row.period),
-        plans: ["plus", "pro"],
-        periods: [row.period],
-        usageLimit: 1,
-        lastDay,
-        name: "Student",
-        // Switching between Plus and Pro keeps the 40% (both are covered, for their period).
-        preserveOnPlanChange: true,
-      },
-      config.products,
-      admin?.id ?? "student-form",
-    ),
-  );
-  const discount = parseDiscount(raw, config.products);
-  if (!discount) throw new Error("The payment provider made a student code but sent back something unreadable");
-  const codeSealed = await seal(discount.code, CODE_PURPOSE, studentSealSecret());
+  const { discount, codeSealed } = await makeStudentDiscount(config, row.period, lastDay, admin?.id ?? "student-form");
 
   try {
     await getDb().transaction(async (tx) => {
@@ -582,13 +636,7 @@ async function issueStudentCode(
       }
     });
   } catch (err) {
-    await dodo.deleteDiscount(config, discount.id).catch((e: unknown) =>
-      logger.warn(`Couldn't retire an unrecorded student code at the provider: ${describeError(e)}`, {
-        event: "student.code_retire_failed",
-        discountId: discount.id,
-        error: e,
-      }),
-    );
+    await retireDiscount(config, discount.id);
     if (isUniqueViolation(err)) {
       throw new ApiError(409, "student_already_verified", "This student already had the discount — it's once per person.");
     }
@@ -596,22 +644,7 @@ async function issueStudentCode(
   }
 
   await deleteObjects([row.photoKey]);
-  // Decisions go to the account's own address (the owner's choice, 2026-12-29).
-  if (accountEmail) {
-    const to = accountEmail;
-    sendEmail({
-      to,
-      ...studentCodeEmail({
-        name: account?.name ?? row.name,
-        code: discount.code,
-        billed: PERIOD_LABEL[row.period].billed,
-        offer: studentOffer(),
-        months: STUDENT_DISCOUNT_MONTHS,
-        validUntil: LONG_DATE.format(endOfDay(lastDay).getTime() - 1),
-        recipientEmail: to,
-      }),
-    });
-  }
+  emailStudentCode(accountEmail, account?.name ?? row.name, discount.code, row.period, lastDay);
   logger.info(`Student discount approved ${admin ? "by a site admin" : "on its own (recognised college email)"}`, {
     event: "student.approved",
     applicationId: row.id,
@@ -619,6 +652,132 @@ async function issueStudentCode(
     automatic: !admin,
   });
   return { code: discount.code, lastDay };
+}
+
+// ── Changing your mind ─────────────────────────────────────────────────────
+
+/**
+ * Withdraw the application that's waiting — for its link or for a check — so
+ * the student can send a new one (their college email after all, a clearer
+ * photo). Its photo is deleted. Nothing waiting is a no-op.
+ */
+export async function withdrawStudentApplication(userId: string, now: Date = new Date()): Promise<StudentStatus> {
+  const gone = await getDb().transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: studentApplications.id, photoKey: studentApplications.photoKey })
+      .from(studentApplications)
+      .where(
+        and(
+          eq(studentApplications.userId, userId),
+          inArray(studentApplications.status, ["awaiting_email", "in_review"]),
+        ),
+      )
+      .for("update");
+    if (rows.length > 0) {
+      await tx
+        .update(studentApplications)
+        .set({ status: "withdrawn", tokenHash: null, tokenExpiresAt: null, photoKey: null, photoType: null, photoBytes: null, updatedAt: now })
+        .where(inArray(studentApplications.id, rows.map((r) => r.id)));
+    }
+    return rows;
+  });
+  await deleteObjects(gone.map((r) => r.photoKey));
+  if (gone.length > 0) {
+    logger.info("A student withdrew their discount application", { event: "student.withdrawn", applicationId: gone[0]!.id });
+  }
+  return getStudentStatus(userId);
+}
+
+/**
+ * Picked the wrong billing period? Swap an unused code for one on another
+ * period (the owner's "generous and flexible", 2026-12-30): a provider code
+ * has one period count, so a new one is made, the record and application point
+ * at it, and the old one is retired. Refused once the code has been used, or
+ * after its last day.
+ */
+export async function changeStudentCodePeriod(userId: string, input: unknown, now: Date = new Date()): Promise<StudentStatus> {
+  const { period } = parseOrThrow(
+    z.object({ period: z.enum(PERIODS as readonly [Period, ...Period[]], { error: "Pick a billing period" }) }),
+    input,
+  );
+  const [row] = await getDb()
+    .select()
+    .from(studentApplications)
+    .where(and(eq(studentApplications.userId, userId), eq(studentApplications.status, "approved")))
+    .orderBy(desc(studentApplications.decidedAt))
+    .limit(1);
+  if (!row?.discountId || !row.decidedAt) throw notFound("You don't have a student code to change.");
+  if (row.period === period) throw badRequest("Your code is already for that billing period.");
+  const lastDay = dayAfter(row.decidedAt, STUDENT_CODE_VALID_DAYS);
+  if (endOfDay(lastDay) <= now) {
+    throw conflict("Your code's last day has passed. Write to us and we'll sort it out.");
+  }
+
+  const config = requireBillingConfig();
+  const current = parseDiscount(await dodo.getDiscount(config, row.discountId), config.products);
+  if (current && current.used > 0) {
+    throw conflict("Your code has already been used, so its billing period can't change now.");
+  }
+  await reserveBillingCall(userId, "createDiscount");
+  const { discount, codeSealed } = await makeStudentDiscount(config, period, lastDay, "student-form");
+  try {
+    await getDb().transaction(async (tx) => {
+      const done = await tx
+        .update(studentApplications)
+        .set({ period, discountId: discount.id, codeSealed, updatedAt: now })
+        .where(and(eq(studentApplications.id, row.id), eq(studentApplications.discountId, row.discountId!)))
+        .returning({ id: studentApplications.id });
+      if (done.length === 0) throw conflict("Your code just changed — reload to see it.");
+      if (row.verificationId) {
+        await tx
+          .update(studentVerifications)
+          .set({ discountId: discount.id })
+          .where(eq(studentVerifications.id, row.verificationId));
+      }
+    });
+  } catch (err) {
+    await retireDiscount(config, discount.id);
+    throw err;
+  }
+  await retireDiscount(config, row.discountId);
+  const account = await accountOf(userId);
+  emailStudentCode(account?.email ?? null, account?.name ?? row.name, discount.code, period, lastDay);
+  logger.info(`A student switched their code to ${period} billing`, {
+    event: "student.code_period_changed",
+    applicationId: row.id,
+    discountId: discount.id,
+    period,
+  });
+  return getStudentStatus(userId);
+}
+
+/**
+ * A confirmed college email whose code couldn't be made at confirmation (the
+ * provider down, the billing-call cap) waits as `in_review` with no photo. The
+ * daily job tries again, so a genuine student isn't left waiting on our
+ * outage; a site admin can still approve it by hand.
+ */
+export async function retryWaitingStudentCodes(now: Date = new Date()): Promise<{ tried: number; approved: number }> {
+  const waiting = await getDb()
+    .select()
+    .from(studentApplications)
+    .where(and(eq(studentApplications.status, "in_review"), eq(studentApplications.proof, "college_email")))
+    .orderBy(studentApplications.createdAt)
+    .limit(STUDENT_CODE_RETRIES_PER_RUN);
+  let approved = 0;
+  for (const row of waiting) {
+    try {
+      await issueStudentCode(row, null, now);
+      approved++;
+    } catch (err) {
+      logger.warn(`Retrying a student's code failed again; it stays with the admins: ${describeError(err)}`, {
+        event: "student.code_retry_failed",
+        applicationId: row.id,
+        error: err,
+      });
+    }
+  }
+  return { tried: waiting.length, approved };
 }
 
 // ── Site admins ────────────────────────────────────────────────────────────
@@ -831,36 +990,52 @@ export async function countStudentApplicationsWaiting(): Promise<number> {
 
 // ── Sweeps ─────────────────────────────────────────────────────────────────
 
+/** How many days back the folder backstop looks, past the first day it may clear. */
+const ORPHAN_SWEEP_LOOKBACK_DAYS = 14;
+
 /**
  * The daily sweep's half for student applications:
- * - a link nobody clicked in `STUDENT_CONFIRM_HOURS` → expired;
- * - an application still waiting `STUDENT_PHOTO_MAX_DAYS - 1` days after it was
- *   sent → expired (a once-a-day run then never keeps a photo past
- *   `STUDENT_PHOTO_MAX_DAYS`);
+ * - an application never confirmed within `STUDENT_CONFIRM_HOURS` (its link
+ *   ran out, or a newer one replaced it) → deleted, row and photo — the
+ *   Privacy Policy promises this;
+ * - a photo still waiting for a check `STUDENT_PHOTO_MAX_DAYS - 1` days after it
+ *   was sent → expired (a once-a-day run then never keeps a photo past
+ *   `STUDENT_PHOTO_MAX_DAYS`). A confirmed college email waiting for its code
+ *   never expires — `retryWaitingStudentCodes` keeps trying;
  * - any photo still held by an application that ended → deleted;
- * - applications that ended over `STUDENT_APPLICATION_KEEP_DAYS` ago → deleted.
+ * - applications that ended over `STUDENT_APPLICATION_KEEP_DAYS` ago → deleted;
+ * - and, as a backstop for an object a failed delete left behind, every dated
+ *   photo folder (`student-ids/YYYY-MM-DD/`) from `STUDENT_PHOTO_MAX_DAYS` days
+ *   ago and before — no live application holds a photo that old.
  * Rows first, objects after: storage has no rollback, and `deleteObjects` never throws.
  */
 export async function sweepStudentApplications(now: Date = new Date()): Promise<{ expired: number; photos: number; deleted: number }> {
   const db = getDb();
+  const linkCutoff = new Date(now.getTime() - STUDENT_CONFIRM_HOURS * 3_600_000);
   const reviewCutoff = new Date(now.getTime() - (STUDENT_PHOTO_MAX_DAYS - 1) * DAY_MS);
   const keepCutoff = new Date(now.getTime() - STUDENT_APPLICATION_KEEP_DAYS * DAY_MS);
   const ended = inArray(studentApplications.status, ["approved", "rejected", "expired", "withdrawn"]);
-  const due = or(
-    and(eq(studentApplications.status, "awaiting_email"), lt(studentApplications.tokenExpiresAt, now)),
-    and(eq(studentApplications.status, "in_review"), lt(studentApplications.createdAt, reviewCutoff)),
-  )!;
 
   const swept = await db.transaction(async (tx) => {
+    const unconfirmed = await tx
+      .delete(studentApplications)
+      .where(and(isNull(studentApplications.confirmedAt), lt(studentApplications.createdAt, linkCutoff)))
+      .returning({ photoKey: studentApplications.photoKey });
     const lapsing = await tx
       .select({ id: studentApplications.id, photoKey: studentApplications.photoKey })
       .from(studentApplications)
-      .where(due)
+      .where(
+        and(
+          eq(studentApplications.status, "in_review"),
+          eq(studentApplications.proof, "student_id"),
+          lt(studentApplications.createdAt, reviewCutoff),
+        ),
+      )
       .for("update");
     if (lapsing.length > 0) {
       await tx
         .update(studentApplications)
-        .set({ status: "expired", tokenHash: null, tokenExpiresAt: null, photoKey: null, photoType: null, photoBytes: null, updatedAt: now })
+        .set({ status: "expired", photoKey: null, photoType: null, photoBytes: null, updatedAt: now })
         .where(inArray(studentApplications.id, lapsing.map((r) => r.id)));
     }
     const leftover = await tx
@@ -877,18 +1052,26 @@ export async function sweepStudentApplications(now: Date = new Date()): Promise<
       .delete(studentApplications)
       .where(and(ended, lt(studentApplications.updatedAt, keepCutoff)))
       .returning({ id: studentApplications.id });
-    const keys = [...lapsing, ...leftover].map((r) => r.photoKey).filter((k): k is string => Boolean(k));
-    return { expired: lapsing.length, keys, deleted: gone.length };
+    const keys = [...unconfirmed, ...lapsing, ...leftover].map((r) => r.photoKey).filter((k): k is string => Boolean(k));
+    return { expired: lapsing.length, keys, deleted: gone.length + unconfirmed.length };
   });
   // After the rows commit: if deleting an object fails, nothing points at it any more and it's logged.
   await deleteObjects(swept.keys);
-  if (swept.expired + swept.keys.length + swept.deleted > 0) {
+  let orphans = 0;
+  if (isR2Configured()) {
+    for (let back = STUDENT_PHOTO_MAX_DAYS; back < STUDENT_PHOTO_MAX_DAYS + ORPHAN_SWEEP_LOOKBACK_DAYS; back++) {
+      const day = new Date(now.getTime() - back * DAY_MS).toISOString().slice(0, 10);
+      orphans += await deleteObjectsUnderPrefix(`${PHOTO_PREFIX}${day}/`);
+    }
+  }
+  const photos = swept.keys.length + orphans;
+  if (swept.expired + photos + swept.deleted > 0) {
     logger.info(
-      `Student applications sweep: ${swept.expired} expired, ${swept.keys.length} photo(s) deleted, ${swept.deleted} old application(s) deleted`,
-      { event: "student.retention", expired: swept.expired, photos: swept.keys.length, deleted: swept.deleted },
+      `Student applications sweep: ${swept.expired} expired, ${photos} photo(s) deleted, ${swept.deleted} application(s) deleted`,
+      { event: "student.retention", expired: swept.expired, photos, orphans, deleted: swept.deleted },
     );
   }
-  return { expired: swept.expired, photos: swept.keys.length, deleted: swept.deleted };
+  return { expired: swept.expired, photos, deleted: swept.deleted };
 }
 
 /** R2 keys of a person's ID photos, for `deleteAccount` (the rows cascade; the objects don't). */

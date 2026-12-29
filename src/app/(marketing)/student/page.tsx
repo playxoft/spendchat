@@ -103,7 +103,7 @@ function studentFaqs(): Faq[] {
     },
     {
       q: `Is it ${RATE} off Plus and Pro both?`,
-      a: `Yes. The code works on Plus or Pro, on the billing period you pick in the form, and if you switch between Plus and Pro during your year the discount comes with you. It's for plans only, not AI top-ups, one code works once, and you have ${STUDENT_CODE_VALID_DAYS} days to use it.`,
+      a: `Yes. The code works on Plus or Pro, on the billing period you pick in the form, and if you switch between Plus and Pro during your year the discount comes with you. Picked the wrong billing period? Switch your code to another one in SpendChat before you use it. It's for plans only, not AI top-ups, one code works once, and you have ${STUDENT_CODE_VALID_DAYS} days to use it.`,
     },
     {
       q: "Can I try SpendChat before I ask for the discount?",

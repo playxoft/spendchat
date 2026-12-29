@@ -15,7 +15,7 @@ import { AccountControls } from "@/components/app/account-controls";
 import { Button } from "@/components/ui/button";
 import { getStudentStatus, type MyStudentApplication, type StudentStatus } from "@/services/student-applications";
 import { CopyCode } from "@/components/student-code";
-import { StudentApplyForm } from "./_components/student-apply";
+import { ChangeCodePeriod, StudentApplyForm, WithdrawButton } from "./_components/student-apply";
 
 export const dynamic = "force-dynamic";
 
@@ -132,26 +132,34 @@ function StatusCard({ status }: { status: StudentStatus }) {
   switch (a.status) {
     case "awaiting_email":
       return (
-        <Card icon={MailCheck} title="Check your inbox">
+        <Card icon={MailCheck} title="Check your inbox" action={<WithdrawButton />}>
           We sent a link to <strong className="break-all font-medium text-foreground">{a.email}</strong>. Click it to
           confirm the address is yours
           {a.linkExpiresAt ? <> — it works until {DATE_TIME.format(new Date(a.linkExpiresAt))}</> : null}. Can&apos;t
           find it? Check your spam folder.
         </Card>
       );
-    case "in_review":
-      return (
-        <Card icon={Hourglass} title="We're checking your student ID">
-          A person on our team checks it within {STUDENT_REPLY_WORKING_DAYS} working days and emails you
-          {status.accountEmail ? (
-            <>
-              {" "}at <strong className="break-all font-medium text-foreground">{status.accountEmail}</strong>, the
-              email on your SpendChat account
-            </>
-          ) : null}
-          . Your photo is deleted as soon as it&apos;s checked.
+    case "in_review": {
+      const to = status.accountEmail ? (
+        <>
+          {" "}at <strong className="break-all font-medium text-foreground">{status.accountEmail}</strong>, the email on
+          your SpendChat account
+        </>
+      ) : null;
+      // A confirmed college email lands here only when its code couldn't be made
+      // there and then; the daily job keeps trying, and an admin can approve it.
+      return a.proof === "college_email" ? (
+        <Card icon={Hourglass} title="Your email is confirmed — your code is on its way" action={<WithdrawButton />}>
+          We couldn&apos;t make your code just now, so we&apos;ll keep trying and email it to you{to} as soon as
+          it&apos;s ready, usually within a day. It will show on this page too.
+        </Card>
+      ) : (
+        <Card icon={Hourglass} title="We're checking your student ID" action={<WithdrawButton />}>
+          A person on our team checks it within {STUDENT_REPLY_WORKING_DAYS} working days and emails you{to}. Your photo
+          is deleted as soon as it&apos;s checked. Found your college email? Withdraw this and apply with it instead.
         </Card>
       );
+    }
     case "rejected":
       return (
         <Card icon={CircleAlert} title="We couldn't approve your last application" tone="warn">
@@ -202,6 +210,7 @@ function Approved({ application: a }: { application: MyStudentApplication }) {
       <Button asChild className="mt-4">
         <Link href="/app/upgrade">Choose a plan</Link>
       </Button>
+      <ChangeCodePeriod current={a.period} />
     </section>
   );
 }
@@ -210,11 +219,13 @@ function Card({
   icon: Icon,
   title,
   tone,
+  action,
   children,
 }: {
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   title: string;
   tone?: "good" | "warn";
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -231,6 +242,7 @@ function Card({
         <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" /> {title}
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{children}</p>
+      {action ? <div className="mt-3">{action}</div> : null}
     </section>
   );
 }
@@ -248,7 +260,10 @@ function HowItWorks() {
           A college email we recognise gets its code straight away. An ID photo is checked by a person within{" "}
           {STUDENT_REPLY_WORKING_DAYS} working days, then deleted.
         </li>
-        <li>Enter the code at checkout. It works once, on Plus or Pro.</li>
+        <li>
+          Enter the code at checkout. It works once, on Plus or Pro, and stays with you if you switch between them.
+          Picked the wrong billing period? You can switch your code before you use it.
+        </li>
       </ol>
       <p className="mt-3">
         The full rules are on the{" "}

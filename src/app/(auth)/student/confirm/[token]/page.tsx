@@ -52,7 +52,7 @@ export default async function StudentConfirmPage({ params }: { params: Promise<{
 
   return (
     <div className="space-y-6">
-      <ConfirmStudentEmail token={token} email={state.email} institution={state.institution} proof={state.proof} />
+      <ConfirmStudentEmail token={token} email={state.email} account={state.account} proof={state.proof} />
       <p className="text-center text-sm text-muted-foreground">
         This page never asks for your password or payment details. Questions?{" "}
         <a href={`mailto:${siteConfig.supportEmail}`} className="underline-offset-4 hover:underline">

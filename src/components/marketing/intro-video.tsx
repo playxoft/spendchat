@@ -11,9 +11,9 @@ function playerSrc(autoplay: boolean, muted: boolean): string {
     autoplay: autoplay ? "1" : "0",
     mute: muted ? "1" : "0",
     playsinline: "1",
-    // YouTube's own control bar off — a documented parameter — and our small
-    // pill in its place (playback-control overlays are allowed by YouTube's
-    // developer policies; covering or cropping the player is not, so we don't).
+    // YouTube's own control bar off (a documented parameter); ours sits under
+    // the player. Nothing covers or crops the player — YouTube's Required
+    // Minimum Functionality forbids anything in front of it.
     controls: "0",
     rel: "0",
     iv_load_policy: "3",
@@ -25,6 +25,9 @@ function playerSrc(autoplay: boolean, muted: boolean): string {
   });
   return `${PLAYER_ORIGIN}/embed/${INTRO_VIDEO.id}?${params}`;
 }
+
+/** For a value that never changes after load (`useSyncExternalStore` with nothing to watch). */
+const noSubscribe = () => () => {};
 
 /** YouTube's player states, as its messages report them. */
 const PLAYING = 1;
@@ -45,11 +48,11 @@ type PlayerInfo = { muted?: unknown; playerState?: unknown; currentTime?: unknow
  * The home page's product video: YouTube's embedded player, loaded when it
  * scrolls near the screen and playing muted (the only way browsers allow
  * autoplay). YouTube's control bar is turned off (`controls=0`) and one small
- * pill of ours does play/pause, sound, time and fullscreen; the poster stays
- * under the player and it fades in once it's actually playing, so the load's
- * black frames and spinner never show. It pauses while scrolled away and
- * carries on when back. Everything goes through YouTube's postMessage player
- * API; nothing covers or crops the player.
+ * pill of ours, under the player, does play/pause, sound, position and full
+ * screen; the poster sits beneath the player, which fades in once it's
+ * actually playing, so the load's black frames and spinner never show. It
+ * pauses while scrolled away and carries on when back. Everything goes through
+ * YouTube's postMessage player API; nothing is drawn in front of the player.
  *
  * Someone who declined cookies (or whose browser sends Global Privacy
  * Control) gets the poster and a play button instead: nothing from YouTube
@@ -71,6 +74,12 @@ export function IntroVideo({ className }: { className?: string }) {
   const heard = React.useRef(false);
   const consent = React.useSyncExternalStore(subscribeConsent, getConsentSnapshot, getConsentServerSnapshot);
   const clickToPlay = consent === "denied";
+  // iPhones can't put an iframe full screen, so the button only shows where it works.
+  const canFullscreen = React.useSyncExternalStore(
+    noSubscribe,
+    () => document.fullscreenEnabled === true,
+    () => false,
+  );
   const playing = state === PLAYING || state === BUFFERING;
 
   const command = React.useCallback((func: string, args: unknown[] = []) => {
@@ -197,21 +206,17 @@ export function IntroVideo({ className }: { className?: string }) {
     void frame.current?.requestFullscreen?.().catch(() => {});
   }
 
-  function seek(e: React.MouseEvent<HTMLButtonElement>) {
+  function seek(to: number) {
     if (!time.duration) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const to = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * time.duration;
     command("seekTo", [to, true]);
     setTime((t) => ({ ...t, current: to }));
   }
-
-  const progress = time.duration ? Math.min(1, time.current / time.duration) : 0;
 
   return (
     <div className={className}>
       <div
         ref={box}
-        className="group/video relative aspect-video overflow-hidden rounded-2xl border border-foreground/10 bg-neutral-950 shadow-2xl shadow-foreground/10 ring-1 ring-foreground/5"
+        className="relative aspect-video overflow-hidden rounded-2xl border border-foreground/10 bg-neutral-950 shadow-2xl shadow-foreground/10 ring-1 ring-foreground/5"
       >
         {/* The poster sits under the player, so the player fades in over it. */}
         <div
@@ -246,14 +251,15 @@ export function IntroVideo({ className }: { className?: string }) {
             <span className="sr-only">Play the video: {INTRO_VIDEO.title}</span>
           </button>
         )}
+      </div>
 
+      {/* Our playback controls sit under the player, never on it: YouTube's policies
+          don't allow anything in front of an embedded player. */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-muted-foreground">
         {src ? (
-          // Our playback controls, in the corner YouTube's player leaves free with
-          // `controls=0`. Compact while it plays; time, progress and full screen
-          // join on hover or keyboard focus, and stay while it's paused.
           <div
             className={cn(
-              "absolute bottom-3 left-3 flex items-center gap-1 rounded-full bg-neutral-950/60 p-1 text-white shadow-lg ring-1 ring-white/10 backdrop-blur-md transition-opacity duration-300",
+              "flex items-center gap-1 rounded-full border bg-background p-1 text-foreground shadow-sm transition-opacity duration-300",
               shown ? "opacity-100" : "pointer-events-none opacity-0",
             )}
           >
@@ -261,7 +267,7 @@ export function IntroVideo({ className }: { className?: string }) {
               type="button"
               onClick={togglePlay}
               aria-label={playing ? "Pause the video" : "Play the video"}
-              className="flex size-9 items-center justify-center rounded-full outline-none transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/70"
+              className="flex size-9 items-center justify-center rounded-full outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               {playing ? (
                 <Pause aria-hidden className="size-4 fill-current" />
@@ -274,54 +280,43 @@ export function IntroVideo({ className }: { className?: string }) {
               onClick={toggleSound}
               aria-label={muted ? "Turn sound on" : "Mute"}
               className={cn(
-                "flex h-9 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/70",
-                muted ? "bg-white text-neutral-950 hover:bg-white/90" : "hover:bg-white/15",
+                "flex h-9 items-center gap-1.5 rounded-full px-3 font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
+                muted ? "bg-foreground text-background hover:bg-foreground/90" : "hover:bg-muted",
               )}
             >
               {muted ? <VolumeX aria-hidden className="size-4" /> : <Volume2 aria-hidden className="size-4" />}
               {muted ? <span>Sound on</span> : null}
             </button>
-            <div
-              className={cn(
-                "flex items-center gap-2 overflow-hidden transition-[max-width,opacity] duration-300",
-                playing
-                  ? "max-w-0 opacity-0 group-focus-within/video:max-w-80 group-focus-within/video:opacity-100 group-hover/video:max-w-80 group-hover/video:opacity-100"
-                  : "max-w-80 opacity-100",
-              )}
-            >
-              <button
-                type="button"
-                onClick={seek}
-                aria-label="Jump to a point in the video"
-                tabIndex={time.duration ? 0 : -1}
-                className="relative ml-1 h-9 w-28 shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:w-36"
-              >
-                <span aria-hidden className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/25" />
-                <span
-                  aria-hidden
-                  className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white"
-                  style={{ width: `${progress * 100}%` }}
-                />
-              </button>
-              <span className="shrink-0 text-sm tabular-nums text-white/85">
-                {clock(time.current)}
-                {time.duration ? ` / ${clock(time.duration)}` : ""}
-              </span>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(1, Math.round(time.duration))}
+              step={1}
+              value={Math.min(Math.round(time.current), Math.max(1, Math.round(time.duration)))}
+              onChange={(e) => seek(Number(e.target.value))}
+              disabled={!time.duration}
+              aria-label="Position in the video"
+              aria-valuetext={`${clock(time.current)} of ${clock(time.duration)}`}
+              className="mx-2 hidden h-1 w-28 cursor-pointer accent-foreground disabled:cursor-default sm:block sm:w-40"
+            />
+            <span className="px-1 tabular-nums text-muted-foreground">
+              {clock(time.current)}
+              {time.duration ? ` / ${clock(time.duration)}` : ""}
+            </span>
+            {canFullscreen ? (
               <button
                 type="button"
                 onClick={fullscreen}
                 aria-label="Watch full screen"
-                className="flex size-9 shrink-0 items-center justify-center rounded-full outline-none transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/70"
+                className="flex size-9 items-center justify-center rounded-full outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 <Maximize aria-hidden className="size-4" />
               </button>
-            </div>
+            ) : null}
           </div>
-        ) : null}
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-muted-foreground">
-        <span>{clickToPlay ? "Press play to load the video from YouTube." : "2 minutes · starts without sound"}</span>
+        ) : (
+          <span>{clickToPlay ? "Press play to load the video from YouTube." : "2 minutes · starts without sound"}</span>
+        )}
         <a
           href={`https://www.youtube.com/watch?v=${INTRO_VIDEO.id}`}
           target="_blank"

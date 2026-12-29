@@ -563,6 +563,7 @@ describe("retention", () => {
         mcp: { activity: 0, sessions: 0, uploadTickets: 0, dailyUsage: 0, connections: 0 },
         students: 0,
         studentApplications: { expired: 0, photos: 0, deleted: 0 },
+        studentCodes: { tried: 0, approved: 0 },
       });
     } finally {
       revokeCronToken(token);

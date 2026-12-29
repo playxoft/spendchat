@@ -4,7 +4,7 @@ import { withRequestContext } from "@/lib/request-context";
 import { purgeOldContactMessages } from "@/services/contact";
 import { purgeOldFeedback } from "@/services/feedback";
 import { purgeMcpRecords } from "@/services/mcp-runtime";
-import { sweepStudentApplications } from "@/services/student-applications";
+import { retryWaitingStudentCodes, sweepStudentApplications } from "@/services/student-applications";
 import { purgeStudentRecords } from "@/services/students";
 
 /**
@@ -49,11 +49,19 @@ export async function POST(request: Request): Promise<Response> {
     const mcp = await attempt("MCP", () => purgeMcpRecords());
     // Student discount records past STUDENT_RECORD_YEARS (lib/students.ts).
     const students = await attempt("student", () => purgeStudentRecords());
-    // Student applications: expired links, unchecked photos (STUDENT_PHOTO_MAX_DAYS), old rows.
+    // Student applications: unconfirmed ones, unchecked photos (STUDENT_PHOTO_MAX_DAYS), old rows.
     const studentApplications = await attempt("student application", () => sweepStudentApplications());
-    const ok = contact !== null && feedback !== null && mcp !== null && students !== null && studentApplications !== null;
+    // Confirmed college emails whose code couldn't be made at the time: try again.
+    const studentCodes = await attempt("student code retry", () => retryWaitingStudentCodes());
+    const ok =
+      contact !== null &&
+      feedback !== null &&
+      mcp !== null &&
+      students !== null &&
+      studentApplications !== null &&
+      studentCodes !== null;
     return Response.json(
-      { ok, contact, feedback, mcp, students, studentApplications },
+      { ok, contact, feedback, mcp, students, studentApplications, studentCodes },
       { status: ok ? 200 : 500 },
     );
   });
