@@ -18,6 +18,11 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
 
 ## [Unreleased]
 
+## [0.57.1] — 2026-12-31
+
+### Changed
+- The Saaspa.ge badge now shows on the homepage as well as on About.
+
 ## [0.57.0] — 2026-12-29
 
 ### Added

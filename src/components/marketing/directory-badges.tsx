@@ -68,6 +68,8 @@ const badges: DirectoryBadge[] = [
   },
   {
     id: "saas-page",
+    // Saaspa.ge checks for its badge on the homepage itself, not About.
+    homepage: true,
     href: "https://saaspa.ge/product/cmxujdzwq0043jv08ekuygs97",
     alt: "Featured on Saaspa.ge",
     light: "https://saaspa.ge/api/embed/product/cmxujdzwq0043jv08ekuygs97/badge.png?theme=gray",
