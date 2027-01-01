@@ -121,6 +121,17 @@ const badges: DirectoryBadge[] = [
     height: 54,
     homepage: true,
   },
+  {
+    id: "fazier",
+    href: "https://fazier.com",
+    alt: "Featured on Fazier",
+    // The double slash is in Fazier's own embed code; kept so its checker matches.
+    light: "https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=featured&theme=light",
+    dark: "https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=featured&theme=dark",
+    width: 250,
+    height: 59,
+    homepage: true,
+  },
 ];
 
 export function DirectoryBadges({ homepage = false }: { homepage?: boolean }) {

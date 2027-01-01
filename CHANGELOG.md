@@ -18,6 +18,11 @@ separately in [`_developer/flutter/_changelog.md`](./_developer/flutter/_changel
 
 ## [Unreleased]
 
+## [0.57.2] — 2027-01-01
+
+### Added
+- A "Featured on Fazier" badge on the homepage and About.
+
 ## [0.57.1] — 2026-12-31
 
 ### Changed
